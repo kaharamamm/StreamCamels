@@ -1,0 +1,23 @@
+# Secrets and local runtime data never go into git
+.env
+.env.*
+!.env.example
+data/
+*.db
+*.db-*
+*.log
+
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+panel-dist/
+
+# Desktop app installers
+release/

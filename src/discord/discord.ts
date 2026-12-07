@@ -1,0 +1,1167 @@
+import {
+  ChannelType,
+  Client,
+  DiscordAPIError,
+  Events,
+  GatewayIntentBits,
+  MessageFlags,
+  Partials,
+  PermissionFlagsBits,
+  REST,
+  Routes,
+  type Guild,
+  type GuildBasedChannel,
+  type GuildMember,
+  type Interaction,
+  type Message,
+  type Role as DiscordRole,
+  type VoiceBasedChannel,
+  type VoiceState,
+} from "discord.js";
+import type { BrainAction } from "../brain/persona.js";
+import type { Conversation } from "../brain/brain.js";
+import type { OrderOrigin } from "../brain/actions.js";
+import type { ActivityLog } from "../core/activity.js";
+import { RecentChat } from "../core/recentChat.js";
+import type { Role } from "../core/roles.js";
+import { foldTr } from "../core/text.js";
+import type { Database } from "../db/database.js";
+import { fill, ownerWords, t } from "../i18n/i18n.js";
+import type { KickBadge } from "../kick/types.js";
+import type { Logger } from "../logger.js";
+import { warning, WHY, type Moderator } from "../moderation/moderator.js";
+import type { Settings, SettingsStore } from "../settings/settings.js";
+import { discordSeconds, discordToSpeech, loudness, monoToDiscord, wav } from "./audio.js";
+import { DiscordLinks } from "./links.js";
+import type { SpeechToText } from "./stt.js";
+import { DiscordVoice, type HeardClip } from "./voice.js";
+
+export type DiscordState = "off" | "connecting" | "ready" | "error";
+
+export interface DiscordDeps {
+  db: Database;
+  settings: SettingsStore;
+  /** The bot token pasted on the Discord screen. */
+  token: () => string | undefined;
+  activity: ActivityLog;
+  log: Logger;
+  now: () => number;
+  moderator: Moderator;
+  stt: SpeechToText;
+  /** The Brain: someone talks to CamelBot (the King's orders run). */
+  converse: (c: Conversation, say: (text: string) => Promise<void>) => Promise<boolean>;
+  /** An order waits for the King's yes (then anything he says goes to the Brain). */
+  hasPending: () => boolean;
+  /** CamelBot's voice saying these words, 24 kHz mono PCM; null when it has no voice or ElevenLabs key. */
+  speak: (text: string) => Promise<Buffer | null>;
+  /** The King's Kick channel: its name, link, live title and category. */
+  kick: () => { name: string; link: string; title: string; category: string };
+  /** The number CamelBot's memory knows the King by (his Kick account). */
+  kingMemoryId: () => number;
+  /** CamelBot's own name as a wake word (folded, e.g. "camelbot", "camel bot"). */
+  nameKeys: () => string[];
+  /** Something the Discord screen shows changed. */
+  changed: () => void;
+}
+
+/** Discord's app flags for the two members-list and message-text intents, turned on for bots under 100 servers. */
+const MEMBERS_LIMITED = 1 << 15;
+const MEMBERS = 1 << 14;
+const CONTENT_LIMITED = 1 << 19;
+const CONTENT = 1 << 18;
+/** Discord's longest timeout: 28 days. */
+const MAX_TIMEOUT_MINUTES = 40_320;
+/** Speech quieter than this (16-bit loudness) is noise, not words. */
+const QUIET = 300;
+const ALONE_MS = 3 * 60_000;
+const SOUNDS_MS = 30 * 60_000;
+const KING_WORDS = new Set(["me", "myself", "i", "ben", "bana", "beni", "benim", "kendim", "kral", "kralim", "king", "the king", "boss", "the boss"]);
+const SELF_WORDS = new Set(["you", "yourself", "sen", "seni", "sana", "kendin", "kendini", "bot"]);
+const HERE_WORDS = new Set(["my channel", "mine", "here", "benim kanalim", "kanalim", "yanim", "yanima", "burasi", "buraya", "my voice channel"]);
+const EVERYONE = new Set(["everyone", "everybody", "all", "herkes", "hepsi", "herkesi", "hepsini"]);
+
+/** Lowercase letters and digits only ("🔊 Oyun-1" → "oyun1"), Turkish letters folded. */
+export const compact = (s: string): string => foldTr(s).replace(/[^\p{L}\p{N}]+/gu, "");
+
+/** The best match for a name: the same, else starting with it, else containing it (3+ letters). */
+export function pick<T>(items: Iterable<T>, wanted: string, names: (x: T) => Array<string | null | undefined>): T | undefined {
+  const w = compact(wanted.replace(/^[@#]/, ""));
+  if (!w) return undefined;
+  let starts: T | undefined;
+  let contains: T | undefined;
+  for (const item of items) {
+    const ns = names(item)
+      .filter((n): n is string => Boolean(n))
+      .map(compact);
+    if (ns.includes(w)) return item;
+    if (!starts && ns.some((n) => n.startsWith(w))) starts = item;
+    if (!contains && w.length >= 3 && ns.some((n) => n.includes(w))) contains = item;
+  }
+  return starts ?? contains;
+}
+
+/** Letters to change to turn one word into the other. */
+export function distance(a: string, b: string): number {
+  const row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = row[0]!;
+    row[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const keep = row[j]!;
+      row[j] = Math.min(row[j]! + 1, row[j - 1]! + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = keep;
+    }
+  }
+  return row[b.length]!;
+}
+
+/** Speech to text often mishears a name: a stretch of the words at most two letters off the name counts. */
+export function heardName(text: string, name: string): boolean {
+  const words = compact(text);
+  const n = compact(name);
+  if (!n || words.includes(n)) return Boolean(n);
+  if (n.length < 6) return false;
+  for (let i = 0; i + n.length - 1 <= words.length; i++) {
+    for (const len of [n.length - 1, n.length, n.length + 1]) {
+      if (i + len <= words.length && distance(words.slice(i, i + len), n) <= 2) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * The server CamelBot is active on: the picked one; else (none picked, or it was removed from it) its only server, the
+ * one the King owns, or the one it joined first. On the others it stays idle.
+ */
+export function activeServer<T extends { id: string; ownerId: string; joinedAt: number }>(servers: T[], picked: string, kingId: string | null): T | null {
+  const chosen = picked ? servers.find((g) => g.id === picked) : undefined;
+  if (chosen) return chosen;
+  if (servers.length <= 1) return servers[0] ?? null;
+  return servers.find((g) => kingId && g.ownerId === kingId) ?? [...servers].sort((a, b) => a.joinedAt - b.joinedAt)[0] ?? null;
+}
+
+type DiscordSettings = Settings["discord"];
+
+/** The settings change for switching servers: this server's live channel, ping and sub role are kept for later. */
+export function serverSwitch(s: DiscordSettings, from: string | null, to: string): Partial<DiscordSettings> {
+  const saved = { ...s.saved };
+  if (from) saved[from] = { channelId: s.notify.channelId, mention: s.notify.mention, subRoleId: s.subRoleId };
+  const back = saved[to];
+  return {
+    guildId: to,
+    saved,
+    notify: {
+      ...s.notify,
+      channelId: back?.channelId ?? "",
+      // @everyone and @here work on any server; a role is the old server's own.
+      mention: back ? back.mention : /^\d+$/.test(s.notify.mention) ? "" : s.notify.mention,
+    },
+    subRoleId: back?.subRoleId ?? "",
+  };
+}
+
+/**
+ * People whose highest role is at or above CamelBot's: it cannot kick, ban, time out or rename them. The King and the
+ * server's owner do not count (CamelBot never acts on the King, and nobody can act on the owner).
+ */
+export function peopleAbove(members: Iterable<{ id: string; name: string; top: number }>, me: { id: string; top: number }, skip: Array<string | null>): string[] {
+  return [...members].filter((m) => m.id !== me.id && !skip.includes(m.id) && m.top >= me.top).map((m) => m.name);
+}
+
+/** Where Discord shows a channel: outside any category first, then by category; text above voice; then its place. */
+export function channelOrder(
+  a: { id: string; category: number | null; voice: boolean; place: number },
+  b: { id: string; category: number | null; voice: boolean; place: number },
+): number {
+  return (a.category ?? -1) - (b.category ?? -1) || Number(a.voice) - Number(b.voice) || a.place - b.place || a.id.length - b.id.length || a.id.localeCompare(b.id);
+}
+
+const placeOf = (c: GuildBasedChannel) => ({
+  id: c.id,
+  category: "parent" in c && c.parent && !c.isThread() ? c.parent.rawPosition : null,
+  voice: c.isVoiceBased(),
+  place: "rawPosition" in c ? c.rawPosition : 0,
+});
+const byPlace = (a: GuildBasedChannel, b: GuildBasedChannel): number => channelOrder(placeOf(a), placeOf(b));
+
+/**
+ * Rights a sub role must not carry: CamelBot gives the sub role to every linked Kick sub and takes it from every linked
+ * person who does not sub, so a moderator role there would make subs mods and take it from mods (owner's server, 6 Dec).
+ */
+const MOD_RIGHTS = [
+  PermissionFlagsBits.Administrator,
+  PermissionFlagsBits.ManageGuild,
+  PermissionFlagsBits.ManageRoles,
+  PermissionFlagsBits.ManageChannels,
+  PermissionFlagsBits.ManageMessages,
+  PermissionFlagsBits.ManageNicknames,
+  PermissionFlagsBits.ManageWebhooks,
+  PermissionFlagsBits.KickMembers,
+  PermissionFlagsBits.BanMembers,
+  PermissionFlagsBits.ModerateMembers,
+  PermissionFlagsBits.MoveMembers,
+  PermissionFlagsBits.MuteMembers,
+  PermissionFlagsBits.DeafenMembers,
+];
+
+const isText = (c: GuildBasedChannel): boolean => c.type === ChannelType.GuildText || c.type === ChannelType.GuildAnnouncement;
+const onOff = (text: string | null): boolean => !/^(off|kapa|kapat|no|false|0|hayir)/.test(foldTr(text ?? "on").trim());
+const why = (err: unknown): string => (err instanceof DiscordAPIError ? err.message : (err as Error).message ?? String(err)).slice(0, 160);
+
+/**
+ * CamelBot on the King's Discord server: its own bot (Administrator), answering anyone who says its name in text and
+ * voice, taking orders only from the King's account, moderating text channels with the Kick rules, posting the live
+ * notification and giving linked Kick subs their role.
+ */
+export class DiscordBot {
+  readonly links: DiscordLinks;
+  readonly voice: DiscordVoice;
+  private client: Client | null = null;
+  private state: DiscordState = "off";
+  private problem: string | null = null;
+  private app: { id: string; name: string; icon: string | null; ownerId: string | null } | null = null;
+  /** Discord's chat for flood and spam checks (the Kick chat has its own). */
+  private readonly recent = new RecentChat();
+  private readonly lines = new Map<string, string[]>();
+  private readonly lastAnswered = new Map<string, { at: number; where: string }>();
+  private sounds: { at: number; list: Array<{ id: string; name: string; guildId: string | null }> } = { at: 0, list: [] };
+  private aloneTimer: NodeJS.Timeout | null = null;
+  private sweep: NodeJS.Timeout | null = null;
+  private starting: Promise<void> | null = null;
+
+  constructor(private readonly d: DiscordDeps) {
+    this.links = new DiscordLinks(d.db, d.now);
+    this.voice = new DiscordVoice({
+      log: d.log,
+      listensTo: (id) => this.listensTo(id),
+      onClip: (clip) => void this.heard(clip).catch((err: Error) => d.log.warn({ err: err.message }, "Discord voice: could not handle what was said")),
+      onChange: () => d.changed(),
+    });
+  }
+
+  // ── Connection ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+  /** Connects with the pasted token (again, after a new one). */
+  async start(): Promise<void> {
+    await this.stop();
+    const token = this.d.token();
+    if (!token) {
+      this.set("off", null);
+      return;
+    }
+    this.starting = this.connect(token).finally(() => (this.starting = null));
+    return this.starting;
+  }
+
+  async stop(): Promise<void> {
+    this.voice.leave(true);
+    if (this.sweep) clearInterval(this.sweep);
+    if (this.aloneTimer) clearTimeout(this.aloneTimer);
+    this.sweep = null;
+    this.aloneTimer = null;
+    const client = this.client;
+    this.client = null;
+    if (client) await client.destroy().catch(() => undefined);
+    this.set("off", null);
+  }
+
+  private set(state: DiscordState, problem: string | null): void {
+    this.state = state;
+    this.problem = problem;
+    this.d.changed();
+  }
+
+  private async connect(token: string): Promise<void> {
+    this.set("connecting", null);
+    const rest = new REST({ version: "10" }).setToken(token);
+    try {
+      const problem = await this.prepareApp(rest);
+      if (problem) {
+        this.set("error", problem);
+        return;
+      }
+    } catch (err) {
+      const status = err instanceof DiscordAPIError ? err.status : 0;
+      this.set("error", status === 401 ? "Discord does not accept this token. Copy it again (Developer Portal → your app → Bot → Reset Token)." : `Could not reach Discord: ${why(err)}`);
+      return;
+    }
+    const client = new Client({
+      intents: [
+        GatewayIntentBits.Guilds,
+        GatewayIntentBits.GuildMembers,
+        GatewayIntentBits.GuildModeration,
+        GatewayIntentBits.GuildMessages,
+        GatewayIntentBits.MessageContent,
+        GatewayIntentBits.GuildVoiceStates,
+        GatewayIntentBits.DirectMessages,
+      ],
+      partials: [Partials.Channel],
+    });
+    this.client = client;
+    client.once(Events.ClientReady, () => {
+      this.set("ready", null);
+      this.d.activity.add("system", `Discord: CamelBot is online as ${client.user?.tag ?? "?"}`);
+      void this.setupServer();
+    });
+    client.on(Events.MessageCreate, (m) => void this.onMessage(m).catch((err: Error) => this.d.log.warn({ err: err.message }, "Discord message not handled")));
+    client.on(Events.InteractionCreate, (i) => void this.onInteraction(i).catch((err: Error) => this.d.log.warn({ err: err.message }, "Discord command not handled")));
+    client.on(Events.VoiceStateUpdate, (before, after) => this.onVoiceState(before, after));
+    client.on(Events.GuildCreate, () => void this.setupServer());
+    client.on(Events.GuildDelete, () => this.d.changed());
+    client.on(Events.ChannelCreate, () => this.d.changed());
+    client.on(Events.ChannelDelete, () => this.d.changed());
+    client.on(Events.GuildRoleCreate, () => this.d.changed());
+    client.on(Events.GuildRoleDelete, () => this.d.changed());
+    // Changes made on Discord itself (a role dragged, a nickname, a renamed channel) show on the screen at once.
+    client.on(Events.GuildRoleUpdate, () => this.d.changed());
+    client.on(Events.GuildMemberAdd, () => this.d.changed());
+    client.on(Events.GuildMemberRemove, () => this.d.changed());
+    client.on(Events.GuildMemberUpdate, () => this.d.changed());
+    client.on(Events.ChannelUpdate, () => this.d.changed());
+    client.on(Events.GuildUpdate, () => this.d.changed());
+    client.on(Events.Error, (err) => this.d.log.warn({ err: err.message }, "Discord connection error"));
+    try {
+      await client.login(token);
+    } catch (err) {
+      if (this.client !== client) return;
+      this.client = null;
+      await client.destroy().catch(() => undefined);
+      const code = (err as { code?: string }).code;
+      this.set(
+        "error",
+        code === "DisallowedIntents"
+          ? "Discord blocked two switches CamelBot needs. In the Developer Portal open your app → Bot, turn on Server Members Intent and Message Content Intent, Save, then press Connect again."
+          : code === "TokenInvalid"
+            ? "Discord does not accept this token. Copy it again (Developer Portal → your app → Bot → Reset Token)."
+            : `Could not connect to Discord: ${why(err)}`,
+      );
+      return;
+    }
+    // Linked subs whose sub ended lose the role (checked every hour).
+    this.sweep = setInterval(() => void this.syncAllRoles(), 60 * 60_000);
+  }
+
+  /** Reads the app (id, name, who made it) and turns on the member-list and message-text intents if they are off. */
+  private async prepareApp(rest: REST): Promise<string | null> {
+    const app = (await rest.get(Routes.currentApplication())) as { id: string; name: string; icon: string | null; flags?: number; owner?: { id: string } | null; team?: unknown };
+    this.app = { id: app.id, name: app.name, icon: app.icon, ownerId: app.team ? null : (app.owner?.id ?? null) };
+    const flags = app.flags ?? 0;
+    const missing = (flags & (MEMBERS | MEMBERS_LIMITED) ? 0 : MEMBERS_LIMITED) | (flags & (CONTENT | CONTENT_LIMITED) ? 0 : CONTENT_LIMITED);
+    if (!missing) return null;
+    try {
+      await rest.patch(Routes.currentApplication(), { body: { flags: flags | missing } });
+      this.d.activity.add("system", "Discord: turned on the Server Members and Message Content intents for CamelBot's app");
+      return null;
+    } catch (err) {
+      this.d.log.warn({ err: why(err) }, "could not turn on the Discord intents");
+      return "CamelBot could not turn on two switches it needs. In the Developer Portal open your app → Bot, turn on Server Members Intent and Message Content Intent, Save, then press Connect again.";
+    }
+  }
+
+  /** The King's server: members, the /link command, CamelBot's name there, the soundboard. */
+  async setupServer(): Promise<void> {
+    const g = this.guild();
+    this.d.changed();
+    if (!g) return;
+    await g.members.fetch().catch((err: Error) => this.d.log.warn({ err: err.message }, "Discord: could not load the members"));
+    await g.commands
+      .set([{ name: "link", description: t("discord.link.description").slice(0, 100) }])
+      .catch((err: Error) => this.d.log.warn({ err: err.message }, "Discord: could not add /link"));
+    const name = this.d.settings.get().bot.name;
+    const me = g.members.me;
+    if (me && me.displayName !== name) await me.setNickname(name).catch(() => undefined);
+    await this.loadSounds(true);
+    this.d.changed();
+    void this.syncAllRoles();
+  }
+
+  /** The server CamelBot is active on (see activeServer); it stays idle on the others. */
+  guild(): Guild | null {
+    const client = this.client;
+    if (!client?.isReady()) return null;
+    const s = this.d.settings.get().discord;
+    const all = [...client.guilds.cache.values()].map((g) => ({ id: g.id, ownerId: g.ownerId, joinedAt: g.joinedTimestamp, g }));
+    return activeServer(all, s.guildId, s.ownerId || this.app?.ownerId || null)?.g ?? null;
+  }
+
+  /**
+   * Makes another of CamelBot's servers the active one. A bot is in one voice channel per server (a Discord rule), so
+   * it leaves voice on the old one; that server's live channel and sub role are kept for when it is picked again.
+   */
+  pickServer(id: string): void {
+    if (!this.client?.isReady() || !this.client.guilds.cache.has(id)) throw new Error("CamelBot is not on that server.");
+    const old = this.guild();
+    if (old?.id === id) return;
+    if (this.voice.current()) this.leave();
+    this.d.settings.update("discord", serverSwitch(this.d.settings.get().discord, old?.id ?? null, id));
+    this.d.activity.add("system", `Discord: CamelBot now works on ${this.client.guilds.cache.get(id)?.name ?? id}`);
+  }
+
+  /** The King's Discord account: the one set on the Discord screen, else whoever made the bot, else the server's owner. */
+  ownerId(): string | null {
+    return this.d.settings.get().discord.ownerId || this.app?.ownerId || this.guild()?.ownerId || null;
+  }
+
+  /** The server's name while CamelBot is on it and connected (the character then knows the Discord orders). */
+  serverName(): string | null {
+    return this.state === "ready" ? (this.guild()?.name ?? null) : null;
+  }
+
+  inviteUrl(): string | null {
+    return this.app ? `https://discord.com/oauth2/authorize?client_id=${this.app.id}&scope=bot%20applications.commands&permissions=8` : null;
+  }
+
+  // ── What the panel shows ────────────────────────────────────────────────────────────────────────────────────────
+
+  status() {
+    const g = this.guild();
+    const s = this.d.settings.get().discord;
+    const owner = this.ownerId();
+    const ownerMember = owner ? g?.members.cache.get(owner) : undefined;
+    const me = g?.members.me ?? null;
+    const above =
+      g && me
+        ? peopleAbove(
+            [...g.members.cache.values()].map((m) => ({ id: m.id, name: m.displayName, top: m.roles.highest.position })),
+            { id: me.id, top: me.roles.highest.position },
+            [owner, g.ownerId],
+          )
+        : [];
+    const here = this.voice.current();
+    const people = (c: VoiceBasedChannel) => [...c.members.values()].filter((m) => m.id !== me?.id).map((m) => ({ id: m.id, name: m.displayName, king: m.id === owner }));
+    return {
+      state: this.state,
+      problem: this.problem,
+      configured: Boolean(this.d.token()),
+      bot: this.client?.user ? { id: this.client.user.id, name: this.client.user.username, avatar: this.client.user.displayAvatarURL({ size: 64 }) } : this.app ? { id: this.app.id, name: this.app.name, avatar: null } : null,
+      invite: this.inviteUrl(),
+      servers: this.client?.isReady() ? [...this.client.guilds.cache.values()].map((x) => ({ id: x.id, name: x.name, icon: x.iconURL({ size: 64 }) })).sort((a, b) => a.name.localeCompare(b.name)) : [],
+      server: g
+        ? {
+            id: g.id,
+            name: g.name,
+            icon: g.iconURL({ size: 64 }),
+            members: g.memberCount,
+            admin: Boolean(me?.permissions.has(PermissionFlagsBits.Administrator)),
+            /** People CamelBot cannot kick, ban, time out or rename because their role is at or above its own. */
+            above: { count: above.length, names: above.slice(0, 5) },
+          }
+        : null,
+      owner: owner ? { id: owner, name: ownerMember?.displayName ?? null, avatar: ownerMember?.displayAvatarURL({ size: 64 }) ?? null, from: s.ownerId ? "you" : this.app?.ownerId === owner ? "app" : "server" } : null,
+      members: g ? [...g.members.cache.values()].filter((m) => !m.user.bot).map((m) => ({ id: m.id, name: m.displayName })).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 500) : [],
+      textChannels: g ? [...g.channels.cache.values()].filter(isText).sort(byPlace).map((c) => ({ id: c.id, name: c.name })) : [],
+      voiceChannels: g ? [...g.channels.cache.values()].filter((c): c is VoiceBasedChannel => c.isVoiceBased()).sort(byPlace).map((c) => ({ id: c.id, name: c.name, people: people(c) })) : [],
+      roles: g
+        ? [...g.roles.cache.values()]
+            .filter((r) => r.id !== g.id && !r.managed)
+            .sort((a, b) => b.position - a.position)
+            .map((r) => ({ id: r.id, name: r.name, color: r.hexColor, ...this.subRoleProblem(r) }))
+        : [],
+      voice: {
+        channel: here ? { id: here.id, name: here.name } : null,
+        speaking: this.voice.speaking(),
+        stt: this.d.stt.provider(),
+        heard: this.d.stt.today(),
+      },
+      links: this.links.all().length,
+    };
+  }
+
+  // ── The King's orders ───────────────────────────────────────────────────────────────────────────────────────────
+
+  /** A problem to tell the King before CamelBot answers (the person or channel is not there), else undefined. */
+  async check(a: BrainAction): Promise<string | undefined> {
+    const g = this.guild();
+    if (!g) return this.say("king.notSetUp", { what: t("king.feature.discord") });
+    switch (a.type) {
+      case "discord_kick":
+      case "discord_ban":
+      case "discord_timeout":
+      case "discord_nickname":
+      case "discord_give_role":
+      case "discord_take_role":
+      case "discord_mute":
+      case "discord_deafen": {
+        const who = this.member(g, a.target);
+        if (typeof who === "string") return who;
+        if (["discord_kick", "discord_ban", "discord_timeout"].includes(a.type)) {
+          if (who.id === this.ownerId()) return this.say("king.who.you");
+          if (who.id === g.members.me?.id) return this.say("king.who.self");
+        }
+        return undefined;
+      }
+      case "discord_move":
+      case "discord_disconnect": {
+        if (EVERYONE.has(foldTr(a.target ?? "").trim())) return undefined;
+        const who = this.member(g, a.target);
+        return typeof who === "string" ? who : undefined;
+      }
+      case "discord_delete_channel":
+      case "discord_rename_channel":
+      case "discord_lock_channel":
+        return this.channel(g, a.target, "any") ? undefined : this.say("king.discord.channel", { name: a.target ?? "?" });
+      default:
+        return undefined;
+    }
+  }
+
+  /** Runs one Discord order. Returns what to tell the King, if anything. */
+  async run(a: BrainAction, origin: OrderOrigin): Promise<string | undefined> {
+    const g = this.guild();
+    if (!g) return this.say("king.notSetUp", { what: t("king.feature.discord") });
+    const what = `${a.type.replace(/^discord_/, "").replace(/_/g, " ")}${a.target ? ` ${a.target}` : ""}`;
+    try {
+      return await this.order(g, a, origin);
+    } catch (err) {
+      this.d.log.warn({ err: why(err), action: a.type }, "Discord order failed");
+      return this.say("king.discord.failed", { what, why: why(err) });
+    }
+  }
+
+  private async order(g: Guild, a: BrainAction, origin: OrderOrigin): Promise<string | undefined> {
+    const reason = a.text?.trim() || t("king.ban.reason");
+    switch (a.type) {
+      case "discord_move":
+      case "discord_disconnect": {
+        const to = a.type === "discord_move" ? this.channel(g, a.text, "voice") : null;
+        if (a.type === "discord_move" && !to) return this.say("king.discord.channel", { name: a.text ?? "?" });
+        const people = this.people(g, a.target, a.options?.[0] ?? null);
+        if (typeof people === "string") return people;
+        for (const m of people) {
+          if (m.id === g.members.me?.id) {
+            if (to?.isVoiceBased()) await this.join(to);
+            else this.leave();
+            continue;
+          }
+          if (!m.voice.channelId) {
+            if (people.length === 1) return this.say("king.discord.notInVoice", { name: m.displayName });
+            continue;
+          }
+          await m.voice.setChannel(to?.isVoiceBased() ? to : null, "CamelBot: the King's order");
+        }
+        this.d.activity.add("order", `Discord: ${a.type === "discord_move" ? `moved ${people.map((p) => p.displayName).join(", ")} to ${to?.name}` : `disconnected ${people.map((p) => p.displayName).join(", ")}`}`);
+        return undefined;
+      }
+      case "discord_mute":
+      case "discord_deafen": {
+        const who = this.member(g, a.target);
+        if (typeof who === "string") return who;
+        if (!who.voice.channelId) return this.say("king.discord.notInVoice", { name: who.displayName });
+        if (a.type === "discord_mute") await who.voice.setMute(onOff(a.text), "CamelBot: the King's order");
+        else await who.voice.setDeaf(onOff(a.text), "CamelBot: the King's order");
+        return undefined;
+      }
+      case "discord_kick":
+      case "discord_ban":
+      case "discord_timeout": {
+        const who = this.member(g, a.target);
+        if (typeof who === "string") return who;
+        if (a.type === "discord_kick") await who.kick(reason);
+        else if (a.type === "discord_ban") await g.members.ban(who, { reason });
+        else {
+          const minutes = Math.min(MAX_TIMEOUT_MINUTES, Math.max(0, a.minutes ?? 10));
+          await who.timeout(minutes ? minutes * 60_000 : null, reason);
+        }
+        const action = a.type === "discord_timeout" ? ((a.minutes ?? 10) ? `timeout ${Math.min(MAX_TIMEOUT_MINUTES, a.minutes ?? 10)}m` : "timeout lifted") : a.type.slice(8);
+        this.modLog(who.id, who.displayName, action, a.text ?? null);
+        return a.type === "discord_timeout" ? undefined : t("king.banned", { name: who.displayName });
+      }
+      case "discord_unban": {
+        const bans = await g.bans.fetch();
+        const ban = pick(bans.values(), a.target ?? "", (b) => [b.user.username, b.user.globalName, b.user.id]);
+        if (!ban) return this.say("king.discord.who", { name: a.target ?? "?" });
+        await g.members.unban(ban.user, "CamelBot: the King's order");
+        this.modLog(ban.user.id, ban.user.username, "unban", null);
+        return undefined;
+      }
+      case "discord_nickname": {
+        const who = this.member(g, a.target);
+        if (typeof who === "string") return who;
+        await who.setNickname(a.text?.trim() ? a.text.trim().slice(0, 32) : null, "CamelBot: the King's order");
+        return undefined;
+      }
+      case "discord_give_role":
+      case "discord_take_role": {
+        const who = this.member(g, a.target);
+        if (typeof who === "string") return who;
+        const role = pick(
+          g.roles.cache.filter((r) => r.id !== g.id && !r.managed).values(),
+          a.text ?? "",
+          (r) => [r.name],
+        );
+        if (!role) return this.say("king.discord.role", { name: a.text ?? "?" });
+        if (a.type === "discord_give_role") await who.roles.add(role, "CamelBot: the King's order");
+        else await who.roles.remove(role, "CamelBot: the King's order");
+        return undefined;
+      }
+      case "discord_create_role": {
+        if (!a.text?.trim()) return this.say("king.discord.unclear", { what: "role name" });
+        const color = /^#?[0-9a-f]{6}$/i.test(a.target ?? "") ? (`#${(a.target ?? "").replace(/^#/, "")}` as `#${string}`) : undefined;
+        await g.roles.create({ name: a.text.trim().slice(0, 100), ...(color ? { colors: { primaryColor: color } } : {}), reason: "CamelBot: the King's order" });
+        return undefined;
+      }
+      case "discord_create_channel": {
+        if (!a.text?.trim()) return this.say("king.discord.unclear", { what: "channel name" });
+        const kind = foldTr(a.target ?? "text");
+        const type = /voice|ses/.test(kind) ? ChannelType.GuildVoice : /categor|kategori/.test(kind) ? ChannelType.GuildCategory : ChannelType.GuildText;
+        let parent: string | null = null;
+        if (type !== ChannelType.GuildCategory) {
+          const named = a.options?.[0] ? pick(g.channels.cache.filter((c) => c.type === ChannelType.GuildCategory).values(), a.options[0], (c) => [c.name]) : undefined;
+          parent = named?.id ?? this.kingVoice(g)?.parentId ?? null;
+        }
+        await g.channels.create({ name: a.text.trim().slice(0, 100), type, ...(parent ? { parent } : {}), reason: "CamelBot: the King's order" });
+        return undefined;
+      }
+      case "discord_delete_channel": {
+        const c = this.channel(g, a.target, "any");
+        if (!c) return this.say("king.discord.channel", { name: a.target ?? "?" });
+        await c.delete("CamelBot: the King's order");
+        return undefined;
+      }
+      case "discord_rename_channel": {
+        const c = this.channel(g, a.target, "any");
+        if (!c) return this.say("king.discord.channel", { name: a.target ?? "?" });
+        if (!a.text?.trim()) return this.say("king.discord.unclear", { what: "new name" });
+        await c.setName(a.text.trim().slice(0, 100), "CamelBot: the King's order");
+        return undefined;
+      }
+      case "discord_lock_channel": {
+        const c = this.channel(g, a.target, "any");
+        if (!c || !("permissionOverwrites" in c)) return this.say("king.discord.channel", { name: a.target ?? "?" });
+        const lock = onOff(a.text);
+        await c.permissionOverwrites.edit(g.roles.everyone, { SendMessages: lock ? false : null, Connect: lock ? false : null }, { reason: "CamelBot: the King's order" });
+        return undefined;
+      }
+      case "discord_slowmode": {
+        const c = this.channel(g, a.target, "text") ?? (origin.discordChannelId ? g.channels.cache.get(origin.discordChannelId) : undefined);
+        if (!c || c.type !== ChannelType.GuildText) return this.say("king.discord.channel", { name: a.target ?? "?" });
+        await c.setRateLimitPerUser(Math.min(21_600, Math.max(0, a.minutes ?? 10)), "CamelBot: the King's order");
+        return undefined;
+      }
+      case "discord_say": {
+        if (!a.text?.trim()) return this.say("king.discord.unclear", { what: "what to write" });
+        const c = this.channel(g, a.target, "text") ?? (origin.discordChannelId ? g.channels.cache.get(origin.discordChannelId) : undefined) ?? this.firstText(g);
+        if (!c?.isSendable()) return this.say("king.discord.channel", { name: a.target ?? "?" });
+        await c.send({ content: a.text.trim().slice(0, 2000), allowedMentions: { parse: [] } });
+        this.remember(c.id, `${this.d.settings.get().bot.name}: ${a.text.trim()}`);
+        return undefined;
+      }
+      case "discord_delete_messages": {
+        const c = this.channel(g, a.target, "text") ?? (origin.discordChannelId ? g.channels.cache.get(origin.discordChannelId) : undefined);
+        if (!c || !isText(c) || !c.isTextBased()) return this.say("king.discord.channel", { name: a.target ?? "?" });
+        const count = Math.min(100, Math.max(1, a.minutes ?? 1));
+        const whoName = a.options?.[0];
+        const who = whoName ? this.member(g, whoName) : null;
+        if (typeof who === "string") return who;
+        // Given in this channel: "the last N" are the ones before the order (not the order and CamelBot's answer).
+        const before = origin.discordChannelId === c.id && origin.discordMessageId ? origin.discordMessageId : undefined;
+        const fetched = await c.messages.fetch({ limit: 100, ...(before ? { before } : {}) });
+        const list = [...fetched.values()].filter((m) => !who || m.author.id === who.id).slice(0, count);
+        if ("bulkDelete" in c) await c.bulkDelete(list, true);
+        return undefined;
+      }
+      case "discord_join": {
+        const c = a.target ? this.channel(g, a.target, "voice") : this.kingVoice(g);
+        if (!c?.isVoiceBased()) return a.target ? this.say("king.discord.channel", { name: a.target }) : this.say("king.discord.noVoice");
+        await this.join(c);
+        return undefined;
+      }
+      case "discord_leave":
+        this.leave();
+        return undefined;
+      case "discord_speak": {
+        if (!a.text?.trim()) return this.say("king.discord.unclear", { what: "what to say" });
+        const c = await this.inVoice(g);
+        if (!c) return this.say("king.discord.noVoice");
+        const pcm = await this.d.speak(a.text.trim());
+        if (!pcm) return this.say("king.discord.noSpeech");
+        this.voice.say(monoToDiscord(pcm));
+        return undefined;
+      }
+      case "discord_sound": {
+        const c = await this.inVoice(g);
+        if (!c) return this.say("king.discord.noVoice");
+        await this.loadSounds(false);
+        const sound = pick(this.sounds.list, a.text ?? "", (s) => [s.name]);
+        if (!sound) return this.say("king.discord.sound", { name: a.text ?? "?" });
+        if (c.type !== ChannelType.GuildVoice) return this.say("king.discord.noVoice");
+        await c.sendSoundboardSound({ soundId: sound.id, ...(sound.guildId ? { guildId: sound.guildId } : {}) });
+        return undefined;
+      }
+      case "discord_listen":
+        this.d.settings.update("discord", { listen: onOff(a.text) });
+        return undefined;
+      default:
+        return undefined;
+    }
+  }
+
+  /** A line to the King in the chat language. */
+  private say(key: Parameters<typeof t>[0], vars: Record<string, string | number> = {}): string {
+    return t(key, { address: ownerWords(this.d.settings.get().bot).address, ...vars });
+  }
+
+  /** A member by name ("me" is the King; CamelBot's own name is CamelBot), or the line telling the King why not. */
+  private member(g: Guild, raw: string | null): GuildMember | string {
+    const wanted = foldTr(raw ?? "").replace(/^@/, "").trim();
+    if (!wanted) return this.say("king.who.unclear");
+    const owner = ownerWords(this.d.settings.get().bot);
+    const kingId = this.ownerId();
+    if (KING_WORDS.has(wanted) || wanted === foldTr(owner.address) || wanted === foldTr(owner.title)) {
+      const king = kingId ? g.members.cache.get(kingId) : undefined;
+      if (king) return king;
+    }
+    if (g.members.me && (SELF_WORDS.has(wanted) || compact(wanted) === compact(this.d.settings.get().bot.name))) return g.members.me;
+    const found = pick(g.members.cache.values(), wanted, (m) => [m.displayName, m.nickname, m.user.globalName, m.user.username]);
+    if (found) return found;
+    // A Kick name of someone who linked their accounts.
+    const link = pick(this.links.all(), wanted, (l) => [l.kickUsername]);
+    const linked = link ? g.members.cache.get(link.discordId) : undefined;
+    return linked ?? this.say("king.discord.who", { name: (raw ?? "").replace(/^@/, "") });
+  }
+
+  /** One person, or everyone in voice (optionally only in one channel). */
+  private people(g: Guild, target: string | null, from: string | null): GuildMember[] | string {
+    if (EVERYONE.has(foldTr(target ?? "").trim())) {
+      const source = from ? this.channel(g, from, "voice") : null;
+      if (from && !source) return this.say("king.discord.channel", { name: from });
+      const all = [...g.members.cache.values()].filter((m) => m.voice.channelId && !m.user.bot && (!source || m.voice.channelId === source.id));
+      return all;
+    }
+    const who = this.member(g, target);
+    return typeof who === "string" ? who : [who];
+  }
+
+  /** A channel by name; "my channel" is the voice channel the King is in. */
+  private channel(g: Guild, raw: string | null, kind: "voice" | "text" | "any"): GuildBasedChannel | undefined {
+    const wanted = foldTr(raw ?? "").replace(/^#/, "").trim();
+    if (!wanted) return undefined;
+    if (kind !== "text" && HERE_WORDS.has(wanted)) return this.kingVoice(g) ?? undefined;
+    const pool = g.channels.cache.filter((c) => (kind === "voice" ? c.isVoiceBased() : kind === "text" ? isText(c) : !c.isThread()));
+    return pick(pool.values(), wanted, (c) => [c.name]);
+  }
+
+  private kingVoice(g: Guild): VoiceBasedChannel | null {
+    const id = this.ownerId();
+    return (id ? g.members.cache.get(id)?.voice.channel : null) ?? null;
+  }
+
+  private firstText(g: Guild): GuildBasedChannel | undefined {
+    return [...g.channels.cache.values()].filter((c) => isText(c) && c.isSendable()).sort(byPlace)[0];
+  }
+
+  /** CamelBot's voice channel; it joins the King's first when it is in none. */
+  private async inVoice(g: Guild): Promise<VoiceBasedChannel | null> {
+    const here = this.voice.current();
+    if (here) return here;
+    const king = this.kingVoice(g);
+    if (!king) return null;
+    await this.join(king);
+    return this.voice.current();
+  }
+
+  private modLog(userId: string, name: string, action: string, detail: string | null): void {
+    this.d.db
+      .prepare("INSERT INTO mod_log (at, user_id, username, action, reason, detail, by) VALUES (?, ?, ?, ?, 'order', ?, 'you')")
+      .run(this.d.now(), this.links.personId(userId, name), `${name} (Discord)`, action, detail);
+    this.d.activity.add("mod", `${name} on Discord · ${action} on your order`);
+  }
+
+  // ── The King's Discord, as the AI sees it ───────────────────────────────────────────────────────────────────────
+
+  /** The server for the King's orders: voice channels and who is in them, text channels, categories, roles, sounds. */
+  context(): string | null {
+    const g = this.guild();
+    if (!g || this.state !== "ready") return null;
+    const king = this.ownerId();
+    const me = g.members.me;
+    const s = this.d.settings.get().discord;
+    const nameOf = (m: GuildMember): string =>
+      m.id === king ? `${m.displayName} (the King)` : m.id === me?.id ? `${m.displayName} (you)` : `${m.displayName}${m.voice.serverMute ? " (muted)" : ""}${m.voice.serverDeaf ? " (deafened)" : ""}`;
+    // Big servers have a hundred voice channels: the ones with people always, then the first ones as Discord shows them.
+    const all = [...g.channels.cache.values()].filter((c): c is VoiceBasedChannel => c.isVoiceBased()).sort(byPlace);
+    const busy = new Set(all.filter((c) => c.members.size > 0).map((c) => c.id));
+    const shown = all.filter((c, i) => busy.has(c.id) || i < Math.max(0, 40 - busy.size));
+    const voice = shown.map((c) => {
+      const people = [...c.members.values()];
+      return `- ${c.name}${c.parent ? ` (in ${c.parent.name})` : ""}: ${people.slice(0, 25).map(nameOf).join(", ") || "empty"}${people.length > 25 ? ` and ${people.length - 25} more` : ""}`;
+    });
+    if (all.length > shown.length) voice.push(`- …and ${all.length - shown.length} more empty ones`);
+    const text = [...g.channels.cache.values()].filter(isText).sort(byPlace).slice(0, 50).map((c) => `#${c.name}`);
+    const categories = [...g.channels.cache.values()].filter((c) => c.type === ChannelType.GuildCategory).map((c) => c.name);
+    const roles = [...g.roles.cache.values()].filter((r) => r.id !== g.id && !r.managed).sort((a, b) => b.position - a.position).slice(0, 40).map((r) => r.name);
+    if (Date.now() - this.sounds.at > SOUNDS_MS) void this.loadSounds(false);
+    const here = this.voice.current();
+    return [
+      `DISCORD SERVER "${g.name}" (you: ${here ? `in the voice channel ${here.name}` : "not in a voice channel"}; listening ${s.listen ? "on" : "off"}):`,
+      `Voice channels:\n${voice.join("\n") || "(none)"}`,
+      `Text channels: ${text.join(", ") || "(none)"}`,
+      categories.length ? `Categories: ${categories.join(", ")}` : undefined,
+      `Roles: ${roles.join(", ") || "(none)"}`,
+      this.sounds.list.length ? `Soundboard: ${this.sounds.list.slice(0, 50).map((x) => x.name).join(", ")}` : undefined,
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
+
+  private async loadSounds(force: boolean): Promise<void> {
+    const g = this.guild();
+    if (!g || !this.client || (!force && this.d.now() - this.sounds.at < SOUNDS_MS)) return;
+    this.sounds.at = this.d.now();
+    const list: Array<{ id: string; name: string; guildId: string | null }> = [];
+    try {
+      for (const s of (await g.soundboardSounds.fetch()).values()) if (s.available) list.push({ id: s.soundId, name: s.name, guildId: g.id });
+    } catch (err) {
+      this.d.log.debug({ err: why(err) }, "Discord: no server soundboard");
+    }
+    try {
+      const defaults = (await this.client.rest.get("/soundboard-default-sounds")) as Array<{ sound_id: string; name: string }>;
+      for (const s of defaults) list.push({ id: s.sound_id, name: s.name, guildId: null });
+    } catch (err) {
+      this.d.log.debug({ err: why(err) }, "Discord: no default sounds");
+    }
+    this.sounds = { at: this.d.now(), list };
+  }
+
+  // ── Text channels ───────────────────────────────────────────────────────────────────────────────────────────────
+
+  private async onMessage(m: Message): Promise<void> {
+    if (m.author.bot || m.system || !this.client?.user) return;
+    const king = this.ownerId();
+    const isKing = m.author.id === king;
+    if (!m.inGuild()) {
+      // Private messages: only the King's (his orders in private).
+      if (isKing) await this.talkText(m, "a private Discord message", true);
+      return;
+    }
+    const g = this.guild();
+    if (!g || m.guildId !== g.id) return;
+    const name = m.member?.displayName ?? m.author.displayName;
+    const person = this.links.personId(m.author.id, name);
+    this.remember(m.channelId, `${name}: ${m.cleanContent.slice(0, 200)}`);
+    this.recent.push({ at: this.d.now(), userId: person, username: name, content: m.content, bot: false });
+    if (this.d.settings.get().discord.automod && !isKing && m.member && (await this.moderate(m, m.member, person))) return;
+    await this.talkText(m, `the Discord text channel #${"name" in m.channel ? m.channel.name : "?"}`, false);
+  }
+
+  private async talkText(m: Message, where: string, direct: boolean): Promise<void> {
+    const me = this.client?.user?.id;
+    if (!me) return;
+    const isKing = m.author.id === this.ownerId();
+    const s = this.d.settings.get();
+    const folded = foldTr(m.cleanContent);
+    const reference = m.reference?.messageId ? await m.fetchReference().catch(() => null) : null;
+    const last = this.lastAnswered.get(m.author.id);
+    const called =
+      direct ||
+      m.mentions.users.has(me) ||
+      this.d.nameKeys().some((k) => folded.includes(k)) ||
+      reference?.author.id === me ||
+      (last !== undefined && last.where === m.channelId && this.d.now() - last.at < s.talk.followupSeconds * 1000) ||
+      (isKing && this.d.hasPending());
+    if (!called || (!isKing && !s.discord.replies)) return;
+    if (m.channel.isSendable()) void m.channel.sendTyping().catch(() => undefined);
+    const name = m.member?.displayName ?? m.author.displayName;
+    let first = true;
+    const answered = await this.d.converse(
+      {
+        text: m.cleanContent,
+        who: { name, memoryId: isKing ? this.d.kingMemoryId() : this.links.personId(m.author.id, name), role: isKing ? "patron" : m.member ? this.roleOf(m.member) : "viewer" },
+        where,
+        voice: false,
+        recent: (this.lines.get(m.channelId) ?? []).slice(0, -1),
+        replyingTo: reference ? { name: reference.member?.displayName ?? reference.author.displayName, text: reference.cleanContent } : null,
+        channelId: direct ? null : m.channelId,
+        messageId: direct ? null : m.id,
+      },
+      async (line) => {
+        const content = line.slice(0, 2000);
+        if (first) await m.reply({ content, allowedMentions: { repliedUser: false, parse: [] } });
+        else if (m.channel.isSendable()) await m.channel.send({ content, allowedMentions: { parse: [] } });
+        first = false;
+        this.remember(m.channelId, `${s.bot.name}: ${line}`);
+      },
+    );
+    if (answered) this.lastAnswered.set(m.author.id, { at: this.d.now(), where: m.channelId });
+  }
+
+  /** What CamelBot's role names this member as (moderators and subs are treated as on Kick). */
+  private roleOf(m: GuildMember): Role {
+    if (m.permissions.has(PermissionFlagsBits.Administrator) || m.permissions.has(PermissionFlagsBits.ManageMessages) || m.permissions.has(PermissionFlagsBits.ModerateMembers)) return "moderator";
+    const sub = this.d.settings.get().discord.subRoleId;
+    return sub && m.roles.cache.has(sub) ? "subscriber" : "viewer";
+  }
+
+  /** The Kick rules in a text channel. True when the message was removed. */
+  private async moderate(m: Message, member: GuildMember, person: number): Promise<boolean> {
+    const role = this.roleOf(member);
+    if (role === "moderator") return false;
+    const name = member.displayName;
+    const verdict = this.d.moderator.judge(
+      { message_id: m.id, broadcaster: { user_id: 0, username: "" }, sender: { user_id: person, username: name, identity: null }, content: m.content },
+      role,
+      this.recent,
+    );
+    if (!verdict) return false;
+    this.d.moderator.strike(person, verdict);
+    await m.delete().catch((err: Error) => this.d.log.warn({ err: err.message }, "Discord: could not delete a message"));
+    if (verdict.minutes > 0 && member.moderatable) await member.timeout(verdict.minutes * 60_000, `CamelBot: ${verdict.kind}`).catch(() => undefined);
+    const length = verdict.minutes >= 60 ? `${Math.round(verdict.minutes / 60)} h` : `${verdict.minutes} min`;
+    const action = verdict.minutes > 0 ? `deleted · ${length} timeout` : "deleted · warned";
+    this.d.db
+      .prepare("INSERT INTO mod_log (at, user_id, username, action, reason, detail, by) VALUES (?, ?, ?, ?, ?, ?, 'auto')")
+      .run(this.d.now(), person, `${name} (Discord)`, verdict.minutes > 0 ? `timeout ${verdict.minutes}m` : "delete+warn", verdict.kind, m.content.slice(0, 300));
+    this.d.activity.add("mod", `${name} on Discord · ${WHY[verdict.kind]} · ${action}`, {
+      Message: verdict.kind === "slur" || verdict.kind === "threat" ? "[hidden: matched a banned word]" : m.content.slice(0, 300),
+    });
+    if (m.channel.isSendable()) {
+      await m.channel.send({ content: warning(name, verdict).replace(`@${name}`, `<@${m.author.id}>`), allowedMentions: { users: [m.author.id] } }).catch(() => undefined);
+    }
+    return true;
+  }
+
+  /** The last lines in a channel (or "voice"), for the AI. */
+  private remember(where: string, line: string): void {
+    const list = this.lines.get(where) ?? [];
+    list.push(line);
+    if (list.length > 20) list.splice(0, list.length - 20);
+    this.lines.set(where, list);
+  }
+
+  // ── /link and Kick subs ─────────────────────────────────────────────────────────────────────────────────────────
+
+  private async onInteraction(i: Interaction): Promise<void> {
+    if (!i.isChatInputCommand() || i.commandName !== "link") return;
+    const name = (i.member && "displayName" in i.member ? i.member.displayName : null) ?? i.user.displayName;
+    const code = this.links.newCode(i.user.id, name);
+    const link = this.links.of(i.user.id);
+    const text = [link ? t("discord.link.current", { kick: link.kickUsername }) : "", t("discord.link.code", { code, link: this.d.kick().link })].filter(Boolean).join(" ");
+    await i.reply({ content: text, flags: MessageFlags.Ephemeral });
+  }
+
+  /** "!link 123456" in Kick chat: links the Kick account to the Discord one that got the code. The Discord name, or null. */
+  redeem(code: string, kick: { userId: number; username: string }): string | null {
+    const c = this.links.redeem(code);
+    if (!c) return null;
+    this.links.link(c.discordId, c.name, kick.userId, kick.username);
+    this.d.activity.add("system", `${kick.username} linked their Kick account to ${c.name} on Discord`);
+    void this.syncRole(kick.userId);
+    this.d.changed();
+    return c.name;
+  }
+
+  unlink(discordId: string): boolean {
+    const link = this.links.unlink(discordId);
+    if (!link) return false;
+    const g = this.guild();
+    const role = g ? this.subRole(g)?.id : undefined;
+    const member = role ? g?.members.cache.get(discordId) : undefined;
+    if (role && member?.roles.cache.has(role)) void member.roles.remove(role, "Kick account unlinked").catch(() => undefined);
+    this.d.changed();
+    return true;
+  }
+
+  /** A Kick chat message: the sub badge shows whether the person still subscribes. */
+  kickChat(userId: number, username: string, badges: KickBadge[]): void {
+    if (this.links.sawChat(userId, username, badges.some((b) => b.type === "subscriber")) && this.links.byKick(userId)) void this.syncRole(userId);
+  }
+
+  /** A Kick sub, renewal or gifted sub (until = when it ends, ms; 0 when unknown). */
+  kickSub(userId: number, username: string, until: number): void {
+    this.links.subEvent(userId, username, until);
+    if (this.links.byKick(userId)) void this.syncRole(userId);
+  }
+
+  /** Why a role cannot be the sub role: it carries moderator rights, or it is at or above CamelBot's own role. */
+  private subRoleProblem(r: DiscordRole): { mod: boolean; tooHigh: boolean } {
+    const me = r.guild.members.me;
+    return { mod: MOD_RIGHTS.some((p) => r.permissions.has(p, false)), tooHigh: Boolean(me && r.position >= me.roles.highest.position) };
+  }
+
+  /** The picked sub role, when CamelBot may give and take it. */
+  private subRole(g: Guild): DiscordRole | null {
+    const role = g.roles.cache.get(this.d.settings.get().discord.subRoleId);
+    if (!role) return null;
+    const p = this.subRoleProblem(role);
+    return p.mod || p.tooHigh ? null : role;
+  }
+
+  /** Gives or takes the sub role of one linked person. */
+  async syncRole(kickUserId: number): Promise<void> {
+    const g = this.guild();
+    const roleId = g ? this.subRole(g)?.id : undefined;
+    const link = this.links.byKick(kickUserId);
+    if (!roleId || !g || !link) return;
+    const member = g.members.cache.get(link.discordId) ?? (await g.members.fetch(link.discordId).catch(() => null));
+    if (!member) return;
+    const sub = this.links.isSub(kickUserId);
+    const has = member.roles.cache.has(roleId);
+    try {
+      if (sub && !has) {
+        await member.roles.add(roleId, "Kick sub (linked account)");
+        this.d.activity.add("system", `Discord: ${member.displayName} got the sub role (${link.kickUsername} subscribes on Kick)`);
+      } else if (!sub && has) {
+        await member.roles.remove(roleId, "Kick sub ended");
+        this.d.activity.add("system", `Discord: ${member.displayName} lost the sub role (${link.kickUsername}'s Kick sub ended)`);
+      }
+    } catch (err) {
+      this.d.log.warn({ err: why(err) }, "Discord: could not change the sub role");
+    }
+  }
+
+  async syncAllRoles(): Promise<void> {
+    for (const link of this.links.all()) await this.syncRole(link.kickUserId);
+  }
+
+  /** Makes the sub role ("Kick Sub" in the chat language, Kick green) and picks it. */
+  async createSubRole(): Promise<{ id: string; name: string }> {
+    const g = this.guild();
+    if (!g) throw new Error("CamelBot is not on your server yet.");
+    const role = await g.roles.create({ name: t("discord.subRole"), colors: { primaryColor: "#53FC18" }, hoist: true, reason: "CamelBot: the Kick sub role" });
+    this.d.settings.update("discord", { subRoleId: role.id });
+    void this.syncAllRoles();
+    return { id: role.id, name: role.name };
+  }
+
+  // ── Live notification ───────────────────────────────────────────────────────────────────────────────────────────
+
+  /** The stream went live: the message in the chosen channel (once per stream; `test` sends it anyway). */
+  async wentLive(test = false): Promise<void> {
+    const n = this.d.settings.get().discord.notify;
+    const g = this.guild();
+    if (!g || !n.channelId || (!n.enabled && !test)) {
+      if (test) throw new Error(!g ? "CamelBot is not on your server yet." : "Pick the channel first.");
+      return;
+    }
+    if (!test) {
+      const last = this.d.db.prepare("SELECT value FROM kv WHERE key = 'discord_live_at'").get() as { value: string } | undefined;
+      if (last && this.d.now() - Number(last.value) < 15 * 60_000) return;
+      this.d.db.prepare("INSERT INTO kv (key, value, updated_at) VALUES ('discord_live_at', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at").run(String(this.d.now()), this.d.now());
+    }
+    const c = g.channels.cache.get(n.channelId);
+    if (!c?.isSendable()) throw new Error("That channel is gone or CamelBot cannot write there.");
+    const k = this.d.kick();
+    const vars = { name: k.name, title: k.title, category: k.category, link: k.link };
+    const text = fill(n.text.trim() || t("discord.live", vars), vars);
+    const mention = n.mention === "everyone" ? "@everyone" : n.mention === "here" ? "@here" : n.mention ? `<@&${n.mention}>` : "";
+    await c.send({
+      content: [mention, text].filter(Boolean).join(" ").slice(0, 2000),
+      embeds: [{ title: (k.title || k.name).slice(0, 256), url: k.link, ...(k.category ? { description: k.category } : {}), color: 0x53fc18 }],
+      allowedMentions: { parse: n.mention === "everyone" || n.mention === "here" ? ["everyone"] : [], roles: /^\d+$/.test(n.mention) ? [n.mention] : [] },
+    });
+    this.d.activity.add("system", `Discord: ${test ? "test " : ""}live message posted in #${"name" in c ? c.name : "?"}`);
+  }
+
+  // ── Voice ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  async join(channel: VoiceBasedChannel): Promise<void> {
+    const was = this.voice.current()?.id;
+    await this.voice.join(channel);
+    if (was === channel.id) return;
+    this.d.activity.add("system", `Discord: CamelBot joined the voice channel ${channel.name}`);
+    // Everyone there is told it listens (and how to talk to it).
+    if (this.d.settings.get().discord.listen && channel.isSendable()) {
+      await channel.send({ content: t("discord.listening", { bot: this.d.settings.get().bot.name }), allowedMentions: { parse: [] } }).catch(() => undefined);
+    }
+    this.checkAlone();
+  }
+
+  /** The panel's Join: a voice channel by id, or the King's. */
+  async joinById(channelId: string | null): Promise<void> {
+    const g = this.guild();
+    if (!g) throw new Error("CamelBot is not on your server yet.");
+    const c = channelId ? g.channels.cache.get(channelId) : this.kingVoice(g);
+    if (!c?.isVoiceBased()) throw new Error(channelId ? "That voice channel is gone." : "You are not in a voice channel.");
+    await this.join(c);
+  }
+
+  leave(): void {
+    const was = this.voice.current();
+    this.voice.leave();
+    if (was) this.d.activity.add("system", `Discord: CamelBot left the voice channel ${was.name}`);
+  }
+
+  private listensTo(userId: string): boolean {
+    const s = this.d.settings.get().discord;
+    if (!s.listen || userId === this.client?.user?.id || !this.d.stt.provider()) return false;
+    return s.listenTo === "everyone" || userId === this.ownerId();
+  }
+
+  /** One piece of someone's speech: to text, and CamelBot answers when they said its name (or went on talking to it). */
+  private async heard(clip: HeardClip): Promise<void> {
+    const g = this.guild();
+    const here = this.voice.current();
+    if (!g || !here) return;
+    const speech = discordToSpeech(clip.pcm);
+    if (loudness(speech) < QUIET) return;
+    const s = this.d.settings.get();
+    const isKing = clip.userId === this.ownerId();
+    const text = await this.d.stt.transcribe(wav(speech), discordSeconds(clip.pcm.length), {
+      prompt: [s.bot.name, ownerWords(s.bot).address].join(", "),
+      priority: isKing,
+    });
+    if (!text) return;
+    const member = g.members.cache.get(clip.userId);
+    const name = member?.displayName ?? "someone";
+    this.remember("voice", `${name}: ${text}`);
+    const last = this.lastAnswered.get(clip.userId);
+    const called =
+      heardName(text, s.bot.name) ||
+      this.d.nameKeys().some((k) => foldTr(text).includes(k)) ||
+      (last !== undefined && last.where === "voice" && this.d.now() - last.at < s.discord.followupSeconds * 1000) ||
+      (isKing && this.d.hasPending());
+    if (!called || (!isKing && !s.discord.replies)) return;
+    const answered = await this.d.converse(
+      {
+        text,
+        who: { name, memoryId: isKing ? this.d.kingMemoryId() : this.links.personId(clip.userId, name), role: isKing ? "patron" : member ? this.roleOf(member) : "viewer" },
+        where: `Discord voice (the voice channel ${here.name})`,
+        voice: true,
+        recent: (this.lines.get("voice") ?? []).slice(0, -1),
+        channelId: null,
+      },
+      async (line) => {
+        this.remember("voice", `${s.bot.name}: ${line}`);
+        await this.aloud(line, here);
+      },
+    );
+    if (answered) this.lastAnswered.set(clip.userId, { at: this.d.now(), where: "voice" });
+  }
+
+  /** Says a line in the voice channel; without a voice it is written in the channel's chat instead. */
+  private async aloud(line: string, channel: VoiceBasedChannel): Promise<void> {
+    const pcm = await this.d.speak(line).catch((err: Error) => {
+      this.d.log.warn({ err: err.message }, "Discord: could not speak");
+      return null;
+    });
+    if (pcm) this.voice.say(monoToDiscord(pcm));
+    else if (channel.isSendable()) await channel.send({ content: line.slice(0, 2000), allowedMentions: { parse: [] } }).catch(() => undefined);
+  }
+
+  private onVoiceState(before: VoiceState, after: VoiceState): void {
+    const me = this.client?.user?.id;
+    if (after.id === me) {
+      if (after.channel && this.voice.current()) this.voice.moved(after.channel);
+      else if (!after.channel && this.voice.current()) this.voice.leave();
+    }
+    if (before.channelId !== after.channelId) this.d.changed();
+    this.checkAlone();
+  }
+
+  /** CamelBot leaves a voice channel it has been alone in for a few minutes. */
+  private checkAlone(): void {
+    const here = this.voice.current();
+    const alone = here ? ![...here.members.values()].some((m) => !m.user.bot) : false;
+    if (!alone) {
+      if (this.aloneTimer) clearTimeout(this.aloneTimer);
+      this.aloneTimer = null;
+      return;
+    }
+    if (this.aloneTimer) return;
+    this.aloneTimer = setTimeout(() => {
+      this.aloneTimer = null;
+      const still = this.voice.current();
+      if (still && ![...still.members.values()].some((m) => !m.user.bot)) this.leave();
+    }, ALONE_MS);
+  }
+}

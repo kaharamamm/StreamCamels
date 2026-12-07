@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' file:">
+<title>StreamCamels</title>
+<style>
+  /* Loading screen "C · Voice" (owner, 7 Dec 2026): CamelBot's voice warms up under the icon. No intro. */
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; }
+  body { display: grid; place-items: center; background: #0D0F12; color: #E6EAF0; font: 13px/1.45 "Inter", "Segoe UI", system-ui, sans-serif; transition: opacity .25s ease; }
+  body.leaving { opacity: 0; }
+  .start { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+  .icon { width: 96px; height: 96px; display: block; }
+  .wave { display: flex; align-items: center; gap: 4px; height: 44px; }
+  .wave i { display: block; width: 3px; height: 44px; border-radius: 2px; background: #53FC18; transform-origin: center; animation: talk 1.1s ease-in-out infinite; }
+  @keyframes talk { 0%, 100% { transform: scaleY(.08); } 50% { transform: scaleY(var(--h)); } }
+  .word { font-weight: 700; font-size: 26px; letter-spacing: -0.01em; }
+  .word em { font-style: normal; color: #53FC18; }
+  .step { position: relative; width: 320px; height: 12px; font: 500 11px/1 "JetBrains Mono", "Cascadia Mono", Consolas, monospace; letter-spacing: .14em; text-transform: uppercase; color: #97A1AE; text-align: center; }
+  .step span { position: absolute; inset: 0; animation: stepIn .35s ease both; }
+  .step span.out { animation: stepOut .3s ease both; }
+  @keyframes stepIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  @keyframes stepOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-4px); } }
+  .rise { animation: rise .7s cubic-bezier(.2, .7, .2, 1) both; }
+  .rise2 { animation: rise .7s .15s cubic-bezier(.2, .7, .2, 1) both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    .wave i { animation: none; transform: scaleY(calc(var(--h) * .5)); }
+    .rise, .rise2, .step span, .step span.out { animation: none; }
+    body { transition: none; }
+  }
+
+  .problem { display: none; width: min(460px, calc(100vw - 48px)); background: #14171C; border: 1px solid #252A32; border-radius: 8px; padding: 20px; flex-direction: column; gap: 12px; }
+  .problem h1 { margin: 0; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+  .problem h1::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #FF6B6B; }
+  .problem p { margin: 0; font: 12px/1.5 "JetBrains Mono", Consolas, monospace; color: #C9D1DB; background: #0A0C0F; border: 1px solid #252A32; border-radius: 6px; padding: 8px 10px; overflow-wrap: anywhere; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button { min-height: 34px; padding: 0 14px; border-radius: 6px; border: 1px solid #2F3540; background: #14171C; color: #E6EAF0; font: inherit; font-weight: 600; cursor: pointer; }
+  button.primary { border: 0; background: #53FC18; color: #061A02; }
+  body.failed .start { display: none; }
+  body.failed .problem { display: flex; }
+</style>
+</head>
+<body>
+  <div class="start">
+    <img class="icon rise" src="../build/icon.png" alt="">
+    <div class="wave rise2" aria-hidden="true">
+      <i style="--h:.25;animation-delay:-.1s"></i><i style="--h:.4;animation-delay:-.5s"></i><i style="--h:.3;animation-delay:-.9s"></i><i style="--h:.55;animation-delay:-.2s"></i><i style="--h:.7;animation-delay:-.7s"></i><i style="--h:.45;animation-delay:-.35s"></i><i style="--h:.85;animation-delay:-.95s"></i><i style="--h:.6;animation-delay:-.15s"></i><i style="--h:1;animation-delay:-.6s"></i><i style="--h:.75;animation-delay:-.4s"></i><i style="--h:.9;animation-delay:-.8s"></i><i style="--h:.5;animation-delay:-.25s"></i><i style="--h:.8;animation-delay:-.65s"></i><i style="--h:.95;animation-delay:-.05s"></i><i style="--h:.65;animation-delay:-.45s"></i><i style="--h:.85;animation-delay:-.85s"></i><i style="--h:.55;animation-delay:-.3s"></i><i style="--h:.7;animation-delay:-.75s"></i><i style="--h:.4;animation-delay:-.55s"></i><i style="--h:.5;animation-delay:-.2s"></i><i style="--h:.3;animation-delay:-.9s"></i><i style="--h:.35;animation-delay:-.4s"></i><i style="--h:.2;animation-delay:-.7s"></i>
+    </div>
+    <div class="word rise2">Stream<em>Camels</em></div>
+    <div class="step" id="step" role="status" aria-live="polite"><span>Opening your data</span></div>
+  </div>
+  <div class="problem" role="alert">
+    <h1>StreamCamels could not start</h1>
+    <p id="why"></p>
+    <div class="row">
+      <button type="button" class="primary" id="retry">Try again</button>
+      <button type="button" id="log">Open the log</button>
+    </div>
+  </div>
+<script>
+  const problem = new URLSearchParams(location.search).get("problem");
+  if (problem) {
+    document.body.classList.add("failed");
+    document.getElementById("why").textContent = problem;
+  }
+  document.getElementById("retry").addEventListener("click", () => window.camelbotApp?.retry());
+  document.getElementById("log").addEventListener("click", () => window.camelbotApp?.openLog());
+
+  // The step line: what StreamCamels, then CamelBot, is doing now. The old line slides up and out.
+  const box = document.getElementById("step");
+  let shown = box.textContent;
+  function showStep(text) {
+    if (!text || text === shown) return;
+    shown = text;
+    for (const old of box.querySelectorAll("span:not(.out)")) {
+      old.classList.add("out");
+      setTimeout(() => old.remove(), 320);
+    }
+    const next = document.createElement("span");
+    next.textContent = text;
+    box.appendChild(next);
+  }
+  window.camelbotApp?.step?.().then(showStep);
+  window.camelbotApp?.onStep?.(showStep);
+
+  // Called by the app when the panel is ready: a short fade, then the panel loads in this window.
+  window.leave = () => new Promise((done) => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return done();
+    document.body.classList.add("leaving");
+    setTimeout(done, 250);
+  });
+</script>
+</body>
+</html>

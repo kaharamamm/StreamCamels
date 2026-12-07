@@ -1,0 +1,68 @@
+# CamelBot rebuild plan
+
+Approved by the owner on 2 Dec 2026. Rebuild of the old `kickCamelBot` (github.com/kaharamamm/CamelBot) from
+scratch, in this new repository. Status per phase is kept up to date at the bottom.
+
+## Character (Turkish)
+
+- **To the patron (mcvckaharamamm):** a professional assistant in the style of Jarvis. Carries out every order,
+  confirms before anything destructive (bans, clearing chat), never sarcastic to him.
+- **To everyone else:** a moderator with a snake tongue: cocky, mocking, but always informative and always does
+  the job. Lighter on newcomers, sharper with regulars.
+- **Hard limits:** no slurs, no doxxing, stays within Kick's rules.
+- **Memory:** remembers people (nicknames, facts, inside jokes, loyalty). Viewers can say "beni unut".
+
+## Build
+
+- New repository with clean history; the old bot stays untouched as a reference.
+- TypeScript, one service, Kick's official API only, plus Discord. No WhatsApp.
+- SQLite, plugin system, tests, password-protected dashboard.
+- Permanent free webhook address with Tailscale Funnel.
+- AI: Claude through the owner's Ultra plan monthly API credits ($200 per billing cycle, no card, stops at zero),
+  no daily cap (owner's choice, the credits are the ceiling); free Gemini takes over automatically when the credits
+  run out.
+  Discord voice: speech to text with Groq's Whisper (Gemini as backup), CamelBot's own ElevenLabs voice out loud.
+
+## Phases
+
+0. **Foundation:** project, database, Kick login (streamer + optional bot account), verified webhooks, the bot
+   sending chat, tests.
+1. **Brain and chat:** the character, per-viewer memory, welcomes for first-time chatters, the patron's orders in
+   plain Turkish (title, category, modes, timeouts/bans, polls, announcements), moderation (spam, links, caps,
+   escalating timeouts, mod log), the old commands (dice, coin, 8ball, time/weather, custom commands, timed messages).
+2. **Stream and Dota:** `!rank/!mmr/!wl/!lastgame/!medal`, live Dota events (deaths, kill streaks, Roshan) with
+   in-character reactions, in-character thanks for follows/subs/KICKs, KICKs leaderboard, channel-point rewards
+   managed by the bot (TTS, "ask the camel", hero vote), song requests, end-of-stream recap.
+3. **Discord:** CamelBot as an Administrator bot on the King's server, no bridge: talks to anyone who says its name
+   in text and voice, moderates with the Kick rules, takes the King's orders about Discord or Kick from anywhere
+   (Discord text or voice, Kick chat, the panel), joins and leaves voice, speaks, listens per person, plays soundboard
+   sounds, posts live notifications, and links Kick and Discord accounts for a sub role.
+4. **Overlays and OBS:** alerts, reward effects, camera animations and scene switching on command; starts with an
+   alerts design page for the owner's approval.
+5. **Games:** duels, Dota trivia, guess-the-hero, predictions, levels. Needs a bot currency because Kick does not let
+   bots add or remove viewers' channel points; proposed camel-themed "Hurma" — owner's decision pending.
+6. **Dashboard polish:** memory editor, character tuning, stats.
+
+## Owner actions
+
+- Replace the keys that leaked in the old repository's history: Kick client secret (needed for Phase 0), and when
+  their phase comes: AI keys, Kick cookie, Steam key. The old Discord bot is not used again; CamelBot gets a new one.
+- Claim the Ultra API credits: claude.ai → Settings → Billing → API credits → Link organization; create an API key
+  in the Claude Console. Never add a card or auto-reload there.
+- Install Tailscale and enable Funnel for this PC.
+
+## Status
+
+| Phase | State | Notes |
+|---|---|---|
+| 0 Foundation | Implemented on branch `phase-0/foundation`, verified live on 2 Dec 2026 | 36 tests + smoke check pass. Live: streamer + CamelBot accounts logged in, Funnel webhook `https://<pc>.<tailnet>.ts.net/webhooks/kick`, `!ping` answered in chat as CamelBot. KickBot (kickbot.com) was also answering `!ping`; owner removing it |
+| 1 Brain and chat | Implemented on branch `phase-0/foundation`, running live in the channel since 2 Dec 2026 | 78 tests + smoke pass. No reply limits (owner); repeat questions → warning, 10-minute timeout, ban; grouped welcomes. Real Claude Haiku 5.5 check (`npm run try-character`): orders and fake-patron refusal correct, $0.0011 for six replies, 1.6–2.5 s each; weaknesses: copies example lines, shaky Dota detail, stores passing facts. Model comparison done: owner chose Opus 5.5, no daily cap, 1-hour cache ($0.024 for six replies). Chat modes and the other moderator tools the public API lacks now go through CamelBot's kick.com login; every moderator command tested live on 2 Dec 2026 except the 18+ label (needs a live stream), see DECISIONS |
+| Panel (from 6, with OBS from 4) | All nine screens and the overlays built and running live on this PC (2 Dec 2026); waiting for the owner's check | 100 tests pass. Canvas: https://claude.ai/artifact/HQKmjdYUgenmFZ3GDuoFvR. This PC only, English, installable app window first, everything configurable, OBS stats and control. Overlays: alerts + chat box pages for OBS, Control Room look by default, placeholder chimes until the ElevenLabs sounds, raid alert from the panel |
+| Always up | The StreamCamels app since 7 Dec 2026 (starts with Windows, starts CamelBot again after a crash) | The SYSTEM startup task (2 Dec) and its scripts were removed on 7 Dec 2026. Restart from the tray or Settings → System; log in `%APPDATA%\StreamCamels\camelbot.log` |
+| 2 Stream and Dota | Built 2 Dec 2026 and running; Dota waiting for a real game, thanks/recap for a stream, rewards for a viewer | Account detection from Dota's Game State Integration (owner still has to add `-gamestateintegration` to Dota's launch options), !rank / !wl / !sonmaç / !parti / !hesap, chat reactions (mix, royal roast), party by order, panel or Steam live check. Dota knowledge base (patch 7.42a: heroes, items, patches, mechanics, tournaments, teams) with web search and learned notes. Rest of Phase 2 built 2 Dec 2026: thanks in chat, `!top` KICKs leaderboard, end-of-stream recap, song requests (player in OBS, Songs screen), channel-point rewards run by CamelBot (ask, hero vote, song, read aloud, voice switch). 3 Dec: voice menu (switch by points, KICKs, BynoGame donations, subs), BynoGame donations, read-aloud word list, Voice screen with the voice designer. 3 Dec: CamelBot's own voice designed and kept (Turkish and English side, language picked per message); menu voices still to be designed by the owner. 6 Dec: background music from saved YouTube playlists (requests cut in), Play again, Now playing on Overview; OBS setup with every stream setting and a Set up OBS for Kick check (CamelBot profile), bitrate while live (OBS script, floor), moving sources from the panel, Overview with the program picture. 176 tests pass. Not checked live yet: thanks and recap (need a stream), reward redemptions (need a viewer), bitrate changes while live (need a stream and the OBS script loaded) |
+| Any streamer | Built 6 Dec 2026, running on this PC (owner's install still Turkish) | Any channel (whoever signs in as the streamer), any currency (dollars by default), Earnings, Videos and media share, chat in any language (Turkish and English written by hand, others translated by the AI once and editable in Settings → Chat lines; AI replies in the viewer's language). 236 tests pass. Not checked live yet: a chat in another language on a real stream |
+| 3 Discord | Built 6 Dec 2026; online on the owner's server | 252 tests pass. Discord screen in the panel (setup, server picker, voice, live message, talking and moderation, sub role and links). Checked on the real server: online as Administrator, voice connects (DAVE). Not checked yet: hearing, speaking, orders, soundboard, live message, /link |
+| Desktop app (StreamCamels) | Built 7 Dec 2026; installed and in use on this PC since 7 Dec (the bot moved in from the repository) | Electron app with tray (close or minimize), first-start setup, kick.com buttons, MCVC Games licence and credits, Kaharamamm icon. Added 7 Dec (owner-approved boards): Events page with thank and replay plus a Recent events card on Overview, he/she setting, first-start steps 4 (CamelBot: language, he/she, Claude and ElevenLabs keys, CamelBot's voice) and 5 (OBS), OBS opened once at app start with Open OBS / Download OBS buttons and a tray item, the C Voice loading screen. 7 Dec, 0.3.0: in-app updates from the private releases repository, a profile per Kick channel, sign out, Settings filling wide windows, the old startup mode and dead code removed. 278 tests pass; the packaged 0.3.0 was checked with a local update server and channel switching. Released as v0.3.0 on kaharamamm/StreamCamels-releases and installed on this PC over 0.2.0 (data kept; the old "CamelBot OBS" task removed). 7 Dec, 0.3.1: public on github.com/kaharamamm/StreamCamels with a fresh history, updates from its releases without a token, a step-by-step Tailscale and Kick app guide in setup, mcvcgames.com and ahmetkadirzengin.com in About, the user README (reference moved to docs/FEATURES.md and docs/ENGINEERING.md). 0.3.2: Settings → Dota → Copy settings to another account; the public history starts again from one commit without the real friend's names, and 0.3.2 replaces the 0.3.1 release. Not done yet: the first real in-app update (the owner's 0.3.1 to 0.3.2) and the settings copy on a real Steam account |
+| 4 Overlays and OBS | Partly built (with the panel and Phase 2) | Built: alerts and chat box overlays, CamelBot's own alert sounds, OBS setup and control, moving sources. Not built: scene switching and camera animations on order, visual reward effects |
+| 5 Games | Not started | Waits for the owner's bot-currency decision ("Hurma") |
+| 6 Dashboard polish | Mostly built (with the panel) | People screen (memory editor), character notes in Settings, Earnings, AI usage |

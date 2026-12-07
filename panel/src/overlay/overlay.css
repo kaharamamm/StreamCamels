@@ -1,0 +1,463 @@
+/* CamelBot on-stream overlays. Transparent pages for OBS browser sources, two looks from the design canvas. */
+html,
+body {
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---- Alerts (1920×1080 page) ---- */
+#stage {
+  position: fixed;
+  inset: 0;
+  font-family: Inter, "Segoe UI", sans-serif;
+}
+/* CamelBot's videos: full screen under the alerts; a clip of another shape keeps it and shows the stream around it. */
+.clip-video {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity 0.15s ease-out;
+}
+.clip-video.on {
+  opacity: 1;
+}
+/* A shared YouTube video: YouTube's own player, as big as fits, in the picture's own shape. */
+.clip-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.clip-frame {
+  flex-shrink: 0;
+}
+.clip-link iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.alert {
+  position: absolute;
+  left: 50%;
+  top: 48px;
+  transform: translateX(-50%);
+}
+
+/* Look 1: Control Room — graphite card, Kick-green tile, amber amounts; slides down, lifts away. */
+.alert.cr {
+  min-width: 560px;
+  max-width: 900px;
+  display: flex;
+  flex-direction: column;
+  background: rgba(13, 15, 18, 0.94);
+  border: 1px solid #2f3540;
+  border-radius: 12px;
+  overflow: hidden;
+  color: #e6eaf0;
+  animation: crIn 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.alert.cr.out {
+  animation: crOut 0.45s ease-in both;
+}
+@keyframes crIn {
+  from {
+    transform: translate(-50%, -24px) scale(0.96);
+    opacity: 0;
+  }
+  to {
+    transform: translate(-50%, 0) scale(1);
+    opacity: 1;
+  }
+}
+@keyframes crOut {
+  to {
+    transform: translate(-50%, -14px);
+    opacity: 0;
+  }
+}
+.cr-body {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  padding: 22px 26px;
+}
+.cr-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: #53fc18;
+  color: #061a02;
+}
+.cr-text {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.cr-line {
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+}
+.cr-line .verb {
+  font-weight: 500;
+  color: #c9d1db;
+}
+.cr-line .amt {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #f5b53d;
+}
+.cr-sub {
+  font-size: 22px;
+  font-weight: 500;
+  color: #97a1ae;
+  overflow-wrap: anywhere;
+}
+.cr-sub.quote {
+  color: #c9d1db;
+  font-size: 24px;
+}
+.cr-bar {
+  height: 4px;
+  background: #1a1d22;
+}
+.cr-bar > span,
+.sb-bar > span {
+  display: block;
+  height: 100%;
+  width: 100%;
+  animation-name: countdown;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+.cr-bar > span {
+  background: #53fc18;
+}
+@keyframes countdown {
+  from {
+    width: 100%;
+  }
+  to {
+    width: 0%;
+  }
+}
+
+/* Look 2: Sand Banner — sand and dark ink, wipes in from the left. */
+.alert.sb {
+  top: 40px;
+  width: 800px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 6px;
+  overflow: hidden;
+  animation: sbIn 0.55s cubic-bezier(0.7, 0, 0.2, 1) both;
+}
+.alert.sb.out {
+  animation: sbOut 0.45s cubic-bezier(0.7, 0, 0.2, 1) both;
+}
+@keyframes sbIn {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes sbOut {
+  from {
+    clip-path: inset(0 0 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 100%);
+  }
+}
+.sb-top {
+  display: flex;
+  align-items: stretch;
+  background: #e9c27c;
+  color: #1c1408;
+}
+.sb-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  flex-shrink: 0;
+  background: #1c1408;
+  color: #e9c27c;
+}
+.sb-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 18px 26px;
+  min-width: 0;
+}
+.sb-event {
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+.sb-line {
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 44px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+.sb-msg {
+  padding: 14px 26px 16px 122px;
+  background: #1c1408;
+  color: #f3e6cc;
+  font-size: 24px;
+  overflow-wrap: anywhere;
+}
+.sb-bar {
+  height: 5px;
+  background: #3a2a10;
+}
+.sb-bar > span {
+  background: #e9c27c;
+}
+
+/* ---- Chat box (480×820 page) ---- */
+#chat {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 8px;
+  font-family: Inter, "Segoe UI", sans-serif;
+  font-size: 20px;
+  line-height: 1.35;
+  color: #e6eaf0;
+  max-height: 100vh;
+  box-sizing: border-box;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 80px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 80px);
+}
+.line {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(13, 15, 18, 0.72);
+  overflow-wrap: anywhere;
+  animation: lineIn 0.3s ease-out both;
+}
+.line.bot {
+  background: rgba(26, 29, 34, 0.92);
+}
+.line.out {
+  animation: lineOut 0.4s ease-in both;
+}
+@keyframes lineIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes lineOut {
+  to {
+    opacity: 0;
+  }
+}
+.who {
+  font-weight: 700;
+}
+.line.bot .who {
+  color: #f5b53d;
+}
+.badge {
+  display: inline-block;
+  margin-right: 8px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  vertical-align: 2px;
+}
+.b-patron {
+  background: #1b2a17;
+  color: #53fc18;
+}
+.b-moderator {
+  background: #1c2433;
+  color: #8fb4ff;
+}
+.b-vip {
+  background: #2a1f33;
+  color: #d3a6ff;
+}
+.b-subscriber,
+.b-og {
+  background: #2a2213;
+  color: #f5b53d;
+}
+.emote {
+  height: 1.6em;
+  vertical-align: middle;
+  margin: -0.2em 0.1em;
+}
+
+/* Sand look for the chat box. */
+body.sand #chat {
+  gap: 0;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+body.sand .line {
+  border-radius: 0;
+  background: rgba(28, 20, 8, 0.84);
+  border-bottom: 1px solid rgba(233, 194, 124, 0.14);
+  color: #f3e6cc;
+}
+body.sand .line:first-child {
+  border-radius: 6px 6px 0 0;
+}
+body.sand .line:last-child {
+  border-radius: 0 0 6px 6px;
+}
+body.sand .who {
+  font-family: "Space Grotesk", sans-serif;
+  color: #e9c27c;
+}
+body.sand .line.bot .who {
+  padding: 0 6px;
+  border-radius: 3px;
+  background: #e9c27c;
+  color: #1c1408;
+}
+body.sand .badge {
+  display: none;
+}
+
+/*
+ * ---- Song player: a Control Room card with the title and who asked, at the bottom of the page ----
+ * The video plays unseen behind the page (owner, 6 Dec 2026: only the card on stream); it keeps its normal size,
+ * since YouTube's player may refuse to play when it is tiny.
+ */
+.np {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  width: 480px;
+  display: flex;
+  flex-direction: column;
+  background: rgba(13, 15, 18, 0.94);
+  border: 1px solid #2f3540;
+  border-radius: 12px;
+  overflow: hidden;
+  color: #e6eaf0;
+  font-family: Inter, "Segoe UI", sans-serif;
+  transition: opacity 0.3s ease;
+}
+.np.hidden {
+  opacity: 0;
+}
+/* "Show the card" off: the player keeps playing, only sound reaches the stream. */
+.np.ghost {
+  opacity: 0;
+}
+.np-video {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 480px;
+  height: 270px;
+  opacity: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+.np-video iframe {
+  display: block;
+  width: 480px;
+  height: 270px;
+  border: 0;
+}
+.np-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px 16px 10px;
+}
+.np-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #53fc18;
+}
+.np-title {
+  font-size: 20px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.np-who {
+  font-size: 15px;
+  color: #f5b53d;
+}
+.np-bar {
+  height: 4px;
+  background: #1c2027;
+}
+.np-bar span {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: #53fc18;
+  transition: width 4s linear;
+}
+
+/* Donations: amber instead of Kick green (the money did not come through Kick); a big one is larger and stays longer. */
+.alert.cr.donation .cr-icon,
+.alert.cr.donation .cr-bar > span {
+  background: #f5b53d;
+  color: #241703;
+}
+.alert.cr.big {
+  min-width: 720px;
+  max-width: 1080px;
+  border-color: #f5b53d;
+}
+.alert.cr.big .cr-body {
+  padding: 28px 32px;
+  gap: 24px;
+}
+.alert.cr.big .cr-icon {
+  width: 84px;
+  height: 84px;
+}
+.alert.cr.big .cr-line {
+  font-size: 46px;
+}
+.alert.cr.big .cr-sub {
+  font-size: 28px;
+}
+.alert.sb.big {
+  width: 1000px;
+}
+.alert.sb.big .sb-line {
+  font-size: 58px;
+}
+.alert.sb.big .sb-msg {
+  font-size: 30px;
+}

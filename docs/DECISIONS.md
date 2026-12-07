@@ -1,0 +1,1097 @@
+# Decisions
+
+One dated entry per decision. Newest last. Rejected options stay listed with the reason.
+
+## 2026-12-02: Rebuild in a new repository
+
+Start `CamelBot-v2` with fresh git history instead of continuing `kickCamelBot`. The old repository's history
+contains `.env` and token files (five commits before they were untracked), and its structure (JSON files rewritten
+whole, a 96 KB single-file dashboard, no tests) does not carry the planned feature count. The old repository stays
+as a reference for behaviour that worked (Turkish slang handling, order interpretation, Discord voice).
+
+## 2026-12-02: Kick's official API only
+
+Chat arrives through the `chat.message.sent` webhook, not Kick's unofficial Pusher socket the old bot used.
+Kick's developer terms forbid undocumented access (dev.kick.com/terms-of-service). Consequence: features the
+public API does not offer (for example slow/follower/sub-only chat modes, which the old bot did with a browser
+cookie) are left out unless Kick adds them.
+
+## 2026-12-02: Two local servers
+
+Public server (port 3001) serves only `/webhooks/kick` and `/health` and is the only port exposed through
+Tailscale Funnel. Private server (port 3000) serves login and status on 127.0.0.1. Reason: Funnel traffic reaches
+the app from localhost, so an IP check cannot protect the login page; a separate port can. Anyone reaching
+`/login` could otherwise connect their own Kick account to the bot.
+
+## 2026-12-02: Storage
+
+SQLite through Node 24's built-in `node:sqlite` (no native module to build). Append-only migrations. Kick tokens are
+encrypted with AES-256-GCM using a key derived from `APP_SECRET`.
+
+## 2026-12-02: Public webhook address
+
+Tailscale Funnel: free and permanent (`https://<pc>.<tailnet>.ts.net`). Rejected: Cloudflare quick tunnel (the old
+setup; the URL changes on every restart and must be pasted into Kick again); a Cloudflare named tunnel on a
+subdomain of ahmetkadirzengin.com (its DNS is on Vercel, so the whole domain's DNS would have to move to Cloudflare,
+risking the website).
+
+## 2026-12-02: AI provider
+
+Claude through the owner's Ultra plan monthly API credits ($200 per billing cycle, claimed by linking a Claude
+Console organization; no card; requests stop when the credits run out, nothing is charged). Free Gemini is the
+automatic fallback. Not used: the Claude subscription login itself (for example `claude -p` signed in with the plan),
+because Anthropic's terms forbid routing other people's requests through Pro/Max/Ultra credentials
+(code.claude.com/docs/en/legal-and-compliance). The owner does not want to pay for AI.
+
+## 2026-12-02: Platforms
+
+Kick and Discord (text and voice, including calling CamelBot into Discord from Kick chat and back). WhatsApp is
+dropped: the old integration used an unofficial client against Meta's terms (ban risk).
+
+## 2026-12-02: Character and language
+
+Turkish (the language part is superseded by "Chat in any language", 6 Dec 2026). Name stays CamelBot. Professional, obedient assistant to the patron; snake-tongued, cocky but always
+informative and always does the job toward everyone else; within Kick's rules.
+
+## 2026-12-02: Behaviour rules (owner's answers)
+
+- **CamelBot's own language:** clean but sharp by default. If a viewer swears hard at it, it swears back, but only
+  personally: never about family, religion, politics, ethnicity or other protected traits. Always professional with
+  the patron.
+- **Viewers swearing:** allowed. Only slurs, hate and threats are deleted, with a timeout.
+- **Links:** only moderators, VIPs and subscribers may post links; anyone else's link is deleted with a short warning.
+- **KickBot (kickbot.com):** nothing to carry over; the owner removes it.
+
+## 2026-12-02: What the public Kick API allows in Phase 1
+
+Available: timeouts (1 minute to 7 days), bans, unbans, deleting messages, title/category changes, channel rewards.
+Not available: polls, announcements, pinned messages, slow/followers-only/subscribers-only/emote-only modes. CamelBot
+runs polls itself in chat; chat modes are left out (see "Kick's official API only").
+
+## 2026-12-02: AI model and spending
+
+The owner asked for the cheapest and fastest model: `claude-haiku-5-5` ($0.10 / $0.50 per million tokens) is the
+default, switchable with `AI_MODEL`. All three current models (Haiku 5.5, Sonnet 5.5, Opus 5.5) fit inside the Ultra
+plan's $200 monthly credits at this channel's volume; a side-by-side test on real situations decides whether to
+move up (pending). Effort: `low` for chat, `medium` for the patron's orders. Daily cap `AI_DAILY_BUDGET_USD`
+(default $3); above it, or when Claude fails, declines or runs out of credits, the free Gemini backup answers.
+Haiku 5.5 has no server-side refusal fallback, so refusals fall back to Gemini on our side; Sonnet/Opus also get
+Anthropic's server-side fallback.
+
+## 2026-12-02: Opus 5.5, no daily cap, 1-hour prompt cache (supersedes the Haiku default above)
+
+Side-by-side test of the same six chat situations with the real character (`npm run try-character <model>`):
+Haiku 5.5 copied example lines, gave a partly wrong Invoker build and stored a passing fact; Sonnet 5.5 was good;
+Opus 5.5 was the sharpest and closest to the owner's description (memory callbacks, swearing back within the rules,
+dry Jarvis humour, correct orders). Speed was similar (about 1.5–3.5 s). The owner chose **Opus 5.5**
+(`AI_MODEL=claude-opus-5-5`, now the default). Cost about $0.004 per reply, roughly $25–30 a month at 6,000 replies,
+inside the Ultra plan's $200 monthly credits (shared with the owner's other projects).
+
+The owner wants **no daily spending limit**: `AI_DAILY_BUDGET_USD` empty or unset means unlimited; the credits
+themselves are the ceiling (no card, no auto-reload, so nothing can be charged). Gemini still answers if Claude is
+out of credits or fails. The prompt cache uses the **1-hour TTL** (write 2x input price, read 0.05x), because a quiet
+chat would otherwise rebuild the ~2,800-token character every 5 minutes.
+
+## 2026-12-02: No reply limits; repeat questions get warning → timeout → ban
+
+The owner removed every reply limit (it was one reply per person every 8 s, 8 per 10 minutes, 15 a minute in total,
+one welcome every 30 s). Instead, asking CamelBot the same thing again and again is stopped: the third time within
+15 minutes (character-trigram similarity ≥ 0.8 after removing CamelBot's name, mentions, emotes, punctuation and
+stretched letters) CamelBot warns in character, the next time it gives a 10-minute timeout, and after that a ban.
+Strikes count for 24 hours; moderators and the patron are never checked. The lines are written by the AI in
+character, with fixed Turkish lines when the AI is down. Fast copy-paste spam (3 identical in 30 s) and floods stay
+with the chat moderation rule (delete, warning, 1 / 10 / 60 minutes), which runs first.
+Welcomes are no longer skipped: newcomers who arrive while a welcome is being written share the next line (up to 8
+names), so a raid gives a few lines instead of one per person. The only pacing left is about a second between
+CamelBot's own messages, so Kick does not reject them.
+Rejected: a similarity check by the AI itself (catches paraphrases, but a model's judgment leading to a ban is less
+predictable than a fixed rule); a permanent ban without a warning and timeout first.
+
+## 2026-12-02: Always up; viewers answered only while live
+
+The owner wants CamelBot always running, answering him any time, but talking to chat only while the stream is
+live. So AI replies, welcomes and repeat warnings for anyone but the patron wait for a live stream (Kick's
+`livestream.status.updated` event, plus a refresh every 10 minutes). Moderation and the `!` commands stay on while
+offline: they cost nothing, and offline chat still needs slurs and links removed (my call; easy to switch off).
+"Beni unut" is honoured offline too.
+Always up = a Windows startup task (`scripts/install-autostart.ps1`), like v1's: runs as SYSTEM at boot without a
+login, hidden, through `scripts/start-camelbot.cmd`, which starts the bot again 5 seconds after any stop and writes
+`data/camelbot.log`. `npm run restart` asks the bot to restart through a private route that needs an
+`x-camelbot: restart` header (a web page cannot send it to localhost without a CORS preflight). The PC never sleeps
+on mains power, and Tailscale Funnel runs as its own service. Rejected: paid cloud hosting (the owner does not want
+to pay; CamelBot matters most while streaming from this PC).
+
+## 2026-12-02: Control panel brought forward (was Phase 6)
+
+The owner wants a panel now, like v1's but better: see everything, user friendly, clean, with AI token usage and
+the model in use. Owner's answers: this PC only (the private server on 127.0.0.1:3000, no password needed), English,
+a fresh design (v1's look was the old bot's own choice, never approved). Design canvas for approval:
+https://claude.ai/artifact/HQKmjdYUgenmFZ3GDuoFvR (round 1: three looks on the same Overview screen).
+v1 pages kept as ideas: status, commands and timers, mod log, memory, AI, talking to the bot privately, live
+activity log. Not carried over: WhatsApp (dropped), multiple channels, emote moods; recap and Dota come with Phase 2.
+
+## 2026-12-02: Panel design approved: Control Room, nine screens, everything configurable
+
+Round 1 offered three looks on the same Overview (A Desert Night, B Daylight Desk, C Control Room); the owner chose
+**C**: dark graphite, Kick green for live/on/go, amber for CamelBot's voice, orange warns, red punishes, Inter +
+JetBrains Mono. Screens, in menu order: Overview, Stream, Chat, AI & usage, Moderation, People, Commands, Activity,
+Settings (canvas linked in the panel entry above). The owner approved them ("looks good") and added:
+- **Stream and OBS in the panel** (moved up from Phase 4): stream health on Overview and a Stream screen with viewers,
+  stream time, bitrate, dropped frames, OBS FPS/CPU, scene switching, showing/hiding sources, audio volume and mute,
+  record and end stream (with a confirm). Through OBS's built-in WebSocket server (needs it turned on with a
+  password). "Change voices" read as the audio sources; to confirm when building.
+- **Configure anything:** every switch, number and step of each rule (when CamelBot talks, repeat questions, chat
+  moderation, commands and who may use them, AI model and effort, keys, name, time zone, extra character notes) is
+  edited in the panel and applies at once. Stored in the database; keys encrypted, shown only as set / not set.
+  `.env` keeps only what is needed to start (APP_SECRET, Kick app).
+- **Window:** the panel installs from the browser as its own app window (PWA) first. If the owner does not like it,
+  the same panel goes into Electron (tray icon, always-on-top, installer). Rejected for now: Electron straight away
+  (about 150 MB, a build and release pipeline, unsigned-installer warnings) for features a PWA window mostly covers.
+- **Long-term goal:** an app other streamers can install and set up for their own channel, keys, models, character
+  and commands. So nothing channel-specific is hard-coded from now on; the setup wizard, installer and generic
+  character come later, after it works well for the owner.
+
+## 2026-12-02: How the panel is built
+
+- **Frontend:** React 19 + Vite 8 + TypeScript in `panel/`, plain CSS with the design tokens, Inter and JetBrains
+  Mono bundled with Fontsource (no font CDN: works offline, no outside requests). Built into `panel-dist/` and served
+  by the private server at "/"; the old login page moved to `/accounts`. Hash routes, so no server routing.
+- **Live updates:** server-sent events (`/api/events`): chat lines, activity, stream state, OBS snapshot (every 2 s),
+  settings. JSON API for everything else. Rejected: WebSockets (two-way not needed; SSE is simpler).
+- **Safety without a password** (this PC only): the API answers only when the Host name is localhost / 127.0.0.1 /
+  [::1] (stops DNS rebinding), and every change needs an `x-camelbot: panel` header (a web page elsewhere cannot send
+  it to localhost without a CORS preflight, which never succeeds). If the panel is ever opened to other devices,
+  add a login first.
+- **Data:** migration 3 adds `settings` (one JSON row per group, validated with zod, seeded from .env on first run),
+  `secrets` (AES-GCM with APP_SECRET; the panel only sees "set in panel / from .env / not set"), `activity` (30 days),
+  `chat_log` (60 days, with CamelBot's lines, why it spoke, cost and moderation marks), `stream_events`, and
+  `who`/`ms` on `ai_usage`.
+- **OBS:** `obs-websocket-js` 5 (JSON) to OBS's built-in WebSocket server; reconnects with back-off, polls
+  GetStats/GetStreamStatus/GetRecordStatus every 2 s, works out bitrate from bytes sent, subscribes to scene, source,
+  audio and meter events. The stream key is never read into the panel.
+- **App window:** web manifest + icons + a service worker that caches nothing. The browser pane inside the Claude
+  app refuses service workers; Edge/Chrome install it.
+
+## 2026-12-02: OBS from the panel, OBS opening by itself, overlays and alerts
+
+- **OBS:** the owner wants to never open OBS. The panel now covers everything OBS's WebSocket API offers that a
+  streamer uses: outputs (stream, record/pause, replay buffer, virtual camera), studio mode and transitions, scenes
+  (create/rename/delete), sources (show/hide, lock, order, remove, add new or existing, transform presets, each
+  kind's own settings, filters, raw settings), the full audio mixer, profiles, scene collections and video. Left in
+  OBS on purpose: free dragging/resizing on the canvas (one-click Fit/Stretch/Center instead; a canvas editor is a
+  large job for something set once) and, in Advanced output mode, encoder and bitrate (not exposed by OBS remotely).
+  The stream key is never read into the panel. Program preview = OBS screenshots twice a second (no extra load on
+  the bot; a smoother preview through the virtual camera is possible later).
+- **OBS opens by itself:** CamelBot runs as SYSTEM in the background, where a program window cannot open, and a web
+  page cannot start programs. So `scripts/install-obs-starter.ps1` registers a task "CamelBot OBS" under the
+  owner's account (interactive only, no admin) that runs `obs64.exe --minimize-to-tray --disable-shutdown-check`;
+  when a panel window opens and OBS is not running, the panel asks CamelBot, which runs the task (switch in settings:
+  `obs.autoStart`). Installed 2 Dec 2026.
+- **Alerts:** follows, subs (new and renewed), gifted subs, KICKs (with message), channel-point rewards, and raids.
+  Kick's public API has no raid or host event (docs.kick.com/events/event-types lists 10 types, checked 2 Dec 2026),
+  so the raid alert is played from the panel. Sounds: placeholders for now; the owner makes the real ones with
+  ElevenLabs. Two overlay looks (Control Room, Sand Banner) are on the design canvas's Overlays page for the
+  owner's pick before building.
+- **AI settings live:** Claude and Gemini read their key and model from the panel's settings on every call, so a
+  model switch applies to the next reply. The patron's own timeouts, bans and unbans through CamelBot are now
+  written to the mod log ("by you").
+
+## 2026-12-02: Last four screens and the overlays (owner: "do it all, report at the end")
+
+The owner asked for everything to be built without more questions and checked at the end. Choices made on the way,
+all changeable in the panel or in a short code change:
+- **Overlays:** both looks from the canvas are built; Control Room is the default, Sand Banner one click away on
+  Stream → Overlays. On-stream text is Turkish. Sounds are generated chimes per alert type until a file is uploaded
+  (the ElevenLabs sounds later). "Add to OBS" creates browser sources "CamelBot alerts" (1920×1080, whole canvas) and
+  "CamelBot chat" (480×820, bottom-left) in the current scene. The panel previews are the same pages, scaled.
+- **People:** a "regular" is someone with 20+ messages first seen more than a week ago. The list shows strikes from
+  the last 30 days; the rules themselves still count only recent ones (links and spam an hour, slurs a day, repeat
+  questions by their own setting). Editing someone's memory lifts an earlier "forget me". The streamer always shows
+  as "You".
+- **Commands:** CamelBot's own commands can be switched off or given another minimum role ("OG" added as a role
+  level between subs and VIPs). Renaming a custom command keeps its use count. Timed messages can be paused; they
+  stay live-only (no offline switch, since nobody reads them offline). Polls can be started and ended from the panel.
+- **Settings:** each part saves with its own Save button instead of on every keystroke (numbers would otherwise save
+  half-typed). Keys and the OBS password are write-only: the panel shows only where they come from. Restart uses the
+  same `/admin/restart` as `npm run restart`. The bot log view reads the end of `data/camelbot.log`.
+- Rejected: a separate Overlays screen in the menu (it belongs with the stream and OBS controls), and editing alert
+  texts in the panel for now (fixed Turkish lines in character; can be added if wanted).
+
+## 2026-12-02: Dota (Phase 2, Dota part first)
+
+The owner picked Phase 2 before Discord and asked whether CamelBot can tell which of several accounts he is on.
+- **Which account:** from Dota's Game State Integration, which includes the logged-in player's Steam id. The old bot
+  could not: it showed a fixed account per channel. Accounts are a list in the panel (not hard-coded), starting with
+  MAIN and SMURF; a friend's account was dropped as an own account (the new bot runs one channel) and added as a
+  friend instead.
+- **Data:** OpenDota for rank and finished games (free, no key). No service exposes exact MMR any more, so `!mmr`
+  shows the medal. Rejected: STRATZ (needs a token, nothing extra needed here).
+- **Party:** the owner wants it live, not after the game. Dota's live data only describes the player (other players
+  only when spectating), OpenDota/Dotabuff see games after they end, and the old local `server_log.txt` with the
+  lobby players no longer exists (checked in the owner's Dota folder). So: friends with nicknames in the panel; the
+  patron tells CamelBot ("camelbot falconla oynuyorum", new action `set_party`) or picks in the panel; and with the
+  owner's Steam Web API key (copied from the old bot's .env with his OK) CamelBot polls Steam every minute for which
+  friends are in Dota and, through `IDOTA2MatchStats_570/GetRealtimeStats`, who is on his team. That Steam call is
+  not officially documented; the panel shows whether it works, to be confirmed in a real game.
+- **Reactions:** owner chose "mix": Claude writes big moments (rampage, ultra kill, Roshan for us, 7/10 streaks, 4
+  deaths in a row, win/loss; purpose "dota" in AI usage), free written Turkish lines for small ones (death, spree,
+  triple kill, enemy Roshan) at most once a minute; one line per game update; only while live by default. About
+  $0.10 per stream. The account name is shown in chat answers (owner: yes).
+- **Fixed on the way:** `!saat` and `!hava` now use the panel's time zone and weather city (they read .env before).
+- Not done yet in Phase 2: KICKs leaderboard, channel-point rewards run by the bot, song requests, stream recap.
+
+## 2026-12-02: Wake words in the panel, no plain "camel"
+
+The bot answered only to its name ("camelbot" / "camel bot", from the name in Settings) and the panel did not show
+that. Now Settings → Talking lists the name's words (always on) and extra words the owner can add, each for anyone or
+only the patron, anywhere or only at the start of the message, matched as whole words. The owner decided not to add
+"camel": viewers say "camel" about him (camelamamm, the King of Camels), so it stays "camelbot".
+
+## 2026-12-02: The King, the royal roast, off-limits topics, order speed, Dota knowledge
+
+- **Address:** the owner is the King: "Kralım" to his face, "Kral" to others (settings `bot.ownerAddress` /
+  `bot.ownerTitle`, so other streamers can choose their own). "Patron" is gone from every chat line; the code keeps
+  the internal role name `patron`, and the AI sees ROLE "king".
+- **Royal roast (owner's idea):** when viewers bring him up, CamelBot may lightly roast him behind his back, and game
+  reactions tease deaths and losses (owner chose "roast in reactions too"); praise for wins and big plays. When the
+  King asks, it plays innocent and blames Grok / ChatGPT / Gemini. Limits kept: no swearing at or about him, nothing
+  personal, never other streamers.
+- **Off-limits topics:** religion, politics/government/president, Atatürk, military, terror and wars, ethnic and
+  national conflicts, refugees, gender/LGBT and other culture-war debates, betting, crypto tips, drugs, cheats,
+  boosting and account trading, piracy, adult content, personal data, medical/legal/financial advice: deflect with a
+  joke, take no side. Chosen without asking (owner: "anything that gets us in trouble").
+- **Order speed (measured, 8 real orders each):** Opus medium 8/8, 2.0 s average; Opus low 7/8, 1.9 s; Sonnet low
+  7/8, 1.9 s. Both low settings dropped the ban (said "awaiting your OK" without queueing it). The prompt now says to
+  always include destructive actions (the system asks for "evet"); then Opus low was 8/8 but 2.05 s. Kept Opus
+  medium: low is not faster. The rest of the felt delay is Kick delivering the message and the reply.
+- **Dota knowledge:** the owner wants CamelBot to know all of Dota (heroes, abilities, items, stats, map, timings,
+  the current and previous patch, tournaments and teams) without searching every time. Built as a local knowledge
+  base from OpenDota (game data, win rates, teams), Valve's patch notes (official, current: 7.42a) and Liquipedia
+  (mechanics and tournaments; requests carry "CamelBot/0.1 (kick.com/mcvckaharamamm)" as the owner chose, spaced
+  2.5 s / 31 s as Liquipedia asks). Long Liquipedia pages are condensed into fact sheets: mechanics by Claude Sonnet
+  (exact numbers; once per patch, measured ≈ $0.026 a page, ≈ $0.45 a rebuild), tournament pages by Haiku and only
+  when the page changed (Sonnet there would have cost much more on frequent updates). Only matching parts go into an answer. Rejected:
+  putting everything in the prompt (cost), and web search for every question (measured $0.11 and 11.6 s, and it
+  still missed the ongoing tournament).
+- **Updates:** only when the owner says so (his rule): the panel's "Update now" / "Rebuild everything" or the chat
+  order `update_dota` ("camelbot dota bilgini güncelle"). Rejected: automatic patch checks, daily win rates and
+  twice-daily tournaments (the first version did this). Known effect: tournament results and win rates are as fresh
+  as the last update.
+- **Web search:** on for everyone with no cap (owner: "the bot will do its auto research"), only when its knowledge
+  lacks the answer; found facts are saved (`dota_notes`) and reused. Anthropic's web search tool works together with
+  the structured reply (checked live). Each search costs $0.01 plus the pages read; logged in AI usage.
+
+## 2026-12-02: kick.com login for mod tools (supersedes part of "Kick's official API only")
+
+The owner wants CamelBot to do everything a moderator can, including emote-only / slow / followers-only /
+subs-only, clear chat and Kick predictions ("gamba"), which Kick's official bot API does not offer (its moderation API
+is bans and message deletes only). Offered: CamelBot enforcing modes itself through the official delete API, or the
+website route. The owner chose the real modes through a browser logged in as the CamelBot account ("I want the real
+stuff"), knowing Kick's developer terms forbid automating the website (risk to the CamelBot account, and breakage when
+Kick changes its site). How:
+- Playwright Chromium (owner approved the ~150 MB install) in `data/playwright`. `npm run kick-login` opens a normal
+  window; the owner logs in himself (no password, 2FA or bot check is automated). The session (cookies) is saved
+  encrypted (`kickSiteSession` secret), because a browser profile's saved login is encrypted per Windows user and
+  the bot runs as SYSTEM.
+- The bot opens kick.com/<channel> headless only when needed (closes after 10 idle minutes) and sends, from inside
+  that page, the requests Kick's own scripts use (read from kick.com's JavaScript on 2 Dec 2026):
+  `PUT /api/internal/v1/channels/{slug}/chatroom/settings` (modes, see the correction below),
+  `POST /api/v2/channels/{slug}/chat-commands` `{command:"clear"}`, `POST /api/v2/channels/{slug}/predictions`
+  `{title, outcomes:[a,b], duration seconds}`, `PATCH /api/v2/channels/{slug}/predictions/{id}` (`RESOLVED` +
+  `winning_outcome_id`, `CANCELLED`, `LOCKED`; `/predictions/latest` answers `{data:{prediction:{…}}}`).
+  Refreshed cookies are saved back.
+- Google refuses sign-in in a controlled browser, and the CamelBot account uses Google. So besides
+  `npm run kick-login` (email + password accounts), Settings → System accepts a pasted `session_token` cookie from
+  the owner's normal browser; it is checked with Kick before it is kept. Getting around Google's check was ruled out.
+- Kept on the official API: everything it can do (bans, timeouts, deletes, title, category, chat, rewards).
+
+## 2026-12-03: Voice menu, BynoGame donations, read-aloud words
+
+- **Voices (owner):** CamelBot gets its own designed voice plus a menu viewers switch it to with channel points,
+  KICKs, BynoGame donations or a sub (one `!sesdeğiştir` within a few minutes); the voice stays until someone or the
+  King changes it. Owner chose: a menu we design (not voices viewers describe live: credits each time, voice slots,
+  offensive or impersonating voices), a 5-minute hold with paid switches waiting their turn (KICKs and donations
+  cannot be refunded), back to the default at stream end, each change said aloud (≈ 50 credits). Not the owner's own
+  voice (viewers could make it say anything; clips). Dota heroes: original voices from their personalities with our
+  own names, never copies of the voice actors (ElevenLabs rules, Valve's rights). Starting menu ideas: Afet (sultry
+  female, never explicit), Spiker (esports caster), Büyücü (Invoker-like personality), Hırsız Büyücü (Rubick-like),
+  Kazıcı (Meepo-like).
+- **Samples (owner):** every try makes 3 English and 3 Turkish samples (two design calls with one random seed, so
+  the sets are as alike as ElevenLabs allows; they can be different voices), only one plays at a time, and each try
+  is kept on this PC (data/voice-samples + the database, last 5 tries) until it is discarded, so a refresh or
+  another screen no longer loses samples that cost credits. Keeping one leaves the other five in place, marks the
+  kept one ("Use this one instead" for the rest) and keeps its audio with the voice to play on the Voice screen;
+  "Try a line" lets the King hear a saved voice say anything (panel only, credits per character).
+- **Sample lines (owner, 3 Dec):** the King writes what each set says (an English and a Turkish box, 100–1000
+  characters each, ElevenLabs' limits, checked before anything is spent); every idea fills in its own lines in its
+  character, since one fixed line for every voice made them all sound alike. Without lines the old default line
+  is used.
+- **Two sides per voice (owner, 3 Dec):** every voice, CamelBot's own and each menu voice, is one name with a
+  Turkish side and an English side, never "CamelBot-TR" and "CamelBot-EN": the King keeps the best English sample
+  and the best Turkish one (one seed still gives different voices per language). Each line CamelBot says is read
+  with the side for its language: Turkish letters and common Turkish words against common English words, Turkish
+  when unclear (src/voice/language.ts). A voice with one side reads both languages with it. Stored as voiceId
+  (Turkish, or the only side) and enVoiceId; costs two ElevenLabs voice slots per voice, reading costs the same.
+  Keeping a sample saved before reuses that voice (ElevenLabs keeps the sample's id as the voice id), so changing
+  a side back adds no voice. The old checkbox became a choice ("CamelBot's own voice" / "A menu voice viewers
+  switch to"), as tries made with the box ticked silently replaced CamelBot's voice instead of filling the menu.
+- **CamelBot's voice (owner, 3 Dec):** in his twenties, a cool voice-actor sound: deep, confident, relaxed, medium
+  pace, clear Istanbul Turkish (replaces the older theatrical royal-herald idea).
+- **Designing:** ElevenLabs Voice Design in the panel (POST /v1/text-to-voice/design → 3 samples; POST
+  /v1/text-to-voice saves one, using a voice slot). Owner's rule: no sound is made before he describes it, so he
+  makes the samples himself on the Voice screen. CamelBot's key may design, save and speak, but lacks "user_read", so
+  the panel cannot show credits or voice slots (elevenlabs.io → Subscription shows them).
+- **Costs:** reading aloud costs the same per character with any of his own voices (Multilingual v2 ≈ 1 credit per
+  character, Flash ≈ 0.5); designing costs credits for the sample text once per try.
+- **Read-aloud check (owner):** a separate word list (kind "tts", seeded with Turkish and English swearing and sexual
+  words, editable on the Mod page and with `!yasak okuma`) instead of a Claude check; chat swearing stays allowed.
+  The King stops a clip with `!stop tts` (King only) or Skip on the Voice screen; the next one plays.
+- **BynoGame:** the owner's donation service. Its alert page (OBS source "Donate") uses socket.io to
+  stream.bynogame.net with a "login" carrying the alert key and gets a "donate" event per donation (sender, message,
+  amount in ₺), read from alertbox.client.js on 3 Dec 2026. CamelBot listens the same way (key read from OBS, stored
+  encrypted), never sends anything but the login. Connected live; a real donation is still to be seen.
+- **Restart hang:** an OBS overlay reconnecting its live feed while CamelBot was closing kept the old process alive
+  (twice); the private server now closes open connections on shutdown (`forceCloseConnections`).
+
+## 2026-12-02: Sync with kick.com, live panel, help, rest of Phase 2
+
+- **Bans made on kick.com:** Kick's `moderation.banned` event (subscribed since Phase 0, never handled) now goes into
+  the mod log with who did it; CamelBot's own bans come back as the same event a moment later and are not logged
+  twice. Kick sends no event for unbans, so opening Moderation (or a person card) compares the log with kick.com's
+  ban list (`GET /api/v2/channels/{slug}/bans`, CamelBot's login) at most once a minute and records lifted bans and
+  bans made while CamelBot was off. Checked live: a timeout made on kick.com was logged "by CamelBot", lifting it on
+  kick.com was found as "lifted on kick.com".
+- **Live panel:** a "changed" signal per kind of data (commands, people, moderation, songs, rewards) over the panel's
+  event stream; open screens reload on it. A person card keeps fields the King is editing.
+- **UI pass (owner: narrow windows break, looks inconsistent, find them yourself):** below 600 px the content dropped
+  under the menu (a 520 px minimum); fixed. Tables have a wide and a narrow column set (`cols()`), settings stack
+  below 760 px, the menu becomes a top bar below 640 px, half-full tile rows end in plain surface, field heights are
+  34 / 30 px only (were 30–40), "×" buttons and small links have a 28 px hit area, "Show chat" no longer covers the
+  Overview buttons.
+- **Help (owner: hidden until asked, but really helpful, with examples):** a "?" next to every screen title,
+  settings section, setting and main section, and a searchable Help page; all texts in `panel/src/help.ts`.
+- **Thanks and recap:** default "mix" like the Dota reactions (owner's earlier choice there): Claude for subs, gifts
+  and KICKs, free lines for follows; bursts grouped. Recap posted at stream end, kept in `stream_recaps`.
+- **Song requests (owner: plays in OBS, plus a page with the queue, who asked, volume, controls):** YouTube without
+  an API key (none was available): the public search page (`ytInitialData`) and watch page (`ytInitialPlayerResponse`:
+  length, embeddable, live, age limit), read 2 Dec 2026; a YouTube Data API key can replace it if YouTube changes the
+  pages. The player is an OBS browser source using YouTube's IFrame player; it reports progress, end and errors, and
+  CamelBot only starts songs while a player is open. Defaults: everyone may request, only while live, 8 minutes, 2 per
+  person, 30 in the queue, Claude safety check on, volume 40. `!sr` YouTube links are exempt from the link rule while
+  requests are on (the tests caught them being punished).
+- **Rewards:** Kick's API (docs.kick.com/apis/channel-rewards) lets only the app that made a reward change it, so
+  CamelBot creates its own four (ask, hero vote, song, read aloud), all off until the King switches them on. Song
+  redemptions stay pending until the song plays (accepted) or is dropped (rejected = refund). Checked live: create,
+  update and delete of a disabled test reward. Redemptions themselves are untested live (need a viewer).
+- **Read aloud:** ElevenLabs (owner's existing key, copied encrypted from his Windows user variable; the service runs
+  as SYSTEM and cannot read it). Owner's rule: no voice or sound is made before he says how CamelBot should sound, so
+  the reward stays off until a voice is picked in Settings.
+
+## 2026-12-02: Every moderator command, tested live
+
+The owner asked for everything a moderator can do, tested on his channel (bans and timeouts on the KickBot account,
+everything reverted). Added orders: Kick's own polls, pin / unpin, delete someone's latest messages (CamelBot's own
+too), the 18+ label. Endpoints read from kick.com's scripts and tried live (offline channel):
+- **Chat modes, correction:** the first version sent `{emotes_only_mode:{enabled}}`-style bodies (that shape belongs
+  to Kick's newer `web.kick.com/api/v1/channels/{id}/chat/settings`, which a page on kick.com cannot call). The
+  internal PUT answered 200 but changed nothing, so "emote-only works" in the entry above was wrong. It takes flat
+  fields: `{emotes_mode}`, `{subscribers_mode}`, `{followers_mode, following_min_duration}` (minutes, at most 600),
+  `{slow_mode, message_interval}` (seconds, at most 300); larger values get a 422. Its answer carries the chatroom
+  settings, and CamelBot now checks them, so a silent no-op is reported as a failure. CamelBot caps the values and
+  tells the King when it did.
+- **Polls:** `POST /api/v2/channels/{slug}/polls` `{title (2-64), options (2-6, ≤64 chars), duration, result_display_duration}`;
+  durations only 30/60/120/180/240/300 s (results 15-300 s). `GET` shows the open poll, `DELETE` ends it. Orders for
+  up to 5 minutes use Kick's poll; longer ones keep CamelBot's chat poll (vote by number), so there is one "anket"
+  order, not two.
+- **Pin:** `POST /api/v2/channels/{slug}/pinned-message` `{message: <the chat message: id, chatroom_id, content, type,
+  created_at, sender>, duration: seconds}` (Kick's button uses 1200), `DELETE` unpins. The message comes from
+  `GET /api/v2/channels/{channel_id}/users/{user_id}/messages` (what a moderator's user card shows; kick.com's channel
+  id 533623 is not the streamer's user id). Kick refuses messages from hours ago or from before a clear ("Message not
+  found").
+- **Delete messages:** official API by message id, ids from CamelBot's chat log (kick.com's list as a fallback).
+- **18+ label:** `PATCH /api/v2/channels/{slug}/stream-info {is_mature}`; offline Kick answers 403 even for a
+  moderator, and its own page only offers the switch during a stream, so it is untested until the next stream.
+- **Names first:** orders about someone who cannot be found (or the King, or CamelBot for bans), and removing a
+  command or timer that does not exist, are refused before CamelBot answers; it used to say "banning X, say evet"
+  first. Timeouts are capped at Kick's 7 days. Names in orders are taken literally ("kickbot" is another account).
+- **Other channels:** "Falcon_Doto" also tries "falcondoto". kick.com's own search (`/api/search?searched_word=`) only
+  matches name starts and returns many channels, so it is not used (it could post in the wrong channel); a typo still
+  finds only names CamelBot has seen.
+- Not possible for a moderator: raid/host and giving roles (VIP, OG, moderator) are the broadcaster's.
+
+## 2026-12-02: Other channels, channel knowledge, emotes, model speed
+
+- **Say in another channel:** new action `say_in_channel`. Kick's official API has no channel search, so the closest
+  channel is found by trying spelling variants and names CamelBot knows (people seen in chat, Dota friends) in one
+  `GET /channels?slug=…` call; posted with the CamelBot account (never as the King). Owner: post in the closest match
+  without asking.
+- **Channel knowledge:** a CHANNEL block (Kick channel data without the stream key, KICKs leaderboard, rewards,
+  CamelBot's own records) is added only to messages about the channel; Kick data refreshes every 10 minutes (API
+  calls, no AI cost).
+- **Emotes:** the old bot's 130-emote catalog by mood; the model picks one name (`emote` field), code adds the real
+  `[emote:ID:NAME]`, so ids are never invented. Emote codes become plain names in titles, categories and notes (the
+  King's "KEKW atan adam" title had been set as "[emote:37226:KEKW] atan adam").
+- **Fastest model?** Measured on 10 real messages with the knowledge and web search on: Haiku 5.5 2.8 s average
+  (wrong "strongest carry", misused emote names), Sonnet 5.5 2.6 s, Opus 5.5 2.4 s (best answers); all 5/5 orders.
+  Kept Opus: the fastest model on paper was not faster here. Live, messages reach the bot at once; one 22.7 s reply
+  was a web search for the follower count, which the channel knowledge now answers.
+
+## 2026-12-02: Stay local until the end, then replace the old bot
+
+The owner decided CamelBot-v2 stays local (no GitHub repository, no push) while it is being built. Only when it
+works well does it replace the old bot, at the very end of the rebuild (including the old repository on GitHub).
+Until then the old bot is left as it is.
+
+## 2026-12-02: Channel points vs bot currency
+
+Rewards use Kick's native channel points (redemptions arrive by webhook). Games and predictions would need a bot
+currency, because the Kick API cannot add or remove viewers' channel points. Proposed name "Hurma". Pending the
+owner's decision before Phase 5.
+
+## 2026-12-06: Background music, Play again, Now playing on Overview
+
+- **Background music (owner):** the King saves YouTube playlists on the Songs screen; one plays whenever nobody has
+  requested a song, in order or shuffled (a new order every round), and loops. Stored in `playlists` /
+  `playlist_songs` (migration 8); which one plays, and where it is, in kv `songs_background`. A playlist song is a
+  `songs` row with source `playlist` only while it plays (deleted when it ends), so Played lists requests only.
+- **Requests cut in (owner):** a request stops the playlist song at once and plays; the playlist goes on with its
+  next song when the queue is empty. A playlist song does not add to the waiting time and does not block the same
+  song being requested.
+- **YouTube only (owner):** Spotify left out. Rejected for now: Spotify's public embed page lists a playlist's tracks
+  without a key, but each track would still have to be found on YouTube to play.
+- **First 100 songs:** the public playlist page carries the first 100 videos; more need YouTube's internal "load more"
+  call, which CamelBot does not use. If longer lists are needed, the YouTube Data API with a free key is the way.
+  Deleted, private and live videos are left out; a video that will not play in OBS is skipped for the session.
+- **Stream end:** the background music stops with the stream (requests already queued still play).
+- **Play again:** a played song goes back to the end of the queue as the King's request (no length or per-person
+  limits).
+- **Player in OBS:** "Add to OBS" shows only while the player is not open. The panel now notices the player closing
+  (no report for 20 s, checked every 5 s), and the player's idle "ready" reports (every 4 s) no longer reload the
+  panel unless something changed.
+- **Overview:** a Now playing card with the song, who asked or which playlist, progress, Pause/Play, Skip, Stop
+  playlist, the volume, and a quick shuffled start of a saved playlist when nothing plays.
+
+## 2026-12-06: OBS setup from the panel, live bitrate, moving sources, Overview
+
+- **Every stream setting in the panel (owner):** Stream → OBS setup reads and changes the open OBS profile: where it
+  streams (server; the key is pasted, never shown), output mode, encoder and all its settings, video (with scaling),
+  audio, network (reconnect, delay, OBS's dynamic bitrate) and recording (folder, format). Plain profile values go
+  through obs-websocket's Get/SetProfileParameter; the Advanced-mode encoder settings only exist in the profile's
+  `streamEncoder.json`, which OBS reads again at each stream start, so CamelBot edits that file (with a .bak). The bot
+  runs as SYSTEM, so OBS's folder is found by scanning `C:\Users\*\AppData\Roaming\obs-studio\basic\profiles\*` for
+  the profile's `[General] Name`. Only H.264 encoders are offered (Kick takes nothing else). An encoder type or output
+  mode change needs OBS to rebuild its outputs, done by switching to another profile and back.
+- **Set up OBS for Kick (owner: new "CamelBot" profile):** checks the graphics cards (Windows, virtual screens such as
+  Parsec ignored), processor and memory, and the upload speed (Cloudflare's public speed test, 1/4/8 MB of random
+  data). Bitrate = 75% of the upload minus audio, at most Kick's 8000; picture steps 1080p60 ≥ 6000, 936p60 ≥ 4500,
+  720p60 ≥ 3500, 720p30 ≥ 2500, else 480p30. NVENC P6 / quality tune / two-pass quarter size / High / 2 B-frames
+  (what the owner already streamed with; Kick's own table says P6 / ultra-low-latency / single pass / Main, rejected as
+  softer at the same bitrate). CBR, keyframes 2 s, 160 kbps 48 kHz stereo, Lanczos. The CamelBot profile starts as a
+  copy of the open one (server and key, recording, hotkeys) without its Twitch/YouTube sign-in sections. Measured here:
+  13.2 Mbit/s up, RTX 4060 Ti → 1080p60, 8000 kbps, floor 4750. OBS was left on the owner's "İsimsiz" profile.
+- **OBS 33 crash (6 Dec 2026):** obs-websocket's GetStats crashes OBS when it arrives while OBS rebuilds its video
+  (`obs_get_video` in a profile switch; crash report 11:07:14). OBS also answers profile requests before it has
+  switched. So CamelBot waits for OBS to report the new profile, and pauses its stats and screenshot requests during
+  its own switches and video changes (`ObsBridge.hold`) and when OBS announces a switch (CurrentProfileChanging).
+  Creating a profile through obs-websocket also set OBS's "show the auto-configuration wizard for new profiles" option
+  to off (user.ini `ConfigOnNewProfile`); left as OBS set it.
+- **Bitrate while live (owner: both by hand and automatic, never blurry):** OBS offers no outside control for this, so
+  `obs/camelbot-bitrate.lua` (copied to `data/obs`, loaded once by the owner in OBS → Tools → Scripts) hands the stream
+  encoder the bitrate CamelBot writes to `camelbot-bitrate.json` and reports back once a second. CamelBot lowers by 15%
+  when more than 0.5% of frames drop on the way to Kick or the send buffer backs up (at most every 6 s, never under
+  the floor, default 3500, set by the auto setup to 60% of the bitrate but at least 2500), and raises by 10% (at least
+  500) after 45 s of a clean line. Rejected: OBS's own dynamic bitrate, which can fall to 50 kbps; the auto setup
+  turns it off. A bitrate set while live is for that stream; the next starts from the saved one. Not yet tried live.
+- **Moving sources:** Stream → Move sources draws each visible source over the program (or the studio-mode preview)
+  picture: drag to move, corners to resize keeping the shape, arrow keys nudge, edges snap to the canvas edges and
+  centre. Locked sources stay put; rotated ones only move.
+- **Overview:** the program picture with the stream's title and category under it (Edit), Now playing, Today on Kick
+  (moved from Stream), and a shorter Activity list. **Song card in OBS (owner):** the songs source shows only the
+  now-playing card (480×110); the video plays unseen, which is against YouTube's embed rules (owner's choice).
+- **Voice samples:** once both sides of a voice are kept, "Done, remove samples" clears that try's samples; Discard
+  never touches kept voices.
+
+## 2026-12-06: One-click setup, removable commands, one-screen Overview; research for Points, Donations and Sounds
+
+- **Every manual step is a button (owner):** OBS script (Stream → OBS setup → Load it into OBS: with OBS open CamelBot
+  steps to another scene collection, adds the script to the saved file, and comes back; refused while live), Find OBS
+  (reads OBS's own WebSocket port and password; turns the server on when OBS is closed), the OBS starter task
+  (installed by itself the first time CamelBot sees OBS), and Dota's `-gamestateintegration` (Steam closes and reopens;
+  every account on the PC that has Dota). Help is updated with every feature.
+- **Commands:** built-in commands can be removed (hidden, answer nothing, name free for a custom command) and brought
+  back; alert time 1–3 s added, 3 s the default.
+- **Overview on one screen** from 1101 px wide and 720 px tall when the page itself is at least 940 px wide (chat
+  open or hidden): the program picture takes the height left; tokens and Activity side by side; Last stream became a
+  tab of Today on Kick. Smaller windows stack and scroll.
+- **Kick reward text:** Kick stores reward titles HTML-encoded and shows them so ("Kral&#39;a"); CamelBot sends the
+  typographic apostrophe (’) instead.
+- **Research for the new pages (6 Dec 2026, web; not yet built):**
+  - Donation platforms with a documented live feed a bot can use with a token the streamer copies: Streamlabs (socket
+    API token, socket.io `sockets.streamlabs.com`, `type: "donation"`), StreamElements (JWT or overlay token,
+    `wss://astro.streamelements.com` topic `channel.tips`; tests arrive as `event:test` on the older socket),
+    Tipeeestream (API key, socket.io `new-event`), Ko-fi (webhook with a verification token). DonationAlerts needs a
+    registered OAuth app. BynoGame has no public API (CamelBot listens like its OBS alert page); how a BynoGame test
+    donation looks is unknown, so CamelBot now logs the shape of each `donate` event (no names or messages). A vendor
+    blog (unconfirmed) lists ByNoGame, Oyunfor, İtemSatış, Hesap.com.tr and Oyuneks as the most used in Turkey; some
+    forward to Streamlabs.
+  - Blerp has no documented API. It creates its own Kick rewards (free plan: up to four), so CamelBot sees Blerp
+    plays paid with Kick points through Kick's redemption events; Beets plays, Blerp's queue and its sound board are
+    only on blerp.com. Streamers earn $0.01 per Beet.
+  - Sources: dev.streamlabs.com/docs/socket-api, docs.streamelements.com/websockets, api.tipeeestream.com/api-doc/socketio,
+    donationalerts.com/apidoc, docs.kick.com/events/event-types, blerp.com/kick-channel-points-rewards.
+
+## 2026-12-06: Channel points page; commands in paid messages
+
+- **Paid messages need the command (owner):** a donation or KICKs message does something extra only when it carries
+  the command, as in chat: `!sesdeğiştir <voice>`, `!efekt <sound>`, `!sr <song>`. A message that just names a voice
+  does nothing. Reading the message aloud stays automatic. `!ses` stays the song volume.
+- **Channel points is its own screen** (approved board): every reward on the channel with this stream's count,
+  CamelBot's own made, edited (title, cost, description, colour, on, pause) and deleted there, the King's own rewards
+  (“it waits for me” → Done / Give points back, or “CamelBot says a line” with {user} and {input}), a feed of every
+  redemption (other apps' too, kept in the new `redemptions` table; pending ones from while CamelBot was off are read
+  from Kick at each sync) and the hero vote. Settings lost its Rewards section; the speech model and the ElevenLabs
+  key moved to Settings → Voice, the longest read-aloud message to the reward's Edit.
+- **Kick facts found while building it:** Kick's reward list does not say which app made a reward, so kick.com and
+  other apps' rewards both show as OTHER; Kick rate-limits reward writes (a delete got HTTP 429 after a save re-sent
+  all six rewards). CamelBot now sends only the rewards that changed, keeps a failed delete to try again, and keeps a
+  list of every reward it made, so one it no longer uses shows with Delete from Kick (only ever a reward it made).
+
+## 2026-12-06: Donations from any platform, with delivery tracking
+
+- **One pipeline for every platform:** BynoGame, Streamlabs, StreamElements and KICKs all go through the same place
+  (`src/donations/donations.ts`): counted once (the platform's own id, a new `donations` table), shown with
+  CamelBot's alert, thanked, and the rules applied. Each thing done for a donation is a row in `donation_actions`
+  (done, waiting, failed, handled, skipped, test), so nobody pays and goes without unnoticed: failures stay under
+  Needs you with Retry and Handled, and voice switches or songs still waiting when CamelBot stops are marked failed
+  at the next start. KICKs moved off their old app-level path into this one.
+- **Platforms chosen:** Streamlabs (Socket API, socket.io 2 framing spoken over Node's WebSocket, no socket.io
+  package) and StreamElements (Astro WebSocket, `channel.tips`) besides BynoGame, built from their docs (read 6 Dec
+  2026) and not yet tried with a real account. Left out for now: Ko-fi (needs a public webhook address, CamelBot has
+  none) and Tipeeestream (little use in Turkey); DonationAlerts needs a registered OAuth app.
+- **One ₺ price list:** every rule has a ₺ and a KICKs price; other currencies count by their ₺ value at the
+  European Central Bank's daily reference rate (kept in the database, read at most twice a day). A currency without a
+  rate (the ECB lists about 30) gets the alert but no thanks or paid reward, with the reason shown.
+- **Rules are a fixed set, not free-form:** voice (`!sesdeğiştir`, on, ₺20 / 100 KICKs, the old Voice settings
+  values), read aloud (no command, off, ₺50 / 250), song (`!sr`, off, ₺100 / 500; a paid song skips the queue limits
+  but not "requests off" or "only while live"). The sound rule (`!efekt`, off, ₺30 / 150) came with the Sounds screen.
+  The voice prices left Settings → Voice; reading aloud is only a rule (the board also had it in the alert box).
+- **Tests:** CamelBot's Test donation and any platform test flag play the alert and record what would happen
+  (status "test"), never thanks, stream counts or rewards. A test that names a voice not in the menu says so.
+- **Alert:** a new "donation" alert type (amber tile, the amount as given, the platform), a bigger version from a set
+  ₺ amount that stays 3 s longer, and an optional minimum. The BynoGame connect row moved from Settings → Thanks and
+  recap to the Donations screen.
+
+## 2026-12-06: CamelBot's own sounds
+
+- **Why (owner):** viewers play sounds through Blerp or through CamelBot (channel points, KICKs, donations, subs), so
+  the channel earns either way. CamelBot's board is its own: the King uploads the clips; nothing is generated.
+- **Library:** mp3, wav or ogg up to 10 s (the panel measures the length by decoding the file; the server trusts only
+  the panel), named with letters, numbers and spaces (what viewers type), kept in `data/sounds/library` and the new
+  `sounds` table. A name matches without case or Turkish letters, and its start is enough when only one name starts
+  that way. Switching a sound off keeps it; Delete removes the file.
+- **Ways to play:** the "Ses çal" reward (new built-in reward kind; on Kick only while there is a sound), KICKs and
+  donations through the donations "sound" rule (₺30 / 150 KICKs, off by default; prices stay on the Donations screen,
+  the Sounds screen shows them with a link), a new or gifted sub's one free `!efekt` within 5 minutes, and
+  `!efekt` for everyone (off). The King and mods can always use `!efekt` (mods wait out the same-sound cooldown; the
+  King nothing). The board's per-sound price chips were left out: every sound has the same price.
+- **One at a time, confirmed by OBS:** sounds play through the alerts page in OBS, which says "ready" every 10 s,
+  "started" and "ended". A paid play is accepted (points spent, donation reward done) when it starts; one taken out,
+  stopped before it started, or not started within 6 s gives the points back or waits under Needs you. Without the
+  alerts page answering, requests are refused up front (paid ones refunded). After a CamelBot update the page in OBS
+  still runs the old script until reloaded, so the Sounds screen has "Fix it in OBS" (reloads the source, or adds it).
+- **Limits:** free plays wait out 60 s per viewer and 20 s per sound and are refused while 10 are in line; paid plays
+  are never refused for those. Every play is kept in `sound_plays` (Played list; waiting ones are marked failed after
+  a restart).
+- **Blerp on the same screen (checked 6 Dec 2026):** the owner thought Blerp was set up, but OBS had no Blerp
+  browser source, Kick had no Blerp rewards (only CamelBot's and Kick's default Hydrate), no redemption was stored,
+  and blerp.com in the panel's browser was signed out. OBS's own browser still holds data from Blerp's page
+  (obs.blerp.com), last written 4 Jun 2026: Blerp was in OBS until then and was removed later. Blerp has no API, so CamelBot shows only what it can see: its
+  browser source in OBS (found by a blerp.com link; Add to OBS takes the link copied in Blerp's dashboard, Browser
+  Source → Copy Link, and puts it in the current scene, or reloads it; the link stays in OBS, never in CamelBot's data
+  or the panel), and the plays of Kick rewards the King marks as Blerp's (Kick does not say which app made a reward;
+  `sounds.blerpRewards`), shown in Played with a BLERP mark. CamelBot never settles Blerp's redemptions. Beets plays,
+  Blerp's line and its sound board stay on blerp.com behind an Open Blerp link.
+- **Left out:** the board's "Sign in to Blerp" button, which promised Beets plays, Blerp's line and its sound board
+  inside CamelBot: that would mean using the owner's blerp.com session against Blerp's private site. Listening to
+  Blerp's browser source the way CamelBot listens to BynoGame's alert page could show Beets plays later; it needs a
+  real Blerp link to study first.
+
+## 2026-12-06: Links fixed from the panel, tests that play, key help
+
+- **Alerts page overwritten (found 6 Dec 2026):** OBS's "CamelBot alerts" source held Blerp's link (the owner had
+  pasted it there), so sounds could not play. It is back on `/overlay/alerts.html`. "Fix it in OBS" now compares the
+  source's link with CamelBot's page and puts it back ("repaired"), besides reloading or adding it.
+- **Links changed in the panel, not in OBS (owner):** "if we make a mistake I need to fix it from the OBS now, not
+  from our App." Every Blerp browser source (any source with an obs.blerp.com or blerp.com link) has a row with
+  Change link (the dialog shows the link OBS has, hidden until Show) and Reload / Add here; + Add another Blerp page
+  takes a name and a link and adds it full canvas size (the owner's "Blerp Fullscreen" video share page is listed
+  this way). BynoGame has Change link / Paste link: CamelBot's key and OBS's BynoGame source both change. Links are
+  still never stored in CamelBot's data apart from BynoGame's key (encrypted).
+- **Tests that really play (owner: "Donation has no voice?"):** CamelBot's Test donation now reads the message
+  aloud and plays the `!efekt` sound for real; a voice switch or song request still only shows what would happen,
+  and nothing is thanked or counted. BynoGame's own Test button always sends ₺10 with BynoGame's text
+  (`isTest`, amount 10 in its event): CamelBot shows what BynoGame sends, so that test cannot carry the owner's
+  amount or message.
+- **Dropdowns:** one style for every `select.field`: CamelBot's own chevron, fixed height, the text centred and cut
+  with an ellipsis (the browser's arrow and padding sat out of place).
+- **Key help:** each key's Add shows the site that issues it (Open … ↗) and the steps there (Claude, Gemini,
+  ElevenLabs, Steam; OBS's password from OBS's own menu). The AI page's "Gemini · add a key" goes to that row.
+- **Owner's answers for what comes next:** videos: both, a CamelBot video clips board first, then media share
+  (links, approved by the King). Blerp: its own pages, but shown inside CamelBot like a browser, not in Chrome
+  (needs CamelBot's desktop window: blerp.com refuses to be framed by a web page). Earnings: estimates with
+  editable rates, and the plain counts of subs, KICKs, Blerp plays and donations next to them.
+
+## 2026-12-06: Any channel, Earnings, Videos and media share
+
+- **No fixed channel (owner: "my channel name can't stay fixed since this app needs to be dynamic"):** CamelBot works
+  in the channel of whoever signs in as the streamer. `KICK_CHANNEL_SLUG` is empty by default and only used before
+  that sign-in. What still belongs to one install, for the desktop app phase: the Kick developer app (its webhook URL
+  points at one PC and its secret cannot ship in a public app, so each streamer registers their own app and a tunnel;
+  a shared relay server was rejected earlier for its cost), `APP_SECRET` (made per install), and the bot account (already
+  per install). The character text is written for this channel (Turkish, Dota, "Kral"); character notes in Settings
+  change it. Liquipedia's User-Agent (`LIQUIPEDIA_AGENT`) names the owner's channel and becomes the project's address
+  when it goes public.
+- **Earnings:** counts and an estimate from what CamelBot saw (subs, gifted subs, KICKs, donations, Blerp reward
+  plays). Subs and KICKs are priced with rates the King can change ($4.74 a sub, $0.0095 a KICK by default, at the ECB
+  rate of the day); donations count at what arrived; Blerp plays are counted, not priced. Kick gives no history, so it
+  starts when CamelBot first ran. While live, a live band replaces the "This stream" total. The board's ₺/Counts
+  switch on the chart was left out: subs, KICKs and donations counted in their own units cannot share one axis (one
+  sub next to 5,000 KICKs), so the plain counts sit next to the estimates instead.
+- **Videos (CamelBot's own clips):** mp4 or webm, up to 15 s and 40 MB, in the same `sounds` table with
+  `kind = 'video'` (a sound and a video cannot share a name, so a name means one thing in chat). They play through
+  the same alerts page and the same line as the sounds: one thing at a time, so a sound and a video never play over
+  each other; the sounds' cooldowns and line length hold for both. A video fills the screen in its own shape
+  (`object-fit: contain`) under the alerts, at its own volume. Ways to play mirror the sounds: "Video oynat" reward
+  (600 points), `!video <name>` in KICKs or donation messages (₺50 / 300 KICKs), a new sub's free `!video` (off) and
+  `!video` for everyone (off); `!videolar` lists them. The panel serves video files in parts (HTTP Range) so they can
+  be watched and skipped through.
+- **Media share:** a YouTube link from the "Video paylaş" reward (2,000 points) or in a KICKs or donation message
+  that meets the share price (₺100 / 500 KICKs; no command needed, and the link is cut from the text read aloud),
+  all off by default. CamelBot checks it like a song (YouTube knows it, the owner allows other sites, not live, not
+  age-restricted, no banned word in the title) and keeps it as a waiting row in `sound_plays` (`kind = 'link'`,
+  start, length, YouTube details) under "Waiting for you" on the Videos screen, at most 15 waiting. Approve needs
+  the alerts page open and puts it in the line; it plays in YouTube's player at the picture's own shape (read from
+  the watch page; a Short stays tall), with captions off, from where the link starts (`t=`) for at most 60 s (10–180),
+  and songs pause meanwhile. Reject: channel points go back with a chat note; KICKs and donations cannot be paid back,
+  so they stay thanked and the reward is marked skipped ("you rejected it"), not failed. Waiting links survive a
+  restart; an approved one that had not started waits again. The switch on the Videos screen turns the reward and the
+  donations rule on or off together. On narrow screens Waiting for you moves to the top.
+- **Kick clips left out (checked 6 Dec 2026, docs.kick.com):** Kick's official API has no clips endpoint and no clip
+  event, and the only documented player is `player.kick.com/<channel>` for live channels. Playing clips would need
+  Kick's private site API, which CamelBot does not use. A viewer who sends a Kick clip link is asked for a YouTube
+  link; the board's "Kick clips" source shows as not available. Other sites were not asked for.
+
+## 2026-12-06: Any currency, dollars by default; BynoGame's own alert stopped when hidden
+
+- **The streamer's currency (owner: "it needs to be dynamic, Dolar will be default, and let users choose their own
+  currency"):** `bot.currency` in Settings → Character, one of the 30 currencies the European Central Bank publishes
+  a daily rate for (CamelBot can only convert what it has a rate for), dollars by default. Earnings, donations, rule
+  prices, the donation alert, chat thanks and the stream recap all show money in it. Supersedes the "one ₺ price
+  list" of "Donations from any platform".
+- **What is stored:** each donation keeps its amount and currency as given plus its dollar value when it arrived
+  (`value_usd`; `amount_try` was dropped, schema 14). Its worth in the streamer's currency is the amount itself when
+  the currencies match (a ₺150 donation stays exactly ₺150 for a lira streamer), else the dollar value at today's rate.
+  Other currencies drift a little with the day's rate, which an estimate can live with; storing all 30 values per
+  donation, or rewriting history when the currency changes, was rejected.
+- **Prices:** the donation alert's "show from" and "bigger from" and every rule's price are in the streamer's
+  currency. Changing the currency converts them at the day's rate, rounded to two significant digits (refused when no
+  rate is known yet); KICKs prices stay. Dollar defaults: voice $1, read aloud $2, song $3, sound $1, video $2,
+  share $3, bigger alert from $10.
+- **Installs from before** (any saved settings) keep lira and their prices, missing ones filled with the old lira
+  defaults (₺20 / 50 / 100 / 30 / 50 / 100, bigger alert ₺250); a new install starts in dollars. The owner's install
+  stays on lira.
+- **Formats:** (chat part superseded by "Chat in any language": chat numbers follow the chat language) chat lines use the Turkish number format (₺50, $3,75) because chat is Turkish; the panel uses the
+  English one ($3.75). Earnings prices subs and KICKs in dollars and converts them at the day's rate; the "≈ $" line
+  under the total only shows when the currency is not the dollar.
+- **BynoGame's own alert:** hidden in OBS it still ran: OBS keeps a hidden browser page running unless "Shutdown
+  source when not visible" is on, and its sound goes to the PC's speakers (and the stream, when desktop audio is
+  captured). "Hide it in OBS" now also turns that setting on, and the Donations screen warns when the alert is hidden
+  but still running. It stays on when the alert is shown again (a shown alert works the same; its page reloads when it
+  comes back). The owner's "Donate" source was stopped this way on 6 Dec, after the owner still saw it. It was not
+  removed: removing needs the owner's OK, and the hidden source keeps the alert link that "Read from OBS" uses.
+- **BynoGame's own Test** sends ₺10 marked as a test; CamelBot handles it like a real donation of ₺10 without counting
+  or thanking it, so with read aloud at ₺50 it shows the alert and is not read ("under ₺50"). Real donations at or
+  above the price are read.
+
+## 2026-12-06: Chat in any language
+
+- **Any language (owner: "any language but turkish + english implemented"):** `bot.language` in Settings → Character,
+  a language tag (en, tr, de, pt-BR). Every fixed line CamelBot writes (command answers, songs, sounds, voice, Dota,
+  rewards, thanks, the recap, warnings, answers to the King's orders, the overlays' words) is a keyed line in
+  `src/i18n/` (424 lines). Turkish and English are written by hand; any other language is translated from English by
+  the AI once, 60 lines per call, and kept in `chat_lines` (schema 15). A translated line that loses one of its marks
+  ({user}, {time}…) is dropped and stays English. Until a language is translated its lines read English. Saving a new
+  chat language starts the translation (it needs an AI key; without one, "Translate with the AI" waits under
+  Settings → Chat lines).
+- **Chat lines editor:** every line, in the chat language, changeable on its own (it saves at once), with its English
+  next to it, search, areas and "Changed by you" / "Still English". The King's wording wins over the written and the
+  translated line, and a new translation never overwrites it; Reset goes back to the written line (or, in a
+  translated language, to English until it is translated again). A change must keep the marks the line needs and may
+  only use marks the line can fill.
+- **Mixed chat (owner: "In the viewer's language"):** AI replies answer each viewer in the language they wrote in;
+  the fixed lines stay in the chat language.
+- **Commands:** each keeps its Turkish name and has an English one (`!saat` and `!time`); both always work. Chat
+  lists, the panel's Commands screen and Help show the chat language's name first (Turkish in a Turkish chat, English
+  in any other). Help's order examples are in Turkish or English; orders in any language work, as the AI reads them.
+  Confirming accepts Turkish and English yes/cancel words plus the chat language's own.
+- **Owner words:** empty "How it addresses you" and "How it calls you to others" use the language's own
+  (Kralım / Kral, boss / the boss; a translated language gets its own from the translation).
+- **About you and the channel:** `bot.about` (up to 400 characters) holds the channel facts the character text had
+  built in (Ankara, Dota 2, "The King of Camels"). The character prompt is written for any language; the Atatürk rule
+  and the Turkish tone examples apply only in a Turkish chat. Supersedes "the character text is written for this
+  channel" in "Any channel, Earnings, Videos and media share".
+- **Defaults:** a new install chats in English with the PC's time zone, no weather city and no about text. Installs
+  from before (any saved settings) keep Turkish, Europe/Istanbul, Ankara, Kralım / Kral and the channel facts
+  (checked on the owner's install after the restart on 6 Dec).
+- **Stays English:** the panel itself, Kick sign-in errors, and the AI's own working texts (numbers in them use the
+  en-GB format). Kick reward titles follow the chat language and are synced again when the language or owner words
+  change.
+- **Known limit, for later:** a voice has a Turkish and an English side, picked per line by Turkish letters and common
+  words (Turkish when unsure). A line in a third language is read with whichever side that picks; voice sides for
+  other languages are not built.
+
+## 2026-12-06: Discord
+
+- **No bridge (owner: "no need for that bridge, the bot needs to have the all mod power in the discord as well"):**
+  CamelBot is a member of the King's server, not a relay of Kick chat. The planned Kick ↔ Discord text bridge is
+  dropped.
+- **A new bot (owner: "discard the old one and make a brand new one"):** the old bot's application and token are not
+  used. The King makes a new Discord application, pastes its token on the Discord screen (stored encrypted) and
+  invites it with the Invite button: Administrator (owner: "Administrator is perfect"), plus slash commands. Before it
+  connects, CamelBot turns on the members-list and message-text intents for the app itself (the "limited" flags,
+  allowed for bots on fewer than 100 servers); if Discord refuses, the screen says which switches to turn on by hand.
+- **Orders only from the King, from anywhere:** Discord text, Discord voice, Kick chat and the panel all take orders
+  about Discord or Kick ("move Ahmet to my channel", "make 5 channels and put one person in each"). The King on
+  Discord is the account picked on the Discord screen, else the bot's owner, else the server's owner; voice is matched
+  by Discord user id, not by name. Discord orders: move, disconnect, mute, deafen, kick, ban, unban, time out,
+  nickname, give/take/create role, create/delete/rename/lock channel, slow mode, say, delete messages, join, leave,
+  speak, play a soundboard sound, listen on/off. Kick, ban, deleting a channel, a time-out over 60 minutes and
+  deleting more than 20 messages wait for the King's yes, like Kick's risky orders.
+- **Who it talks to (owner: "Anyone who says its name"):** in text, anyone who says its name, mentions it or replies
+  to it, and they can go on without its name for 20 s (a setting). Direct messages only from the King. In voice the
+  same, by ear, with "Listens to: Only you" as the other choice. The AI knows it is on Discord and where; only the
+  King's input carries the server picture (channels, roles, who is in voice).
+- **Moderation (owner: "Same rules as Kick"):** text channels use the Kick rules and banned words with the same
+  strikes; admins and mods are never touched. Entries go into the same mod log, marked "(Discord)".
+- **Voice:** CamelBot joins when told (Discord, Kick chat, panel), speaks with its own voice (ElevenLabs, the
+  credits it already uses; no ffmpeg, raw audio) and hears each person separately. Speech to text: Groq's
+  whisper-large-v3-turbo with a Groq key, else the Gemini backup key, which also covers a minute after a Groq limit;
+  at most 18 pieces a minute (the King's always go). It leaves a voice channel after 3 minutes alone. When it cannot
+  speak, it writes in the channel's chat.
+- **Soundboard:** the server's own sounds and Discord's default sounds, by name.
+- **Live message:** off by default; channel, ping (nobody, @here, @everyone or a role), the King's own text with
+  {name} {title} {category} {link} or CamelBot's line, at most once per 15 minutes, and a test button.
+- **Sub role by account link:** /link on Discord gives a six-digit code for ten minutes; `!bağla <code>` (or
+  `!link`) in Kick chat proves the Kick account, so nobody can link someone else's. A linked Kick sub gets the role
+  and loses it when the sub ends: a sub event counts until its end (else a month), a sub badge in chat counts 35 days
+  unless a later message has none. Roles are checked hourly and on every change. "Make one" creates the role. Linked
+  people share one memory with their Kick self; unlinked Discord people get their own and do not show in People.
+- **Research (6 Dec), for later sessions:** discord.js 14.28.1 and @discordjs/voice 0.19.2 with @snazzah/davey.
+  Discord requires its voice end-to-end encryption (DAVE) since 1 March 2026 (close code 4017); 0.19.2 fixed DAVE
+  receive failures (PR #11449). Groq's rate-limit page lists for whisper-large-v3-turbo, as the Developer plan's base
+  limits, 20 requests a minute, 2,000 a day, 7,200 audio seconds an hour and 28,800 a day; $0.04 an hour of audio
+  when paid. The account's own limits page needs a sign-in and was not checked. Default soundboard sounds come from
+  `GET /soundboard-default-sounds`.
+- **Not checked yet:** everything on a real server (it needs the new bot's token), including the intents switch,
+  voice with DAVE, listening and the soundboard. 248 tests pass.
+
+## 2026-12-06: Discord on the real server, servers and the sub role
+
+- **The owner's words:** the screen "does not like auto update the changed settings (some settins like CamelBot's
+  role)"; "it can only join one channel ? can't it join more? (if so let him join more and show this on the app, if
+  not create like a dropdown menu for us to let him again join multiple servers but only be active on the selected
+  one etc.)"
+- **The screen follows Discord:** a dragged role, a member's roles or nickname, someone joining or leaving, a renamed
+  channel or server now refresh the Discord screen at once (only channel and role adds and deletes did before).
+- **The role warning names people, not roles:** it lists the people CamelBot cannot kick, ban, time out or rename
+  because their highest role is at or above its own. The King and the server's owner do not count: CamelBot never
+  acts on the King, so his own role may stay above CamelBot's (the owner's server has THE CAMEL KING at the top and
+  CamelBot right under it, which the old check wrongly flagged).
+- **One voice channel per server:** Discord lets an account be in one voice channel per server, so CamelBot cannot
+  be in two rooms of one server. Across servers it could, but it is active on one server at a time, picked on the
+  Discord screen ("Add to a server" invites it elsewhere), and idle on the others. Rejected: active on several
+  servers at once. The King can be in only one voice channel at a time, and the orders, moderation, live message
+  and sub role are each set for one server. Picking another server leaves voice on the old one; each server's live
+  channel, ping and sub role are kept (`discord.saved`) and come back when it is picked again. With nothing picked it
+  is active on its only server, else the King's own, else the one it joined first.
+- **Channels in Discord's order:** the screen and the order lists follow Discord's own order (category by category,
+  text before voice). The owner's server has about 130 voice channels, so the AI sees the ones with people plus the
+  first ones, up to 40, and how many more there are; orders still find any channel by name.
+- **The sub role must be a plain role:** the owner's sub role was set to MOD CAMELS (found 6 Dec; nobody had linked
+  yet, so nothing happened). Linked subs get the sub role and linked non-subs lose it, so a moderator role there would
+  make subs mods and take it from mods. CamelBot now refuses a sub role with moderator rights or one at or above its
+  own: the role list marks them, and the screen says why and offers "Make one". The owner's
+  setting is left for the owner to change.
+- **Checked on the real server (6 Dec):** CamelBot online as Administrator on Mr Camel VideoCraft; a voice channel
+  joined and ready in about a second (DAVE works for connecting), then left; it was joined with listening off for
+  that test so it posted nothing. **Not checked yet:** hearing someone, speaking, orders in Discord, the soundboard,
+  the live message, /link, and a role drag refreshing the screen. 252 tests pass.
+
+## 2026-12-07: StreamCamels, the desktop app
+
+- **The owner's words:** "actually yes you can do the electron app now … make everything dynamic … (Dota stuff will be
+  always remembered) … put our licencing and MCVC Games - Ahmet Kadir Zengin stuff for credits … Thats my brand from
+  now on and we will add that to the everything." Then: "CamelBot is the bots name, the app name is StreamCamels".
+- **The name:** the app is **StreamCamels** (installer, window, tray, panel titles, About, licence); its chat bot is
+  **CamelBot**. Internal names stay `camelbot` (the `x-camelbot` headers, `CAMELBOT_*` settings, `camelbot.db` and
+  `camelbot.log`, the OBS profile and sources, the Dota GSI file, the donation platform id) so the running setup,
+  OBS and Dota keep working. Rule from now on: what a person reads says StreamCamels for the app and CamelBot for
+  the bot; ids and files keep their names.
+- **How the app works:** Electron 45 runs the bot (`dist/server.mjs`, built with esbuild) in a utility process and
+  shows the panel from the bot's private server in its own window. The window sends a per-start token
+  (`x-camelbot-app`), so in the app's own data folder (`%APPDATA%\StreamCamels`) other programs and browsers on the
+  PC get only a "StreamCamels opens in its own window" page. A random app secret replaces `.env`'s `APP_SECRET`,
+  kept encrypted by Windows (Electron safeStorage, async API). Closing or minimizing the window leaves StreamCamels
+  in the tray at the bottom right, like OBS (owner, 7 Dec: "it should have like minimize logic as well, and stay on
+  the bottom right of my windows tab"); a balloon says so once. Minimizing to the tray is on by default; with it off
+  (tray menu), minimize goes to the taskbar as usual and only closing hides the window. The tray menu opens it,
+  restarts CamelBot, switches Start with Windows and Minimize to the tray, and quits. `StreamCamels.exe --quit`
+  closes a running copy. The private `/health` also returns the bot's process id, so the window waits for its own CamelBot and
+  never shows another one already on the port (the startup task, `npm start`). Start with Windows turns on after the
+  installed app's first successful start, not on a start that failed (first plan: at the first start; changed
+  7 Dec so a busy port cannot leave a failing login item behind).
+- **First start:** a setup screen walks through the webhook address (Tailscale Funnel, one button), the streamer's
+  own Kick app (Client ID and secret pasted there and stored encrypted, so no `.env` is needed) and signing in.
+  The Kick redirect URL follows `PORT`. Settings → System has the same keys and an Open setup link.
+- **One app, the bot inside (owner, 7 Dec: "this app will have the bot as well, you can move it over. its basically
+  combined"):** a bot that ran from the repository (its `.env`, `data/` and the SYSTEM startup task) moves into the
+  installed app with `npx tsx scripts/move-to-app.ts`, after `scripts\uninstall-autostart.ps1` (admin) has stopped
+  it. The script refuses while anything answers on the port or the app already has data; it copies the data folder
+  to `%APPDATA%\StreamCamels`, stores the keys only `.env` had (Kick app, Anthropic, Gemini, OBS, Steam) in the
+  database's encrypted key store, and starts the app once with `.env`'s `APP_SECRET` in
+  `STREAMCAMELS_IMPORT_SECRET`, which the app keeps as its own encrypted secret and removes from the environment
+  before CamelBot starts, so everything already sealed in the database stays readable. Key names are printed, never
+  values; the repository's `data/` stays as it was, as a backup. Rejected: a fresh start in the app (every sign-in,
+  key, memory and setting would be lost) and re-sealing the database with a new secret (more code, same result). The
+  bot now starts when the owner logs in to Windows, not at boot (the app runs as the user; the old task ran as
+  SYSTEM). OBS's bitrate script lives in the data folder, so loading it again from the new folder replaces the old
+  path in the scene collection instead of running two copies. **Done 7 Dec:** the owner's bot runs from the installed
+  app (Kick accounts, OBS, AI, Discord, BynoGame and the bitrate script all connected; every key in the key store).
+  Lesson: the first try ran from a terminal inside a packaged (MSIX) app, which put the new `%APPDATA%\StreamCamels`,
+  the Start with Windows key and the uninstall entry into that app's private copy; OBS could not open the script
+  and Windows would have started an empty app. Redone from a normal process; README says to run the script from a
+  normal PowerShell window.
+- **kick.com mod tools without a terminal:** Settings → System → Mod tools downloads Playwright's Chromium (about
+  150 MB, once) into the data folder, using Electron's own runtime, and opens a kick.com window where the person logs
+  in themselves; the window closes when the login is seen. Nothing types a password for anyone. Pasting a session
+  by hand stays.
+- **Installer:** electron-builder NSIS, per user (no admin), licence page, desktop and Start menu shortcuts,
+  `StreamCamels-Setup-<version>.exe`. Unsigned for now: Windows SmartScreen warns on other PCs until it is signed
+  (decide before the public release). asar is off for now, so files other programs read (the OBS script,
+  Playwright's installer) stay plain files; revisit before the public release.
+- **Licence:** MCVC Games License 1.0 (`LICENSE`), from the owner's words: "I want them to use it, even for business
+  like streaming and stuff, and can read the code but i do not want them to change or sell my app". Use for any
+  purpose including paid streams; reading the code; no changes, copies, selling or running it as a service without
+  written permission; suggestions through issues and pull requests; other people's parts keep their licences
+  (`THIRD-PARTY-NOTICES.txt`, made by `npm run notices`, shown in Help → About). Credits: MCVC Games, Ahmet Kadir
+  Zengin. Lore-Forge gets the same licence later (owner). The text still waits for the owner's approval.
+- **Icon (owner's pick, 7 Dec):** Kaharamamm's face, the studio mascot, in flat colours without his gear, on the
+  charcoal tile with a thin Kick-green ring. Rejected: today's provisional SC letters; four generic camel marks
+  (owner: "you need to get our camel design, Kaharamamm's design … maybe not the gear but that face"); a one-colour
+  green face (its scar read as a "+"), the face with goggles, a painted face like Arcanomaly's icon (fur turns to mush
+  at taskbar size). The generated source picture stays in the private asset library
+  (`D:\Claude-Assets\09-Generated\MCVC\streamcamels\icon\`); `python scripts/make-icons.py` cleans it (tile and ring
+  redrawn as exact shapes, flat ground, grain smoothed) and writes every size, including a multi-size `build/icon.ico`.
+  Game-Forge's studio identity notes say to see a Turkish trademark attorney before Kaharamamm is registered or used
+  as a trademark (Joe Camel).
+- **Checked (7 Dec):** 262 tests pass. The app from the repo and the packed `win-unpacked` build both ran from a
+  scratch data folder on ports 3100/3101 while the owner's bot kept 3000/3001: first-start screen, setup links,
+  Settings → System (version, Electron's Node, the kick.com download offer), the "/" page for other programs, a clean
+  `--quit`. **Not checked yet:** the real 150 MB browser download and the kick.com login window; running the installed
+  copy for real, which needs the owner's bot moved over from the repo and its startup task.
+
+## 2026-12-07: Events, he or she, OBS with the app, setup steps 4 and 5, the loading screen
+
+All from design boards the owner approved ("looks good") on the design canvas before building.
+
+- **Events (owner: "a detailed page for these and add a small one in the overview … like streamlabs has it … i should
+  be able to play them as well"):** a new `events` table (migration 17) keeps every follow, sub, gift, KICKs gift,
+  donation and raid with the name, amount and message; tests are not kept. The Events screen filters by kind,
+  this/last stream, today or 30 days, not thanked only and name; each row has Thank (the streamer's own thank-you on
+  stream, separate from CamelBot's chat thanks) and Replay, which plays the alert again even when that alert kind is
+  switched off. A Top supporters list adds KICKs and gifted subs at the Earnings estimate. Overview has a Recent events
+  card under Today on Kick (six rows, Replay, a "not thanked" count). Installs from before fill the table once from
+  the stream stats and the donations list, marked thanked. The routes are `/api/stream-events…`: `/api/events` is the
+  panel's live-update stream (the first build used it and every server failed to start; the test suite caught it).
+  The Recent alerts list on Stream → Overlays is gone (Events has it, with Replay).
+- **He or she (owner: "he/she settings ( no they)"):** Settings → Character and setup step 4 have CamelBot calls you:
+  He / She. With She, CamelBot's own words about the streamer (system prompt, the streamer's own task lines, game
+  moments, the Dota line) say she/her/Queen, and the default address words change (Kraliçem / Kraliçe in Turkish,
+  boss in English). Viewers' words are never rewritten, nor "king" inside quotes. No "they" option, as asked.
+- **OBS opens with the app (owner: "our apps opens the OBS as well in minimized mode, if the user closes it, add like
+  a button/settings to open the OBS"):** StreamCamels opens obs64.exe itself (detached, from its own folder,
+  `--minimize-to-tray --disable-shutdown-check`) once when it starts, if Settings → OBS → Open OBS when StreamCamels
+  starts is on (default on). Restarting CamelBot (tray or crash) does not open it again, and a closed OBS stays closed:
+  the panel no longer reopens it every two minutes (removed). Open OBS is on Overview's OBS tile (it reads Closed),
+  Stream, Settings → OBS, setup step 5 and the tray menu; without OBS on the PC the button is Download OBS
+  (obsproject.com). The "CamelBot OBS" Windows task stays only for a bot running hidden as SYSTEM (the old startup
+  task), which cannot open a window on the desktop; it is no longer set up on other PCs. Rejected: opening OBS from
+  the panel (it reopened OBS the streamer had just closed), and a scheduled task for everyone (needless on a user's PC).
+- **Setup step 4, CamelBot (optional, Skip):** chat language, he/she, how it addresses you, the Anthropic key (chat
+  replies) and the ElevenLabs key (voice), each pasted by the streamer and stored encrypted, then Make CamelBot's
+  voice: three tries in the streamer's own ElevenLabs account, in the chat's language (Turkish for a Turkish chat,
+  else English), from the description the owner approved: "A man in his twenties with a cool voice-actor sound:
+  deep, confident, relaxed, at a medium pace, with clear diction." Keep saves one as CamelBot's own voice. Only one
+  language is made there (`only` on `/api/voice/design`) to spend half the credits; the Voice screen still makes both.
+  The owner asked whether his own CamelBot voice could ship with the app: an ElevenLabs voice lives in his account,
+  so the approved board makes each streamer's CamelBot voice in their own account from the same description instead. **Step 5, OBS:** OBS found or not on this PC (Download OBS,
+  Check again), Connect (reads OBS's own WebSocket settings), and the open-at-start switch. Finished steps fold shut;
+  their heading opens them again.
+- **Loading screen (owner picked "C Voice" from three animated options; then "no need for mcvc into just the C voice
+  for the loading"):** the icon, 23 green voice bars that rise and fall, the StreamCamels wordmark and one line saying
+  what is happening now: Opening your data, Starting CamelBot (the app), Connecting to Kick, Opening the panel (sent
+  by CamelBot from its start). It fades out in a quarter of a second into the panel and never waits on purpose. No
+  studio intro and no intro setting. Reduced motion: still bars, no fades. The could-not-start view stays.
+
+## 2026-12-07: Updates, channels and sign out; the old startup mode removed; Settings fills wide windows
+
+- **Settings on a wide window (owner: "in the fullscreen, the settins page panel all stuck to the left, fix that UI",
+  then "mobile looks good desktop worse, you still leave tons of gap for no reason even though we have enough feature
+  to fill them"):** each Settings section is a grid that follows the width of the settings column (a CSS container
+  query): one column below 1100 px, two from 1100 px, three from 2000 px. The two long text boxes (About you and the
+  channel, Character notes) sit side by side as one full-width row; settings whose control is wide (wake words, Thank
+  for) take a whole row. Phones keep the approved single column, with the section chips in one scrolling row.
+- **Updates (owner: "we should add like update feature in our app so we do not have to download the new version again
+  and again, we can just do an update"; picked "Private GitHub repo now"):** electron-updater 6.8 with GitHub releases
+  on a private repository, `kaharamamm/StreamCamels-releases`, which holds installers only, never code.
+  `npm run app:release` builds the installer, then makes the release with the GitHub CLI in one step (the installer,
+  its blockmap and `latest.yml`); it refuses a version already released. electron-builder's own publishing was tried
+  first: on a new version its two uploads both tried to create the release, the second failed (422) and `latest.yml`
+  was never uploaded, so installed apps could not have seen the version. The app
+  looks 20 seconds after it starts and every six hours, downloads in the background, and installs on Restart to update
+  (Settings → System, the tray, a one-time note in the panel) or when it quits from the tray; while live it asks
+  first. A private repository needs a read-only token: a fine-grained GitHub token limited to that repository with
+  Contents read and no expiry (Open GitHub fills in the form; the repository is picked by hand, GitHub cannot pre-fill
+  it). The token is kept encrypted with Electron's safeStorage in `update-token.bin` and never reaches the panel. When
+  the releases go public, `private: true` and the token go (owner, 7 Dec: "when we make this repo public do we still
+  need this part ? GitHub token for updates": no). Order matters: 0.3.0 checks for updates only when it has a token,
+  so a PC keeps its token until it has the version without one (a PC that never had a token installs that version by
+  hand once); a public repository still answers a valid token, so that version can come out before or after the
+  switch. Unsigned installers: electron-updater skips the signature
+  check when there is no publisher name; signing comes with the public release. Test runs point the updater at a
+  local folder (`STREAMCAMELS_UPDATE_URL`) and never install on quit. Rejected: a public releases repository now (the
+  owner chose private), update.electronjs.org (public repositories only), our own update server (cost and upkeep).
+- **A profile per Kick channel (owner: "login, logout (with remembering the chocies etc. (maybe via kick, google etc.
+  with that people can login with different accounts and different saved settings"; picked "Sign out" and "A
+  profile per Kick channel", declined Google login and a backup):** each channel on the PC has its own folder (the
+  first one keeps the data folder as it always was, added ones live in `channels/<id>`), listed in `channels.json`.
+  One channel runs at a time, as the ports, the Funnel address and OBS belong to the PC; opening another restarts
+  CamelBot in its folder (asks first while live). Shared by all channels: the kick.com browser download, the Dota
+  knowledge base, the OBS folder and the log. A new channel starts with this PC's keys copied from the channel it was
+  added from (Kick app, Claude, Gemini, ElevenLabs, Groq, Steam, the OBS password); Discord and the donation links
+  are the channel's own. A channel keeps the streamer who first signed in to it: another Kick account signing in
+  there is refused with a pointer to Add a channel, and Kick events for another broadcaster (two channels can share
+  one Kick app) are ignored. Settings → System → Channels and the tray's Channel menu add, open and remove channels;
+  the first channel cannot be removed, and removing one deletes its folder after a confirm. Rejected: Google or other
+  cloud sign-in (nothing leaves this PC; Kick is the only account that matters), several channels at once (one set of
+  ports, Funnel and OBS).
+- **Sign out:** Settings → System, next to log in again. The streamer's and CamelBot's Kick sign-ins are removed on
+  this PC, CamelBot restarts into the setup screen, and settings, viewers and points stay for the next sign-in.
+- **The old startup mode is gone (owner: "Remove all and the task that we do not need it anymore."):** the SYSTEM
+  startup task and its scripts (`install-autostart.ps1`, `uninstall-autostart.ps1`, `start-camelbot.cmd`,
+  `install-obs-starter.ps1`), `npm run restart`, the "CamelBot OBS" task code and its `/api/obs/starter` routes. The
+  app runs CamelBot in the streamer's own session, so the Steam restart for Dota's launch option starts `steam.exe`
+  directly instead of through a short-lived scheduled task, and OBS's settings are read from this user's own folder
+  only (no longer every Windows user's, which held their WebSocket passwords). `/admin/restart` stays: the panel's
+  Restart and sign-out use it. The "CamelBot OBS" task on the owner's PC is deleted once he runs 0.3.0, as 0.2.0
+  still uses it.
+- **Dead code (owner: "check if there is like left over dead code or assests etc. and remove them"):** removed
+  `scripts/kick-login.ts` (Settings → System → Mod tools does the same, also with `npm start`) and
+  `scripts/preview-panel.ts` (it copied the repository's old database, no longer the live one), unused imports, an
+  unused logger argument and two unused exports. Two NUL characters inside strings in `src/app.ts` became `\0`, so git
+  shows the file as text again. Every CSS class and asset is in use; `opusscript` stays (Discord voice loads it).
+  After 0.3.0 was installed (owner: "yes delete them", then "yes you can remove the dead code"): the repository's
+  `.env` and old `data/` (all but `data/playwright`) and an old private copy of the app's data went to the Recycle
+  Bin, and `scripts/move-to-app.ts` went with the app's `STREAMCAMELS_IMPORT_SECRET` hand-over: it needed that `.env`,
+  and anyone else starts in the app's first-start screen. The repository's Tailscale address left `docs/PLAN.md`
+  before the repository goes public.
+- Version 0.3.0. Checked: 278 tests; the packaged app with a local update server (found 0.3.1, downloaded, ready to
+  install), adding a channel (the Kick app key came along), switching back and removing it; the packaged
+  `app-update.yml` holds no token. Not checked yet: an update from the real releases repository (needs the first
+  release and the owner's token) and the install step itself (it replaces the installed app).
+## 2026-12-07: Going public: one public repository, no relay, a guided setup
+
+- **Public, with a fresh history (owner: "okay lets make it public and we can remove that part on the app as well no
+  ?"; on the trademark question, "Go public now"; then "okay fresh new start is good, you can remove the private one
+  when we do this fresh repo as well no need for multiple repo of the same app"):** the code, the releases and the
+  downloads live in one public repository, `kaharamamm/StreamCamels`, which starts from a single commit of the 0.3.1
+  tree under the owner's GitHub no-reply address. The old history stays only in the owner's local branch
+  `phase-0/foundation`. The old private repository (renamed `StreamCamels-old` to free the name) and
+  `StreamCamels-releases` are the owner's to delete ("i can remove the old one"). Before the commit, the tree was
+  scanned for keys, tokens, Tailscale addresses, e-mail addresses and personal paths.
+- **Updates without a token:** `publish` in `package.json` points at the public repository, without `private`, and the
+  token is gone everywhere (its encrypted file, the Settings row, the panel route, the message to the app, the error
+  texts). A test copy (`STREAMCAMELS_HOME`) never looks for updates: it would install a real release over the PC's
+  StreamCamels when it quits. 0.3.0 reads the old private releases repository, so the owner's PC gets 0.3.1 by hand
+  once; every version after that arrives in the app.
+- **Old releases (owner: "we do not need to hold the previous versions no ? why are we holding them ? we can just use
+  the github release to get a new version and update our current app no ?"):** right, the app reads the newest release.
+  Keeping the previous one only makes an update smaller (the changed blocks instead of the whole installer).
+- **No relay; every streamer has their own Kick app and Tailscale Funnel (owner: "we can do this but will it like
+  limit my usage as well ? if so we will not do it.", then "okay we can just let them use the tailscale (just guide
+  them good about kick developer app as well etc.)"):** a relay with one shared Kick app (Cloudflare Workers with a
+  Durable Object) would have spared streamers both steps, but its free tier is one allowance for every channel
+  (100,000 requests a day, reset at 00:00 UTC; $5 a month lifts it), so a busy day for others could have cut off the
+  owner's own chat. Not done either: running every streamer's CamelBot on a server of ours (the owner asked whether it
+  could live on mcvcgames.com).
+- **The setup guide:** step 1 is a checklist (install Tailscale, sign in, Turn on Funnel, with Allow Funnel when
+  Tailscale asks); step 2 has six steps, each ticked when done: two-factor authentication first (Kick shows the
+  Developer tab only with it on; a button opens kick.com/settings/security), create the app, the Redirect URL and the
+  Webhook URL with Copy buttons (Enable Webhooks named), tick every scope, then the Client ID and secret. Help gained
+  "Kick has no Developer tab" and "Funnel does not turn on".
+- **Links (owner: "Also add the mcvcgames.com and my personal site as well ahmetkadirzengin.com"):** About shows
+  mcvcgames.com, ahmetkadirzengin.com and the GitHub repository. mcvcgames.com has no DNS yet, so its link opens
+  mcvcgames.github.io, which forwards there once the domain is set up (a CNAME file in the Pages repository before
+  the DNS records would break the site). Liquipedia's User-Agent names the public repository as the contact.
+- **Texts written for the owner's own account:** the AI screen showed "of $200" with "Ultra plan credits … No card on
+  the account, so nothing is ever charged", untrue for other streamers. It now shows this month's spend and that the
+  daily limit caps it; two help texts, `.env.example` and a code comment say the same.
+- **The README for users (owner: "for the new repo add details, tags, a perfect readme etc. as well"):** what it does,
+  what you need, the setup steps, questions (why Tailscale, why your own Kick app, an always-on PC, cost, the
+  SmartScreen warning of the unsigned installer, updates, channels, uninstalling), privacy, licence and credits, with
+  three sample-data pictures in `docs/images`. The old owner-facing reference moved to `docs/FEATURES.md` (what it
+  does, "the streamer" instead of "the King") and `docs/ENGINEERING.md` (tech stack, running from source, releasing).
+- **Made-up names in the examples (owner: "i want made up names ofc."):** the help texts, a placeholder, the bot's
+  order example, scripts and tests named a real friend (his nickname, first name, Kick channel and Steam account).
+  They now use an invented one: FALCON (Barış), kick.com/falcondoto, Steam account 123456789. The first public commit
+  and the 0.3.1 installer still held the old examples; 0.3.2 removed both (below).
+
+## 2026-12-07: Copy Dota settings to another Steam account
+
+Owner: "Also for the Dota 2 can we like save the settings of the Dota 2, in the app, so when we change the account
+we can click a button to get our saved settings ?", then "One saved set is perfect, so what the users needs to do ?
+they copy the current steam settings they are on (the current logged in steam acc) save it. then go log into the other
+acc, then press apply ?" and "Yes, build it".
+
+- **Flow:** Settings → Dota → Copy settings to another account. Save copies the files of the account Steam is signed
+  in to (the registry's `ActiveUser`; with Steam closed, the last signed-in account) into the shared data folder
+  (`dota-settings/`, one set for every channel on this PC). The streamer signs in to the other account in Steam and
+  presses Apply, which names that account. Dota must be closed for both (it writes its settings when it closes); Steam
+  stays open.
+- **What is copied** (read from this PC's `Steam/userdata/<id>/570` on 7 Dec 2026): the hotkeys
+  (`remote/cfg/dotakeys_personal.lst`), console binds (`local/cfg/user_keys_0_slot0..3.vcfg`), options and the chat
+  wheel (`local/cfg/user_convars_0_slot0.vcfg`; the wheel is its `chat_wheel_*` values, while `chat.cfg` is the chat
+  channel list and stays), hero grids, hero builds (`herobuilds.cfg` and the `guides/*.build` files it points to) and
+  facets. Not copied: video and machine options (they belong to this PC), stats and caches.
+- **Steam Cloud:** Dota keeps options and binds three times: the local file, the copy it last synced
+  (`…_lastclouded`) and the cloud copy (`remote/user_convars.vcfg`, the same text with LF line ends). Apply writes all
+  three the way Dota leaves them after a sync, so Dota sees no change from the cloud and Steam finds changed files to
+  upload. Community guides move settings the same way, by copying the `remote` folder. Not yet tried on a real
+  account: the first try is on a spare account, with the owner signing in. If Steam shows a Cloud conflict, the files
+  on this PC are the ones to keep.
+- **Safety:** Apply refuses the account the set came from and an account Dota never ran on here (no
+  `remotecache.vdf`: Steam has not brought its cloud files yet, so a later sync could overwrite them or conflict).
+  Before writing it keeps that account's files and notes which did not exist; Undo puts them back and removes the ones
+  Apply added. A failed write puts them back at once.
+- **Not done:** several saved sets (owner: one is enough) and copying video settings (they belong to the PC's screen).
+
+## 2026-12-07: 0.3.2: the public history starts again without the old names
+
+- **One new first commit (owner: "yes rewrite it, ship it with 0.3.2"):** the two public commits (the 0.3.1 tree,
+  which still held the real friend's names in its examples, and the commit that replaced them) and the Dota settings
+  copy became one commit, "StreamCamels 0.3.2", force-pushed to `main`. The `v0.3.1` tag and the 0.3.1 release
+  (its installer held the old names too) are deleted; 0.3.2 replaces them.
+- **What this means:** installed 0.3.1 apps still update, from the newest release, but download the whole installer
+  (0.3.1's blockmap is gone). GitHub keeps a force-pushed-over commit reachable by its full SHA until its own clean-up;
+  GitHub Support can remove it sooner. The tree was scanned again before the push (keys, tokens, Tailscale addresses,
+  e-mail addresses, personal paths, the friend's names and ids).
