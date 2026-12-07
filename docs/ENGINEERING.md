@@ -47,7 +47,7 @@ installer, its `.blockmap` and `latest.yml`). Old releases are not needed: the a
 previous release only makes updates smaller (the app then downloads just the changed blocks, using that release's
 blockmap); without it, it downloads the whole installer.
 
-**Linux (being tested, not released yet).** `npm run app:dist:linux` builds
+**Linux (test build on the release page, not yet tried on a real Linux PC).** `npm run app:dist:linux` builds
 `release/StreamCamels-<version>-x86_64.AppImage`, `StreamCamels-<version>-amd64.deb` and `latest-linux.yml`; it needs
 Linux, so `.github/workflows/linux.yml` does it on GitHub's Ubuntu machines on every push to `main` or `linux`, after
 `npm run check`, and keeps the files as the run's artifact for 14 days. Run the workflow by hand with `release` set

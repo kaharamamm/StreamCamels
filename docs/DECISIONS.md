@@ -1139,4 +1139,9 @@ tests a build first, and the Linux download goes on the release page and in the 
   date instead of showing an update error.
 - **Not checked yet (needs the friend's PC):** everything on real Linux: Steam and Dota detection, the settings copy,
   the launch option restart, OBS from apt or Flatpak, the encoders, sources, the tray, start at login, the keyring and
-  updates. The README and the release page stay Windows-only until he says it works.
+  updates. The README stays Windows-only until he says it works.
+- **Changed the same day (owner):** "just do the 1 main branch add linux to the releases and let him download and
+  test it from there." No separate test branch: the port is on `main`, and the workflow builds the Linux files from
+  `main` and adds them to the v0.3.2 release, whose notes call them a test build not yet tried on a real Linux PC.
+  The Windows installer and `latest.yml` stay as they were, so Windows users get no update. The Linux files carry the
+  same version, 0.3.2, but come from the newer `main`; from the next release on, both are built from one commit.
