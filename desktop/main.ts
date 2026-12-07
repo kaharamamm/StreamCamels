@@ -1,11 +1,13 @@
 /**
- * StreamCamels, the desktop app (Electron). It runs CamelBot, the bot (dist/server.mjs), in a background process, shows the
- * panel in its own window, keeps running in the taskbar tray when the window closes, and can start with Windows.
+ * StreamCamels, the desktop app (Electron), for Windows and Linux. It runs CamelBot, the bot (dist/server.mjs), in a
+ * background process, shows the panel in its own window, keeps running in the tray when the window closes, and can start
+ * when the user signs in.
  *
  * Two ways to run:
  * - from the repository (`npm run app`): the repository's .env and data/ folder, as `npm start` uses them;
- * - installed (or with STREAMCAMELS_HOME set, for tests): everything in one data folder (%APPDATA%\StreamCamels), with a
- *   secret made on first start and kept encrypted by Windows.
+ * - installed (or with STREAMCAMELS_HOME set, for tests): everything in one data folder (%APPDATA%\StreamCamels, or
+ *   ~/.config/StreamCamels on Linux), with a secret made on first start and kept encrypted by the system (Windows, or
+ *   the Linux keyring).
  *
  * Each Kick channel on the PC has its own data (settings, sign-ins, viewers, points); the first one keeps the data folder
  * itself, an added one gets channels\<id> in it. One channel runs at a time. The installed app also updates itself from
@@ -15,6 +17,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, sa
 import { autoUpdater } from "electron-updater";
 import { randomBytes } from "node:crypto";
 import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, type WriteStream } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import type { AppInfo, ChannelProfile, ToApp, ToBot, UpdateState } from "../src/core/appLink.js";
 
@@ -24,10 +27,20 @@ const testHome = process.env.STREAMCAMELS_HOME || "";
 /** Installed, or a test run with its own folder: one data folder holds everything. Otherwise the repository's. */
 const ownFolder = app.isPackaged || Boolean(testHome);
 const port = Number(process.env.PORT || 3000);
-/** Started by Windows at sign-in: stay in the tray. */
+/** Started by the system at sign-in: stay in the tray. */
 const startHidden = process.argv.includes("--hidden");
+const linux = process.platform === "linux";
 
 app.setName("StreamCamels");
+// The AppImage on Ubuntu 24.04 and newer: AppArmor stops Chromium's sandbox from starting (the .deb installs a profile
+// that allows it; an AppImage cannot). The window only shows StreamCamels' own pages; links open in the browser.
+if (linux && process.env.APPIMAGE) {
+  try {
+    if (readFileSync("/proc/sys/kernel/apparmor_restrict_unprivileged_userns", "utf8").trim() === "1") app.commandLine.appendSwitch("no-sandbox");
+  } catch {
+    // no such setting: the sandbox starts as usual
+  }
+}
 if (testHome) app.setPath("userData", join(testHome, "electron"));
 const dataDir = testHome || (app.isPackaged ? app.getPath("userData") : join(root, "data"));
 mkdirSync(dataDir, { recursive: true });
@@ -38,7 +51,7 @@ interface AppState {
   window?: { x?: number; y?: number; width: number; height: number; maximized: boolean };
   /** The "still running" note was shown once. */
   trayNoteShown?: boolean;
-  /** Start with Windows was set once on the first start of an installed app. */
+  /** Start at sign-in was set once on the first start of an installed app. */
   loginItemSet?: boolean;
   /** Minimizing hides the window to the tray, like closing it (owner, 7 Dec 2026: "like how OBS stays there"). Default on. */
   minimizeToTray?: boolean;
@@ -56,7 +69,7 @@ const saveState = (patch: Partial<AppState>) => {
   writeFileSync(stateFile, JSON.stringify(state, null, 2));
 };
 
-/** The secret that encrypts CamelBot's stored keys and tokens: made once, kept encrypted by Windows (DPAPI). */
+/** The secret that encrypts CamelBot's stored keys and tokens: made once, kept encrypted by Windows (DPAPI) or the Linux keyring. */
 async function loadAppSecret(): Promise<string> {
   const file = join(dataDir, "app-secret.bin");
   const encrypted = await safeStorage.isAsyncEncryptionAvailable();
@@ -73,6 +86,17 @@ async function loadAppSecret(): Promise<string> {
 }
 /** Read once at start (only when StreamCamels keeps its own data folder). */
 let appSecret = "";
+
+/** Reads the secret; when the system cannot decrypt it (Linux: a locked or missing keyring), says so on the window. */
+async function readSecret(): Promise<boolean> {
+  try {
+    appSecret = await loadAppSecret();
+    return true;
+  } catch (err) {
+    showProblem(`StreamCamels could not read its encrypted key (${(err as Error).message}).${linux ? " Unlock your keyring (log out and in again), then press Try again." : ""}`);
+    return false;
+  }
+}
 
 // ---------------------------------------------------------------- channels
 
@@ -151,7 +175,7 @@ function setUpUpdater(): void {
     if (percent !== update.percent) setUpdate({ status: "downloading", percent });
   });
   autoUpdater.on("update-downloaded", (info) => setUpdate({ status: "ready", available: info.version, percent: 100 }));
-  autoUpdater.on("error", (err) => setUpdate({ status: "error", error: updateProblem(err), checkedAt: Date.now() }));
+  autoUpdater.on("error", (err) => updateFailed(err));
   if (updateTestUrl) {
     autoUpdater.forceDevUpdateConfig = true;
     autoUpdater.setFeedURL({ provider: "generic", url: updateTestUrl });
@@ -165,7 +189,16 @@ function setUpUpdater(): void {
 
 async function checkForUpdates(): Promise<void> {
   if (!update.possible || update.status === "checking" || update.status === "downloading" || update.status === "ready") return;
-  await autoUpdater.checkForUpdates().catch((err: Error) => setUpdate({ status: "error", error: updateProblem(err), checkedAt: Date.now() }));
+  await autoUpdater.checkForUpdates().catch((err: Error) => updateFailed(err));
+}
+
+/** A Linux test build before the first Linux release: GitHub has no latest-linux.yml yet, so there is nothing newer. */
+function updateFailed(err: Error): void {
+  if (linux && /latest-linux\.yml/.test(err.message) && /\b404\b|CHANNEL_FILE_NOT_FOUND|Cannot find/i.test(err.message)) {
+    setUpdate({ status: "up-to-date", checkedAt: Date.now(), available: undefined, percent: undefined, error: undefined });
+    return;
+  }
+  setUpdate({ status: "error", error: updateProblem(err), checkedAt: Date.now() });
 }
 
 /** Asks before a restart while the stream is live. */
@@ -369,9 +402,9 @@ async function waitUntilUp(): Promise<void> {
       if (res.ok && ((await res.json()) as { pid?: number }).pid === mine.pid) {
         serverUp = true;
         quickExits = 0;
-        // The installed app starts with Windows once it has really run here (switch it off in the tray).
+        // The installed app starts at sign-in once it has really run here (switch it off in the tray).
         if (app.isPackaged && !testHome && !state.loginItemSet) {
-          setStartsWithWindows(true);
+          setStartsAtLogin(true);
           saveState({ loginItemSet: true });
         }
         updateTray();
@@ -458,7 +491,7 @@ function createWindow(): BrowserWindow {
     toTray();
   });
   w.on("minimize", () => {
-    if (state.minimizeToTray !== false) toTray();
+    if (state.minimizeToTray ?? !linux) toTray();
   });
   // Windows is shutting down or signing out: let the bot close its database and connections.
   w.on("session-end", () => {
@@ -521,8 +554,22 @@ function loginItemOptions() {
   // From the repository Windows starts electron.exe with the project folder; installed, StreamCamels.exe itself.
   return app.isPackaged ? { args: ["--hidden"] } : { path: process.execPath, args: [root, "--hidden"] };
 }
-const startsWithWindows = () => app.getLoginItemSettings(loginItemOptions()).openAtLogin;
-const setStartsWithWindows = (on: boolean) => app.setLoginItemSettings({ openAtLogin: on, ...loginItemOptions() });
+
+/** Linux has no login items in Electron: desktops start what ~/.config/autostart lists (the XDG autostart folder). */
+const autostartFile = join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "autostart", "streamcamels.desktop");
+/** A desktop-entry argument: quoted, with " ` $ and \ escaped (the Desktop Entry spec). */
+const desktopArg = (a: string) => `"${a.replace(/(["`$\\])/g, "\\$1")}"`;
+function linuxAutostart(on: boolean): void {
+  if (!on) return rmSync(autostartFile, { force: true });
+  // The AppImage is started by its own file; the .deb (or the repository's Electron) by the program itself.
+  const command = process.env.APPIMAGE ? [process.env.APPIMAGE] : app.isPackaged ? [process.execPath] : [process.execPath, root];
+  mkdirSync(join(autostartFile, ".."), { recursive: true });
+  const exec = [...command.map(desktopArg), "--hidden"].join(" ");
+  writeFileSync(autostartFile, `[Desktop Entry]\nType=Application\nName=StreamCamels\nExec=${exec}\nIcon=streamcamels\nTerminal=false\nX-GNOME-Autostart-enabled=true\n`);
+}
+
+const startsAtLogin = () => (linux ? existsSync(autostartFile) : app.getLoginItemSettings(loginItemOptions()).openAtLogin);
+const setStartsAtLogin = (on: boolean) => (linux ? linuxAutostart(on) : app.setLoginItemSettings({ openAtLogin: on, ...loginItemOptions() }));
 
 function updateTray(): void {
   if (!tray) return;
@@ -550,8 +597,9 @@ function updateTray(): void {
         ],
       },
       { type: "separator" },
-      { label: "Start with Windows", type: "checkbox", checked: startsWithWindows(), click: (item) => setStartsWithWindows(item.checked) },
-      { label: "Minimize to the tray", type: "checkbox", checked: state.minimizeToTray !== false, click: (item) => saveState({ minimizeToTray: item.checked }) },
+      { label: linux ? "Start when I log in" : "Start with Windows", type: "checkbox", checked: startsAtLogin(), click: (item) => setStartsAtLogin(item.checked) },
+      // Linux: off unless chosen, since some desktops show no tray icon to come back from.
+      { label: "Minimize to the tray", type: "checkbox", checked: state.minimizeToTray ?? !linux, click: (item) => saveState({ minimizeToTray: item.checked }) },
       { type: "separator" },
       { label: "Quit StreamCamels", click: () => void quit() },
     ]),
@@ -594,8 +642,9 @@ if (!app.requestSingleInstanceLock() || process.argv.includes("--quit")) {
   app.setAppUserModelId(APP_ID);
   nativeTheme.themeSource = "dark";
 
-  ipcMain.handle("app:retry", () => {
+  ipcMain.handle("app:retry", async () => {
     quickExits = 0;
+    if (ownFolder && !appSecret && !(await readSecret())) return;
     if (!server) startServer();
     showLoading();
   });
@@ -615,7 +664,7 @@ if (!app.requestSingleInstanceLock() || process.argv.includes("--quit")) {
 
     win = createWindow();
     showLoading();
-    if (ownFolder) appSecret = await loadAppSecret();
+    if (ownFolder && !(await readSecret())) return;
     setUpUpdater();
     updateTray();
     startServer();

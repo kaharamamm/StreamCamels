@@ -3,12 +3,12 @@ import { join } from "node:path";
 import type { ActivityLog } from "../core/activity.js";
 import type { Logger } from "../logger.js";
 import { hasLaunchOption, loginUsers, withLaunchOption } from "../util/vdf.js";
-import { processRunning, startProgram, waitFor } from "../util/windows.js";
+import { type Command, type Program, processRunning, startProgram, waitFor, which } from "../util/platform.js";
 
 /**
  * Dota only talks to game-state integration when Steam starts it with -gamestateintegration. That launch option lives
  * in each Steam account's userdata/<id>/config/localconfig.vdf, which Steam rewrites when it closes, so the file is
- * changed only while Steam is closed: CamelBot asks Steam to close (steam.exe -shutdown),
+ * changed only while Steam is closed: CamelBot asks Steam to close (steam -shutdown),
  * adds the option to every account on this PC that has Dota, and opens Steam again.
  */
 
@@ -37,9 +37,17 @@ export interface LaunchOptionDeps {
   steamRoot: () => Promise<string | null>;
   activity: ActivityLog;
   log: Logger;
-  running?: (image: string) => Promise<boolean>;
-  /** Starts steam.exe (tests replace it). */
+  running?: (program: Program) => Promise<boolean>;
+  /** Starts Steam (tests replace it). */
   start?: (exe: string, args: string[], dir: string) => Promise<string | null>;
+}
+
+/** How to start Steam: steam.exe on Windows; on Linux the Flatpak, the Snap or the steam command (Steam's own steam.sh last). */
+export function steamCommand(root: string, platform: string = process.platform, find: (name: string) => string | null = which): Command {
+  if (platform === "win32") return { file: join(root, "steam.exe"), args: [] };
+  if (root.includes("/.var/app/com.valvesoftware.Steam/")) return { file: find("flatpak") ?? "flatpak", args: ["run", "com.valvesoftware.Steam"] };
+  if (root.includes("/snap/steam/")) return { file: find("steam") ?? "/snap/bin/steam", args: [] };
+  return { file: find("steam") ?? join(root, "steam.sh"), args: [] };
 }
 
 function localConfig(root: string, accountId: string): string {
@@ -51,8 +59,8 @@ export class LaunchOption {
 
   constructor(private readonly d: LaunchOptionDeps) {}
 
-  private running(image: string): Promise<boolean> {
-    return (this.d.running ?? processRunning)(image);
+  private running(program: Program): Promise<boolean> {
+    return (this.d.running ?? processRunning)(program);
   }
 
   private accounts(root: string): LaunchAccount[] {
@@ -87,7 +95,7 @@ export class LaunchOption {
     const root = await this.d.steamRoot();
     const accounts = root ? this.accounts(root) : [];
     const recent = accounts.find((a) => a.mostRecent);
-    const [steamRunning, dotaRunning] = await Promise.all([this.running("steam.exe"), this.running("dota2.exe")]);
+    const [steamRunning, dotaRunning] = await Promise.all([this.running("steam"), this.running("dota2")]);
     return {
       steamFound: Boolean(root),
       accounts,
@@ -102,15 +110,15 @@ export class LaunchOption {
     if (this.busy) throw new Error("Already working on it.");
     const root = await this.d.steamRoot();
     if (!root) throw new Error("CamelBot cannot find Steam on this PC.");
-    if (await this.running("dota2.exe")) throw new Error("Close Dota first; Steam has to restart for this.");
+    if (await this.running("dota2")) throw new Error("Close Dota first; Steam has to restart for this.");
     this.busy = true;
     try {
-      const steamExe = join(root, "steam.exe");
-      const wasRunning = await this.running("steam.exe");
+      const steam = steamCommand(root);
+      const wasRunning = await this.running("steam");
       if (wasRunning) {
-        const err = await (this.d.start ?? startProgram)(steamExe, ["-shutdown"], root);
+        const err = await (this.d.start ?? startProgram)(steam.file, [...steam.args, "-shutdown"], root);
         if (err) throw new Error(`Could not ask Steam to close: ${err}`);
-        const closed = await waitFor(async () => !(await this.running("steam.exe")), 45_000, 1000);
+        const closed = await waitFor(async () => !(await this.running("steam")), 45_000, 1000);
         if (!closed) throw new Error("Steam did not close. Close it yourself (Steam → Exit), then press again.");
       }
       const changed: string[] = [];
@@ -125,7 +133,7 @@ export class LaunchOption {
         changed.push(a.name);
       }
       if (wasRunning) {
-        const err = await (this.d.start ?? startProgram)(steamExe, [], root);
+        const err = await (this.d.start ?? startProgram)(steam.file, steam.args, root);
         if (err) this.d.log.warn({ err }, "could not reopen Steam");
       }
       if (!changed.length) return "Every Steam account here already starts Dota with -gamestateintegration.";

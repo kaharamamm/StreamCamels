@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import type { SecretStore } from "../settings/settings.js";
+import { outsideEnv, which } from "../util/platform.js";
 
 export interface SetupDeps {
   secrets: SecretStore;
@@ -15,6 +16,8 @@ export interface SetupDeps {
   tailscale?: (args: string[]) => Promise<CommandResult>;
   /** Whether OBS is on this PC (step 5). */
   obsInstalled?: () => Promise<boolean>;
+  /** Tests: the system the messages are for (default: this PC's). */
+  platform?: string;
 }
 
 export interface CommandResult {
@@ -36,15 +39,16 @@ export interface TunnelState {
   funnel: boolean;
 }
 
-/** Where Tailscale installs its command line on Windows, else whatever "tailscale" is on the PATH. */
+/** Where Tailscale installs its command line on Windows; on Linux the tailscale command (its apt package). */
 function tailscaleExe(): string {
+  if (process.platform === "linux") return which("tailscale") ?? "tailscale";
   const installed = join(process.env.ProgramFiles ?? "C:\\Program Files", "Tailscale", "tailscale.exe");
   return existsSync(installed) ? installed : "tailscale";
 }
 
 function runTailscale(args: string[], timeoutMs = 8000): Promise<CommandResult> {
   return new Promise((resolve) => {
-    execFile(tailscaleExe(), args, { timeout: timeoutMs, windowsHide: true }, (err, stdout, stderr) => {
+    execFile(tailscaleExe(), args, { timeout: timeoutMs, windowsHide: true, env: outsideEnv() }, (err, stdout, stderr) => {
       const e = err as { code?: string | number } | null;
       // Not installed: no command to run.
       if (e?.code === "ENOENT") return resolve({ code: null, stdout: "", stderr: "" });
@@ -85,6 +89,14 @@ export function funnelServes(json: string, host: string, publicPort: number): bo
   }
 }
 
+/** Linux: Tailscale lets only root, or the user named its operator, change Funnel. */
+export const LINUX_OPERATOR_COMMAND = "sudo tailscale set --operator=$USER";
+
+/** Tailscale refused because this Linux user is not its operator ("Access denied", "--operator" in its hint). */
+export function needsOperator(text: string): boolean {
+  return /access denied|--operator|permission denied|must be root/i.test(text);
+}
+
 /** The first link in Tailscale's output (where the tailnet's admin allows Funnel). */
 export function linkIn(text: string): string | null {
   return /https:\/\/login\.tailscale\.com\/\S+/.exec(text)?.[0] ?? null;
@@ -97,6 +109,7 @@ export function linkIn(text: string): string | null {
  */
 export function registerSetup(app: FastifyInstance, d: SetupDeps): void {
   const run = d.tailscale ?? ((args: string[]) => runTailscale(args));
+  const linux = (d.platform ?? process.platform) === "linux";
 
   app.get("/api/setup", async () => {
     const tunnel = await tunnelState(run, d.publicPort);
@@ -118,13 +131,19 @@ export function registerSetup(app: FastifyInstance, d: SetupDeps): void {
   app.post("/api/setup/funnel", async (_req, reply) => {
     const tunnel = await tunnelState(run, d.publicPort);
     if (!tunnel.installed) return reply.code(409).send({ error: "Install Tailscale first." });
-    if (!tunnel.running) return reply.code(409).send({ error: "Open Tailscale and sign in first." });
+    if (!tunnel.running) {
+      return reply.code(409).send({ error: linux ? "Sign in to Tailscale first: run sudo tailscale up in a terminal and open the link it shows." : "Open Tailscale and sign in first." });
+    }
     const r = await run(["funnel", "--bg", String(d.publicPort)]);
     const after = await tunnelState(run, d.publicPort);
     if (after.funnel) return { ok: true };
     // Funnel not allowed on this tailnet yet: Tailscale prints the admin page that allows it.
     const link = linkIn(`${r.stdout}\n${r.stderr}`);
-    if (link) return reply.code(409).send({ error: "Allow Funnel for this PC on Tailscale's page, then press Turn on again.", link });
+    if (link) return reply.code(409).send({ error: "Allow Funnel for this PC on Tailscale's page, then press Turn on Funnel again.", link });
+    const said = `${r.stdout}\n${r.stderr}`;
+    if (linux && needsOperator(said)) {
+      return reply.code(409).send({ error: `Tailscale needs your OK once: run ${LINUX_OPERATOR_COMMAND} in a terminal, then press Turn on Funnel again.`, command: LINUX_OPERATOR_COMMAND });
+    }
     return reply.code(422).send({ error: (r.stderr || r.stdout).trim().split("\n").pop() || "Tailscale did not turn Funnel on." });
   });
 }

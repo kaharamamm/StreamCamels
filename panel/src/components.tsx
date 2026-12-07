@@ -468,8 +468,8 @@ export function cols(wide: string, narrow?: string): CSSProperties {
  * Closes on a click elsewhere or Esc, and keeps itself inside the window.
  */
 export function Help({ entry: raw }: { entry: HelpEntry | undefined }) {
-  const { settings } = useLive();
-  const entry = raw ? entryInChat(raw, settings?.bot.language ?? "en") : undefined;
+  const { settings, system } = useLive();
+  const entry = raw ? entryInChat(raw, settings?.bot.language ?? "en", system) : undefined;
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
   const pop = useRef<HTMLDivElement>(null);

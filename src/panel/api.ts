@@ -213,7 +213,8 @@ export async function registerPanel(app: FastifyInstance, ctx: PanelContext): Pr
   app.get("/api/events", (req, reply) => {
     reply.hijack();
     ctx.hub.add(reply.raw);
-    const hello = { live: ctx.live.view(), obs: ctx.obs.snapshot(), settings: ctx.settings.get() };
+    // system: the PC CamelBot runs on, so the panel names the right menus and folders (Windows or Linux).
+    const hello = { live: ctx.live.view(), obs: ctx.obs.snapshot(), settings: ctx.settings.get(), system: process.platform === "linux" ? "linux" : "windows" };
     reply.raw.write(`event: hello\ndata: ${JSON.stringify(hello)}\n\n`);
     req.raw.on("close", () => reply.raw.end());
   });

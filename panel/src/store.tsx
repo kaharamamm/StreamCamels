@@ -7,6 +7,9 @@ export type AppState = ({ inApp: true } & AppInfo) | { inApp: false };
 
 const MAX_LINES = 300;
 
+/** The PC CamelBot runs on (not the device showing the panel). */
+export type PcSystem = "windows" | "linux";
+
 export interface Toast {
   id: number;
   text: string;
@@ -20,6 +23,7 @@ interface LiveData {
   obs: ObsSnapshot | null;
   settings: Settings | null;
   app: AppState | null;
+  system: PcSystem;
   chat: ChatEntry[];
   activity: ActivityEntry[];
   toasts: Toast[];
@@ -41,6 +45,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   const [obs, setObs] = useState<ObsSnapshot | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [app, setApp] = useState<AppState | null>(null);
+  const [system, setSystem] = useState<PcSystem>("windows");
   const [chat, setChat] = useState<ChatEntry[]>([]);
   const [activity, setActivity] = useState<ActivityEntry[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -70,10 +75,11 @@ export function LiveProvider({ children }: { children: ReactNode }) {
           /* a broken frame is skipped */
         }
       });
-    on<{ live: LiveView; obs: ObsSnapshot; settings: Settings }>("hello", (h) => {
+    on<{ live: LiveView; obs: ObsSnapshot; settings: Settings; system?: PcSystem }>("hello", (h) => {
       setLive(h.live);
       setObs(h.obs);
       setSettings(h.settings);
+      setSystem(h.system === "linux" ? "linux" : "windows");
     });
     on<LiveView>("live", setLive);
     on<ObsSnapshot>("obs", setObs);
@@ -99,8 +105,8 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   }, [app, notify]);
 
   const value = useMemo(
-    () => ({ online, live, obs, settings, app, chat, activity, toasts, notify, seed, changed }),
-    [online, live, obs, settings, app, chat, activity, toasts, notify, seed, changed],
+    () => ({ online, live, obs, settings, app, system, chat, activity, toasts, notify, seed, changed }),
+    [online, live, obs, settings, app, system, chat, activity, toasts, notify, seed, changed],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

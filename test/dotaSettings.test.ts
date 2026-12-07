@@ -88,7 +88,7 @@ beforeEach(() => {
     activity,
     log: silentLogger(),
     now: () => 1_000,
-    running: async (image) => (image === "steam.exe" ? steamRunning : dotaRunning),
+    running: async (program) => (program === "steam" ? steamRunning : dotaRunning),
     activeUser: async () => active,
   });
 });

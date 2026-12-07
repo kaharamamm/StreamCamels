@@ -4,6 +4,7 @@ import type { Logger } from "../logger.js";
 import type { SecretStore, SettingsStore } from "../settings/settings.js";
 import {
   ADDABLE_KINDS,
+  ONLY_WITHOUT,
   KIND_FIELDS,
   MEDIA_TO_OBS,
   MONITOR_TO_OBS,
@@ -503,7 +504,8 @@ export class ObsBridge {
     if (!c) return;
     const res = await this.safe(() => c.call("GetInputKindList", { unversioned: false }));
     this.kinds = res?.inputKinds ?? [];
-    const addable = ADDABLE_KINDS.map((k) => this.versioned(k))
+    const addable = ADDABLE_KINDS.filter((k) => !ONLY_WITHOUT[k] || !this.versioned(ONLY_WITHOUT[k]))
+      .map((k) => this.versioned(k))
       .filter((k): k is string => k !== undefined)
       .map((k): [string, string] => [k, kindLabel(k)]);
     this.set({ addable });
@@ -982,7 +984,17 @@ export class ObsBridge {
   }
 
   async setInputSettings(name: string, settings: Record<string, unknown>, replace = false): Promise<void> {
-    await this.need().call("SetInputSettings", { inputName: name, inputSettings: settings as never, overlay: !replace });
+    const c = this.need();
+    // The panel's lists send text; a list of numbers (Linux's screen capture picks its screen by number) gets numbers back.
+    const { inputSettings, inputKind } = await c.call("GetInputSettings", { inputName: name });
+    const defaults = (await this.safe(() => c.call("GetInputDefaultSettings", { inputKind })))?.defaultInputSettings ?? {};
+    const before: Record<string, unknown> = { ...(defaults as Record<string, unknown>), ...(inputSettings as Record<string, unknown>) };
+    const out = { ...settings };
+    for (const f of KIND_FIELDS[unversioned(inputKind)] ?? []) {
+      const v = out[f.key];
+      if (f.type === "list" && typeof before[f.key] === "number" && typeof v === "string" && /^-?\d+$/.test(v)) out[f.key] = Number(v);
+    }
+    await c.call("SetInputSettings", { inputName: name, inputSettings: out as never, overlay: !replace });
     this.note(`Changed the settings of "${name}"`);
   }
 

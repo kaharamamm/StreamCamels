@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import type { Logger } from "../logger.js";
+import { outsideEnv } from "../util/platform.js";
 
 /**
  * Getting CamelBot's kick.com login without a terminal: the Chromium that the hidden kick.com page needs, and a
@@ -33,7 +34,7 @@ export function installBrowser(log: Logger): Promise<void> {
   return new Promise((resolve, reject) => {
     const out: string[] = [];
     const child = spawn(process.execPath, [cli, "install", "chromium"], {
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+      env: { ...outsideEnv(), ELECTRON_RUN_AS_NODE: "1" },
       windowsHide: true,
     });
     const keep = (b: Buffer) => {
@@ -64,7 +65,7 @@ export interface LoginResult {
  */
 export async function loginWindow(opts: { timeoutMs?: number; onOpen?: () => void } = {}): Promise<LoginResult | null> {
   const { chromium } = await import("playwright");
-  const browser = await chromium.launch({ headless: false });
+  const browser = await chromium.launch({ headless: false, env: outsideEnv() });
   try {
     const context = await browser.newContext({ viewport: null });
     const page = await context.newPage();

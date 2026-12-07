@@ -1,4 +1,5 @@
 import { copyFileSync, existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ActivityLog } from "../core/activity.js";
 import type { Logger } from "../logger.js";
@@ -29,12 +30,16 @@ export interface Field {
   hint?: string;
 }
 
+type Vendor = "nvidia" | "amd" | "intel" | "any";
+
 interface EncoderSpec {
   id: string;
   label: string;
-  vendor: "nvidia" | "amd" | "intel" | "any";
+  vendor: Vendor | Vendor[];
   /** For an older OBS (jim_nvenc before OBS 31) or a newer one. */
   obs?: "old" | "new";
+  /** Only on this system (OBS has AMF and QuickSync's v2 id on Windows, VAAPI and FFmpeg's NVENC on Linux). */
+  os?: "windows" | "linux";
   fields: Field[];
   defaults: Record<string, unknown>;
 }
@@ -62,6 +67,9 @@ const NV_COMMON: Field[] = [
 const NV_BF: Field = { key: "bf", label: "B-frames", type: "number", min: 0, max: 4, step: 1 };
 const X264_PRESETS: Array<[string, string]> = ["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower"].map((p) => [p, p]);
 
+const OLD_NVENC_FIELDS: Field[] = [rc(["CBR", "VBR"]), BITRATE, KEYINT, { key: "preset2", label: "Preset", type: "select", options: NV_PRESETS }, ...NV_COMMON, { key: "psycho_aq", label: "Psycho-visual tuning", type: "bool" }, NV_BF];
+const OLD_NVENC_DEFAULTS = { rate_control: "CBR", keyint_sec: 2, preset2: "p5", tune: "hq", multipass: "qres", profile: "high", lookahead: false, psycho_aq: true, bf: 2 };
+
 const ENCODERS: EncoderSpec[] = [
   {
     id: "obs_nvenc_h264_tex",
@@ -76,13 +84,34 @@ const ENCODERS: EncoderSpec[] = [
     label: "NVIDIA NVENC H.264",
     vendor: "nvidia",
     obs: "old",
-    fields: [rc(["CBR", "VBR"]), BITRATE, KEYINT, { key: "preset2", label: "Preset", type: "select", options: NV_PRESETS }, ...NV_COMMON, { key: "psycho_aq", label: "Psycho-visual tuning", type: "bool" }, NV_BF],
-    defaults: { rate_control: "CBR", keyint_sec: 2, preset2: "p5", tune: "hq", multipass: "qres", profile: "high", lookahead: false, psycho_aq: true, bf: 2 },
+    os: "windows",
+    fields: OLD_NVENC_FIELDS,
+    defaults: OLD_NVENC_DEFAULTS,
+  },
+  {
+    // OBS before 31 on Linux: FFmpeg's NVENC, with the same settings as jim_nvenc (OBS 30's obs-ffmpeg-nvenc.c).
+    id: "ffmpeg_nvenc",
+    label: "NVIDIA NVENC H.264",
+    vendor: "nvidia",
+    obs: "old",
+    os: "linux",
+    fields: OLD_NVENC_FIELDS,
+    defaults: OLD_NVENC_DEFAULTS,
+  },
+  {
+    // Linux: AMD and Intel encode through VAAPI (OBS's obs-ffmpeg-vaapi.c); OBS picks the card itself.
+    id: "ffmpeg_vaapi_tex",
+    label: "VAAPI H.264",
+    vendor: ["amd", "intel"],
+    os: "linux",
+    fields: [rc(["CBR", "VBR"]), BITRATE, KEYINT, { key: "bf", label: "B-frames", type: "number", min: 0, max: 4, step: 1 }],
+    defaults: { rate_control: "CBR", keyint_sec: 2, bf: 0 },
   },
   {
     id: "h264_texture_amf",
     label: "AMD H.264",
     vendor: "amd",
+    os: "windows",
     fields: [rc(["CBR", "VBR"]), BITRATE, KEYINT, { key: "preset", label: "Preset", type: "select", options: [["quality", "Quality"], ["balanced", "Balanced"], ["speed", "Speed"]] }, H264_PROFILE, { key: "bf", label: "B-frames", type: "number", min: 0, max: 3, step: 1 }],
     defaults: { rate_control: "CBR", keyint_sec: 2, preset: "quality", profile: "high", bf: 0 },
   },
@@ -90,6 +119,7 @@ const ENCODERS: EncoderSpec[] = [
     id: "obs_qsv11_v2",
     label: "Intel QuickSync H.264",
     vendor: "intel",
+    os: "windows",
     fields: [rc(["CBR", "VBR"]), BITRATE, KEYINT, H264_PROFILE],
     defaults: { rate_control: "CBR", keyint_sec: 2, profile: "high" },
   },
@@ -110,7 +140,8 @@ const ENCODERS: EncoderSpec[] = [
   },
 ];
 
-const SIMPLE_ENCODERS: Array<[string, string, EncoderSpec["vendor"]]> = [
+/** Simple mode: OBS has no AMD choice on Linux (no AMF there). */
+const SIMPLE_ENCODERS: Array<[string, string, Vendor]> = [
   ["nvenc", "NVIDIA NVENC H.264", "nvidia"],
   ["amd", "AMD H.264", "amd"],
   ["qsv", "Intel QuickSync H.264", "intel"],
@@ -191,10 +222,24 @@ export const CAMELBOT_PROFILE = "CamelBot";
 const isTrue = (v: string | null | undefined) => v === "true" || v === "1";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** OBS's settings folder for this Windows user, once OBS has run (CamelBot runs in the streamer's own session). */
-export function obsRoots(appData = process.env.APPDATA): string[] {
-  const root = appData ? join(appData, "obs-studio") : "";
-  return root && existsSync(join(root, "basic", "profiles")) ? [root] : [];
+/**
+ * OBS's settings folders for this user, once OBS has run (CamelBot runs in the streamer's own session): %APPDATA% on
+ * Windows; on Linux ~/.config (or $XDG_CONFIG_HOME) for OBS from apt, and the Flatpak's own folder.
+ */
+export function obsRoots(env: NodeJS.ProcessEnv = process.env, platform: string = process.platform, home = homedir()): string[] {
+  const places =
+    platform === "linux"
+      ? [join(env.XDG_CONFIG_HOME || join(home, ".config"), "obs-studio"), join(home, ".var", "app", "com.obsproject.Studio", "config", "obs-studio")]
+      : env.APPDATA
+        ? [join(env.APPDATA, "obs-studio")]
+        : [];
+  return places.filter((root) => existsSync(join(root, "basic", "profiles")));
+}
+
+/** Does this encoder fit the PC's graphics cards, system and OBS version? */
+function fits(e: EncoderSpec, vendors: Set<string>, linux: boolean, major: number): boolean {
+  const v = ([] as Vendor[]).concat(e.vendor);
+  return (v.includes("any") || v.some((x) => vendors.has(x))) && (!e.os || (e.os === "linux") === linux) && (!e.obs || (e.obs === "new") === major >= 31);
 }
 
 /** The folder of the profile with this name ([General] Name in its basic.ini), the newest if several have it. */
@@ -316,7 +361,7 @@ export class ObsConfig {
   private async encoderChoices(major: number): Promise<EncoderSpec[]> {
     const pc = await this.pcInfo();
     const vendors = new Set(pc.gpus.map((g) => g.vendor));
-    return ENCODERS.filter((e) => (e.vendor === "any" || vendors.has(e.vendor)) && (!e.obs || (e.obs === "new") === major >= 31));
+    return ENCODERS.filter((e) => fits(e, vendors, Boolean(pc.linux), major));
   }
 
   async read(): Promise<ObsConfigView> {
@@ -360,7 +405,7 @@ export class ObsConfig {
       const enc = (await this.param("SimpleOutput", "StreamEncoder")) ?? "x264";
       const pc = await this.pcInfo();
       const vendors = new Set(pc.gpus.map((g) => g.vendor));
-      const choices = SIMPLE_ENCODERS.filter(([, , v]) => v === "any" || vendors.has(v)).map(([id, label]): [string, string] => [id, label]);
+      const choices = SIMPLE_ENCODERS.filter(([id, , v]) => (v === "any" || vendors.has(v)) && !(pc.linux && id === "amd")).map(([id, label]): [string, string] => [id, label]);
       if (!choices.some(([c]) => c === enc)) choices.push([enc, enc]);
       const values: Record<string, unknown> = {
         VBitrate: Number((await this.param("SimpleOutput", "VBitrate")) ?? 2500),

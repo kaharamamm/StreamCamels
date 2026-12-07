@@ -450,14 +450,14 @@ describe("AI & usage and Moderation screens", () => {
 });
 
 describe("OBS from the panel", () => {
-  it("rejects unknown actions and explains when OBS is not connected; never starts OBS outside Windows", async () => {
+  it("rejects unknown actions and explains when OBS is not connected; never starts OBS in tests", async () => {
     const { bot } = harness();
     expect((await bot.privateServer.inject({ method: "POST", url: "/api/obs/do/format-disk", headers: local, payload: {} })).statusCode).toBe(404);
     const res = await bot.privateServer.inject({ method: "POST", url: "/api/obs/do/scene", headers: local, payload: { name: "Mola" } });
     expect(res.statusCode).toBe(409);
     expect((res.json() as { error: string }).error).toMatch(/not connected/);
     const launch = await bot.privateServer.inject({ method: "POST", url: "/api/obs/launch", headers: local, payload: {} });
-    expect((launch.json() as { result: string }).result).toBe("not-windows");
+    expect((launch.json() as { result: string }).result).toBe("unsupported");
   });
 });
 

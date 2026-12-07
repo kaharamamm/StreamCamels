@@ -756,7 +756,7 @@ export class CamelBot {
     });
 
     this.obs = new ObsBridge({ settings: this.settings, secrets: this.secrets, activity: this.activity, log: this.log, now: this.now });
-    this.obsLauncher = new ObsLauncher(this.log, this.now, opts.obs === false ? "test" : process.platform, { findExe: () => this.obsHelpers.obsExe() });
+    this.obsLauncher = new ObsLauncher(this.log, this.now, opts.obs === false ? "test" : process.platform, { find: () => this.obsHelpers.obsCommand() });
     this.obsConfig = new ObsConfig({ obs: this.obs, settings: this.settings, activity: this.activity, log: this.log, now: this.now });
     this.liveBitrate = new LiveBitrate({
       obs: this.obs,

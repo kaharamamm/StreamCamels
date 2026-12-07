@@ -1,6 +1,8 @@
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import { cpus, totalmem } from "node:os";
+import { join } from "node:path";
 
 /**
  * OBS auto setup (owner, 6 Dec 2026): looks at this PC (graphics card, processor, memory) and the upload speed, and
@@ -21,6 +23,8 @@ export interface PcInfo {
   cores: number;
   threads: number;
   ramGb: number;
+  /** Linux: OBS has VAAPI for AMD and Intel, and no AMF; NVENC before OBS 31 is the FFmpeg one. */
+  linux?: boolean;
 }
 
 export interface Plan {
@@ -61,19 +65,64 @@ export function parseGpus(json: string): PcInfo["gpus"] {
     .map((name) => ({ name, vendor: vendorOf(name) }));
 }
 
-/** The graphics cards (from Windows), processor and memory. */
-export async function detectPc(): Promise<PcInfo> {
-  const json = await new Promise<string>((resolve) => {
-    execFile(
-      "powershell.exe",
-      ["-NoProfile", "-NonInteractive", "-Command", "Get-CimInstance Win32_VideoController | Select-Object Name | ConvertTo-Json -Compress"],
-      { timeout: 15_000, windowsHide: true },
-      (err, stdout) => resolve(err ? "[]" : stdout),
-    );
+/** Linux: the graphics cards in `lspci -mm` ("VGA compatible controller", "3D controller", "Display controller"). */
+export function parseLspci(text: string): PcInfo["gpus"] {
+  const gpus: PcInfo["gpus"] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const q = [...line.matchAll(/"([^"]*)"/g)].map((m) => m[1]!);
+    if (q.length < 3 || !/vga|3d controller|display controller/i.test(q[0]!)) continue;
+    const name = `${q[1]} ${q[2]}`.replace(/\s+/g, " ").trim();
+    if (!VIRTUAL.test(name)) gpus.push({ name, vendor: vendorOf(name) });
+  }
+  return gpus;
+}
+
+const PCI_VENDORS: Record<string, { name: string; vendor: GpuVendor }> = {
+  "0x10de": { name: "NVIDIA graphics card", vendor: "nvidia" },
+  "0x1002": { name: "AMD graphics card", vendor: "amd" },
+  "0x8086": { name: "Intel graphics", vendor: "intel" },
+};
+
+/** Linux without lspci: the vendor of each card the kernel shows (/sys/class/drm/card<n>/device/vendor). */
+export function sysGpus(drm = "/sys/class/drm"): PcInfo["gpus"] {
+  let cards: string[] = [];
+  try {
+    cards = readdirSync(drm).filter((c) => /^card\d+$/.test(c));
+  } catch {
+    return [];
+  }
+  const gpus: PcInfo["gpus"] = [];
+  for (const card of cards) {
+    try {
+      const known = PCI_VENDORS[readFileSync(join(drm, card, "device", "vendor"), "utf8").trim().toLowerCase()];
+      if (known) gpus.push(known);
+    } catch {
+      /* not a PCI card */
+    }
+  }
+  return gpus;
+}
+
+const output = (file: string, args: string[]) =>
+  new Promise<string | null>((resolve) => {
+    execFile(file, args, { timeout: 15_000, windowsHide: true }, (err, stdout) => resolve(err ? null : stdout));
   });
+
+/** The graphics cards (from Windows, or lspci on Linux), processor and memory. */
+export async function detectPc(): Promise<PcInfo> {
+  const linux = process.platform === "linux";
+  let gpus: PcInfo["gpus"];
+  if (linux) {
+    const lspci = await output("lspci", ["-mm"]);
+    gpus = lspci ? parseLspci(lspci) : [];
+    if (!gpus.length) gpus = sysGpus();
+  } else {
+    gpus = parseGpus((await output("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "Get-CimInstance Win32_VideoController | Select-Object Name | ConvertTo-Json -Compress"])) ?? "[]");
+  }
   const c = cpus();
   return {
-    gpus: parseGpus(json),
+    linux,
+    gpus,
     cpu: (c[0]?.model ?? "?").replace(/\s+/g, " ").trim(),
     // Node only sees threads; most desktop processors run two per core.
     cores: Math.max(1, Math.round(c.length / 2)),
@@ -140,13 +189,20 @@ export function recommend(pc: PcInfo, uploadMbps: number, obsMajor: number, base
     // RTX 30 and newer have the encoder that P6 is made for; older cards get P5 so they keep up at 60 fps.
     const modern = /rtx\s*[3-9]\d{3}|rtx\s*a\d{3,4}|rtx\s*pro/i.test(gpu.name);
     const preset = modern ? "p6" : "p5";
-    encoderId = obsMajor >= 31 ? "obs_nvenc_h264_tex" : "jim_nvenc";
+    // Before OBS 31 the NVENC encoder was jim_nvenc on Windows and FFmpeg's on Linux, with the same settings.
+    encoderId = obsMajor >= 31 ? "obs_nvenc_h264_tex" : pc.linux ? "ffmpeg_nvenc" : "jim_nvenc";
     encoderName = "NVIDIA NVENC H.264";
     encoderSettings =
       obsMajor >= 31
         ? { ...common, preset, tune: "hq", multipass: "qres", profile: "high", bf: 2, lookahead: false, adaptive_quantization: true }
         : { ...common, preset2: preset, tune: "hq", multipass: "qres", profile: "high", bf: 2, lookahead: false, psycho_aq: true };
     why.push(`${gpu.name}: its NVENC encoder does the work, so the game keeps the processor (preset ${preset.toUpperCase()}).`);
+  } else if (pc.linux && (gpu?.vendor === "amd" || gpu?.vendor === "intel")) {
+    // OBS on Linux reaches AMD and Intel encoders through VAAPI (Mesa or Intel's media driver).
+    encoderId = "ffmpeg_vaapi_tex";
+    encoderName = "VAAPI H.264";
+    encoderSettings = { ...common, bf: 0 };
+    why.push(`${gpu.name}: its encoder does the work through VAAPI, so the game keeps the processor.`);
   } else if (gpu?.vendor === "amd") {
     encoderId = "h264_texture_amf";
     encoderName = "AMD HW H.264";

@@ -36,7 +36,7 @@ const hero = (npc: string) =>
 
 /** Settings → Dota: the connection to Dota, accounts, friends, party, chat reactions and the Steam key. */
 export function DotaSettings({ steamSource, onSecretSaved }: { steamSource: Source | undefined; onSecretSaved: () => void }) {
-  const { notify } = useLive();
+  const { notify, system } = useLive();
   const now = useNow(5000);
   const dota = useDraft("dota");
   const [st, setSt] = useState<DotaStatus | null>(null);
@@ -122,7 +122,7 @@ export function DotaSettings({ steamSource, onSecretSaved }: { steamSource: Sour
               Connect Dota
             </button>
             <span className="faint" style={{ fontSize: 12 }}>
-              Writes CamelBot's file into Dota's cfg\gamestate_integration folder.
+              Writes CamelBot's file into Dota's {system === "linux" ? "cfg/gamestate_integration" : "cfg\\gamestate_integration"} folder.
             </span>
           </span>
         ) : null}
@@ -294,7 +294,7 @@ export function DotaSettings({ steamSource, onSecretSaved }: { steamSource: Sour
       <Field label="Gap between small reactions" hint="Deaths, sprees, triple kills. Big moments (rampage, Roshan, win/loss) always go.">
         <Num value={d.smallGapSeconds} min={0} max={600} unit="seconds" onChange={(n) => dota.set({ smallGapSeconds: n })} />
       </Field>
-      <Field label="Dota folder" hint={st?.setup.dotaDir ? `Found: ${st.setup.dotaDir}` : "Only if CamelBot cannot find it: …\\dota 2 beta\\game\\dota"}>
+      <Field label="Dota folder" hint={st?.setup.dotaDir ? `Found: ${st.setup.dotaDir}` : `Only if CamelBot cannot find it: ${system === "linux" ? "…/dota 2 beta/game/dota" : "…\\dota 2 beta\\game\\dota"}`}>
         <input className="field mono" style={{ width: 260 }} placeholder="automatic" value={d.gamePath} onChange={(e) => dota.set({ gamePath: e.target.value })} />
       </Field>
       <SecretRow name="steamApiKey" source={steamSource ?? "none"} onSaved={onSecretSaved} />

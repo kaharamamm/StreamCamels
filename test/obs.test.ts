@@ -147,10 +147,10 @@ describe("Opening OBS", () => {
     const opened: string[] = [];
     const t = o.t ?? { now: 1_000_000 };
     const l = new ObsLauncher(silentLogger(), () => t.now, "win32", {
-      findExe: async () => o.exe,
-      open: (exe) => {
+      find: async () => (o.exe ? { file: o.exe, args: [] } : null),
+      open: (cmd) => {
         if (o.fails) throw new Error("spawn EACCES");
-        opened.push(exe);
+        opened.push(cmd.file);
       },
       running: async () => o.running ?? false,
     });
@@ -174,6 +174,6 @@ describe("Opening OBS", () => {
     expect(await none.l.installed()).toBe(false);
     expect(await none.l.launch()).toBe("not-installed");
     expect(await launcher({ exe: "obs64.exe", fails: true }).l.launch()).toBe("failed");
-    expect(await new ObsLauncher(silentLogger(), Date.now, "linux").launch()).toBe("not-windows");
+    expect(await new ObsLauncher(silentLogger(), Date.now, "darwin").launch()).toBe("unsupported");
   });
 });

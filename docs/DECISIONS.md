@@ -1095,3 +1095,48 @@ acc, then press apply ?" and "Yes, build it".
   (0.3.1's blockmap is gone). GitHub keeps a force-pushed-over commit reachable by its full SHA until its own clean-up;
   GitHub Support can remove it sooner. The tree was scanned again before the push (keys, tokens, Tailscale addresses,
   e-mail addresses, personal paths, the friend's names and ids).
+
+## 2026-12-07: StreamCamels for Linux, tested by a friend first
+
+Owner: "meanwhile can we do it for the linux version as well so that people who are using linux can also download
+it.", then, when asked whether it was worth the work: "i have my friend who uses linux, so we need to do it." Answers
+the same day: Ubuntu, Mint and Pop!_OS; the whole app (streaming on Kick with OBS, Dota 2 and Discord); the friend
+tests a build first, and the Linux download goes on the release page and in the README only after he says it works.
+
+- **Packages:** an AppImage (any distribution, updates itself) and a .deb (Ubuntu, Mint, Pop!_OS: no libfuse2 needed,
+  and its install script adds the AppArmor profile Ubuntu 24.04 needs for Chromium's sandbox). electron-builder builds
+  both on GitHub's Ubuntu machines (`.github/workflows/linux.yml`), which run the checks and tests on Linux first; this
+  PC has no Linux. The .deb updates itself too (electron-updater's DebUpdater asks for the password through pkexec).
+  Not made: a Flatpak or Snap of StreamCamels (their sandbox would stop it reading Steam's and OBS's folders and
+  starting them), an rpm (no Fedora user yet).
+- **Where things are on Linux:** running programs from `/proc/<pid>/comm` (steam, dota2, obs; Flatpak and Steam
+  runtime processes included). Steam in `~/.steam/steam` (a link), `~/.local/share/Steam`, Ubuntu's
+  `~/.steam/debian-installation`, the Flatpak's and the Snap's folders; the signed-in account from
+  `<home>/.steam/registry.vdf` (`ActiveProcess/ActiveUser`), falling back to the last signed-in account if Steam
+  does not write it. Steam closes and opens through `steam`, `flatpak run com.valvesoftware.Steam` or the Snap. OBS's
+  settings in `~/.config/obs-studio` or the Flatpak's `~/.var/app/com.obsproject.Studio/config/obs-studio`; OBS starts
+  as `obs` or `flatpak run com.obsproject.Studio`. Tailscale is the `tailscale` command; Funnel needs the user to be
+  Tailscale's operator once (`sudo tailscale set --operator=$USER`), which the setup screen hands over with a Copy
+  button when Tailscale refuses. Start at login is `~/.config/autostart/streamcamels.desktop`. Programs started from
+  the AppImage get the environment without the AppImage's own folders.
+- **Encoders (read in OBS's source, 7 Dec 2026):** NVIDIA is `obs_nvenc_h264_tex` from OBS 31 on Linux too, and
+  FFmpeg's `ffmpeg_nvenc` before it (the same settings as `jim_nvenc`). AMD and Intel use VAAPI (`ffmpeg_vaapi_tex`):
+  OBS has no AMF on Linux, and its simple mode has no AMD choice there. QuickSync on Linux needs Intel's libvpl, so
+  VAAPI is the safer pick for Intel.
+- **Sources:** the add-source list gains PipeWire screen capture (Wayland: the system asks which screen or window),
+  X11 screen and window capture, V4L2 cameras, PulseAudio input and output and FreeType text, each offered only when
+  this OBS has it. Linux's screen capture picks its screen by number, so a list that holds numbers saves a number.
+- **AppImage on Ubuntu 24.04 and newer:** AppArmor stops Chromium's sandbox for programs without a profile, and an
+  AppImage cannot install one. The AppImage turns the sandbox off only when that restriction is on; its window shows
+  only StreamCamels' own pages and links open in the browser. The .deb keeps the sandbox.
+- **Tray:** closing keeps StreamCamels in the tray as on Windows. Minimizing does not hide it on Linux unless chosen
+  in the tray menu, because some desktops show no tray icon (GNOME without an AppIndicator extension); opening
+  StreamCamels again from the apps menu brings the window back. The tray item reads "Start when I log in".
+- **Panel words:** CamelBot tells the panel which system the PC runs (`system` in the event stream's first message),
+  so the setup steps, folder hints and help name Linux's menus, folders and commands there. Help texts write the
+  two versions as `{{Windows words|Linux words}}`.
+- **Test build:** until the first Linux release, GitHub has no `latest-linux.yml`; the test build treats that as up to
+  date instead of showing an update error.
+- **Not checked yet (needs the friend's PC):** everything on real Linux: Steam and Dota detection, the settings copy,
+  the launch option restart, OBS from apt or Flatpak, the encoders, sources, the tray, start at login, the keyring and
+  updates. The README and the release page stay Windows-only until he says it works.

@@ -300,7 +300,7 @@ export const SECTION_HELP: Record<string, HelpEntry> = {
       "What is running: StreamCamels' version, the Kick accounts it uses, when Kick last sent an event, the AI keys and CamelBot's kick.com login (for mod tools Kick's bot API lacks: chat modes, clear chat, predictions, polls, pins).",
       "Mod tools (kick.com): press Download the browser once (about 150 MB), then log in in a kick.com window and log in there yourself with CamelBot's Kick account (yours, if CamelBot has none). The window closes by itself once the login is seen. Paste a session does the same by hand.",
       "Your Kick app: the Client ID and secret of your app in Kick's developer settings, stored encrypted (Kick shows its Developer tab only with two-factor authentication on). Open setup walks through the webhook address, the app, signing in, CamelBot (chat language, he or she, the Claude and ElevenLabs keys, CamelBot's voice) and OBS again.",
-      "Closing or minimizing the StreamCamels window keeps it running as an icon at the bottom right of the taskbar (the tray), so CamelBot stays in your chat. Click the icon to open the window again; its menu opens OBS, restarts CamelBot, turns Start with Windows and Minimize to the tray on or off, and quits. If Windows hides the icon under the ^ arrow, drag it out next to the clock.",
+      "{{Closing or minimizing the StreamCamels window keeps it running as an icon at the bottom right of the taskbar (the tray), so CamelBot stays in your chat. Click the icon to open the window again; its menu opens OBS, restarts CamelBot, turns Start with Windows and Minimize to the tray on or off, and quits. If Windows hides the icon under the ^ arrow, drag it out next to the clock.|Closing the StreamCamels window keeps it running as an icon in the tray (the top bar or panel), so CamelBot stays in your chat. The icon's menu opens the window again, opens OBS, restarts CamelBot, turns Start when I log in and Minimize to the tray on or off, and quits. No icon? Some desktops need an AppIndicator extension to show it; opening StreamCamels from your apps menu also brings the window back.}}",
       "Sign out (next to log in again): the streamer and CamelBot's account leave Kick on this PC and CamelBot waits on the setup screen. Settings, viewers and points stay; sign in again with the same Kick account to carry on.",
       "Channels: each Kick channel on this PC has its own sign-in, settings, viewers, points and sounds; one is open at a time. Add a channel starts a new one with this PC's keys (Kick app, AI, voice, OBS); Open switches (CamelBot restarts); Remove deletes a channel's data from this PC. The tray icon's Channel menu switches too.",
       "Updates: StreamCamels looks for a new version on its GitHub page (github.com/kaharamamm/StreamCamels) a little after it starts and every six hours, and downloads it in the background. Restart to update installs it (about 20 seconds without CamelBot); quitting from the tray installs it too. While you are live it asks first.",
@@ -466,7 +466,7 @@ export const FIELD_HELP: Record<string, HelpEntry> = {
   "Open OBS when StreamCamels starts": {
     title: "Open OBS when StreamCamels starts",
     body: [
-      "When StreamCamels starts (with Windows or from its icon), it opens OBS minimized to the tray, so OBS is ready when you are. Restarting CamelBot does not open it again.",
+      "When StreamCamels starts ({{with Windows|when you log in}} or from its icon), it opens OBS minimized to the tray, so OBS is ready when you are. Restarting CamelBot does not open it again.",
       "If you close OBS later, it stays closed: open it again with Open OBS.",
     ],
   },
@@ -603,7 +603,7 @@ export const FIELD_HELP: Record<string, HelpEntry> = {
   },
   "Dota folder": {
     title: "Dota folder",
-    body: ["Where Dota is installed. Leave it on automatic unless CamelBot cannot find it; then paste the path ending in …\\dota 2 beta\\game\\dota."],
+    body: ["Where Dota is installed. Leave it on automatic unless CamelBot cannot find it; then paste the path ending in {{…\\dota 2 beta\\game\\dota|…/dota 2 beta/game/dota}}."],
   },
   "Your accounts": {
     title: "Your accounts",
@@ -1117,10 +1117,15 @@ export function inChat(text: string, lang: string): string {
   });
 }
 
-/** A help entry with its command names as the chat knows them. */
-export function entryInChat(e: HelpEntry, lang: string): HelpEntry {
-  if (lang === "tr") return e;
-  return { ...e, title: inChat(e.title, lang), body: e.body.map((p) => inChat(p, lang)), ...(e.examples ? { examples: e.examples.map(([a, b]) => [inChat(a, lang), inChat(b, lang)] as [string, string]) } : {}) };
+/** Words that differ by the PC's system are written "{{on Windows|on Linux}}"; this keeps the PC's side. */
+export function forPc(text: string, system: "windows" | "linux"): string {
+  return text.replace(/\{\{([^|{}]*)\|([^{}]*)\}\}/g, (_all, win: string, lin: string) => (system === "linux" ? lin : win));
+}
+
+/** A help entry with its command names as the chat knows them, and the words for the PC's system. */
+export function entryInChat(e: HelpEntry, lang: string, system: "windows" | "linux" = "windows"): HelpEntry {
+  const t = (s: string) => inChat(forPc(s, system), lang);
+  return { ...e, title: t(e.title), body: e.body.map(t), ...(e.examples ? { examples: e.examples.map(([a, b]) => [t(a), t(b)] as [string, string]) } : {}) };
 }
 
 /** When something does not work. */
@@ -1129,7 +1134,7 @@ export const TROUBLE: Array<[string, string]> = [
   ["Funnel does not turn on", "Tailscale asks once to allow Funnel for your account: press Allow Funnel on the setup screen, allow it on Tailscale's page, then press Turn on Funnel again."],
   ["“These settings belong to …” after signing in", "That channel belongs to another streamer. Add a channel for the new one (Settings → System → Channels, or the tray icon → Channel), then sign in there."],
   ["CamelBot says “kick.com login has expired”", "Settings → System → Mod tools: log in again in the kick.com window, or replace (paste a fresh session_token)."],
-  ["The window is closed but CamelBot still answers", "On purpose: StreamCamels keeps running in the taskbar tray. Quit it from the tray icon's menu."],
+  ["The window is closed but CamelBot still answers", "On purpose: StreamCamels keeps running in the {{taskbar tray|tray}}. Quit it from the tray icon's menu."],
   ["StreamCamels says its port is in use", "Another CamelBot is already running (an open StreamCamels, or npm start). Close that one, then open StreamCamels again."],
   ["Chat modes, gamba, polls or pins fail with “may not be a moderator”", "CamelBot must be a moderator in your channel (on kick.com: /mod CamelBot)."],
   ["Nobody gets answers", "Check AI replies at the top is on, Settings → AI and keys has a Claude key, and Overview shows Kick events arriving."],

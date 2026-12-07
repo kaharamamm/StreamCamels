@@ -19,7 +19,7 @@ export interface SetupState {
   done: boolean;
 }
 
-const TAILSCALE_DOWNLOAD = "https://tailscale.com/download/windows";
+const TAILSCALE_DOWNLOAD = { windows: "https://tailscale.com/download/windows", linux: "https://tailscale.com/download/linux" };
 
 /** Skipped once: the panel opens straight away from then on (the screen stays at #/setup). */
 export const SETUP_SKIPPED = "setupSkipped";
@@ -275,10 +275,13 @@ function MakeVoice({ ready }: { ready: boolean }) {
 
 /** First start for a new streamer: the public webhook address, their own Kick app, the sign-ins, CamelBot and OBS. */
 export function Setup({ onClose }: { onClose: () => void }) {
-  const { notify, settings, obs } = useLive();
+  const { notify, settings, obs, system } = useLive();
+  const linux = system === "linux";
   const [s, setS] = useState<SetupState | null>(null);
   const [busy, setBusy] = useState(false);
   const [allowLink, setAllowLink] = useState<string | null>(null);
+  /** Linux: the command Tailscale needs once before Funnel (its operator), when it refused. */
+  const [operatorCmd, setOperatorCmd] = useState<string | null>(null);
   const [clientId, setClientId] = useState("");
   const [secret, setSecret] = useState("");
   const [open, setOpen] = useState<Record<number, boolean>>({});
@@ -304,10 +307,12 @@ export function Setup({ onClose }: { onClose: () => void }) {
     try {
       await api("/api/setup/funnel", { method: "POST", body: {} });
       setAllowLink(null);
+      setOperatorCmd(null);
       notify("Funnel is on");
     } catch (err) {
-      const e = err as Error & { body?: { link?: string } };
+      const e = err as Error & { body?: { link?: string; command?: string } };
       if (e.body?.link) setAllowLink(e.body.link);
+      if (e.body?.command) setOperatorCmd(e.body.command);
       notify(e.message, true);
     } finally {
       setBusy(false);
@@ -397,7 +402,7 @@ export function Setup({ onClose }: { onClose: () => void }) {
                   title="Install Tailscale"
                   action={
                     t?.installed ? null : (
-                      <a className="btn small primary" href={TAILSCALE_DOWNLOAD} target="_blank" rel="noreferrer">
+                      <a className="btn small primary" href={TAILSCALE_DOWNLOAD[system]} target="_blank" rel="noreferrer">
                         Install Tailscale
                       </a>
                     )
@@ -406,7 +411,14 @@ export function Setup({ onClose }: { onClose: () => void }) {
                   <span className="muted">Free for personal use.</span>
                 </Todo>
                 <Todo n={2} state={t?.running ? "done" : t?.installed ? "now" : undefined} title="Sign in to Tailscale">
-                  <span className="muted">Open Tailscale from the tray at the bottom right of the taskbar and sign in with Google, Microsoft, GitHub or Apple. Leave it running while you stream.</span>
+                  {linux ? (
+                    <>
+                      <span className="muted">Run this in a terminal and open the link it shows to sign in with Google, Microsoft, GitHub or Apple. Tailscale then keeps running by itself.</span>
+                      {t?.running ? null : <CopyValue value="sudo tailscale up" missing="" onCopy={copy} />}
+                    </>
+                  ) : (
+                    <span className="muted">Open Tailscale from the tray at the bottom right of the taskbar and sign in with Google, Microsoft, GitHub or Apple. Leave it running while you stream.</span>
+                  )}
                 </Todo>
                 <Todo
                   n={3}
@@ -437,6 +449,12 @@ export function Setup({ onClose }: { onClose: () => void }) {
                         Allow Funnel
                       </a>
                     </span>
+                  ) : null}
+                  {operatorCmd ? (
+                    <>
+                      <span className="c-warn">Run this once in a terminal so StreamCamels may turn on Funnel, then press Turn on Funnel again.</span>
+                      <CopyValue value={operatorCmd} missing="" onCopy={copy} />
+                    </>
                   ) : null}
                 </Todo>
               </ol>

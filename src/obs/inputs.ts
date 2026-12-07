@@ -43,6 +43,19 @@ export const KIND_FIELDS: Record<string, FieldSpec[]> = {
   wasapi_input_capture: [{ key: "device_id", label: "Device", type: "list" }],
   wasapi_output_capture: [{ key: "device_id", label: "Device", type: "list" }],
   wasapi_process_output_capture: [{ key: "window", label: "App", type: "list" }],
+  // Linux (OBS's linux-capture, linux-pipewire, linux-v4l2 and linux-pulseaudio plugins).
+  xshm_input: [
+    { key: "screen", label: "Screen", type: "list" },
+    { key: "show_cursor", label: "Capture cursor", type: "bool" },
+  ],
+  xcomposite_input: [
+    { key: "capture_window", label: "Window", type: "list" },
+    { key: "show_cursor", label: "Capture cursor", type: "bool" },
+  ],
+  "pipewire-screen-capture-source": [{ key: "ShowCursor", label: "Capture cursor", type: "bool" }],
+  v4l2_input: [{ key: "device_id", label: "Camera", type: "list" }],
+  pulse_input_capture: [{ key: "device_id", label: "Device", type: "list" }],
+  pulse_output_capture: [{ key: "device_id", label: "Device", type: "list" }],
   color_source: [
     { key: "width", label: "Width", type: "number" },
     { key: "height", label: "Height", type: "number" },
@@ -63,27 +76,43 @@ export const KIND_LABELS: Record<string, string> = {
   wasapi_input_capture: "Audio input",
   wasapi_output_capture: "Audio output",
   wasapi_process_output_capture: "App audio",
+  xshm_input: "Screen capture (X11)",
+  xcomposite_input: "Window capture (X11)",
+  "pipewire-screen-capture-source": "Screen capture (PipeWire)",
+  v4l2_input: "Video capture device",
+  pulse_input_capture: "Audio input",
+  pulse_output_capture: "Audio output",
   color_source: "Color",
   image_slide_show: "Slide show",
   scene: "Scene",
   group: "Group",
 };
 
-/** Kinds offered under "Add source", in this order. */
+/** Kinds offered under "Add source", in this order; each OBS offers the ones it has (Windows or Linux kinds). */
 export const ADDABLE_KINDS = [
   "game_capture",
   "window_capture",
+  "xcomposite_input",
   "monitor_capture",
+  "pipewire-screen-capture-source",
+  "xshm_input",
   "dshow_input",
+  "v4l2_input",
   "browser_source",
   "text_gdiplus",
+  "text_ft2_source",
   "image_source",
   "ffmpeg_source",
   "color_source",
   "wasapi_input_capture",
+  "pulse_input_capture",
   "wasapi_output_capture",
+  "pulse_output_capture",
   "wasapi_process_output_capture",
 ];
+
+/** Offered only when OBS lacks the other kind (OBS on Windows has both texts; Linux has only FreeType 2). */
+export const ONLY_WITHOUT: Record<string, string> = { text_ft2_source: "text_gdiplus" };
 
 /** "text_gdiplus_v3" → "text_gdiplus" */
 export function unversioned(kind: string): string {

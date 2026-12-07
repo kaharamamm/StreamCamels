@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { fromSteam64 } from "./ids.js";
@@ -67,9 +68,39 @@ export function parseGsi(body: unknown): GsiSnapshot {
 const run = promisify(execFile);
 const CONFIG_NAME = "gamestate_integration_camelbot.cfg";
 
+/**
+ * Linux: where Steam keeps itself for Valve's package, Ubuntu's package (debian-installation), the Flatpak or the Snap
+ * (~/.steam/steam links to the one in use).
+ */
+export function linuxSteamPlaces(home = homedir()): string[] {
+  return [
+    join(home, ".steam", "steam"),
+    join(home, ".steam", "root"),
+    join(home, ".steam", "debian-installation"),
+    join(home, ".local", "share", "Steam"),
+    join(home, ".var", "app", "com.valvesoftware.Steam", ".local", "share", "Steam"),
+    join(home, "snap", "steam", "common", ".local", "share", "Steam"),
+  ];
+}
+
+/** The same folder once, however it was reached (symlinks resolved). */
+function real(dir: string): string {
+  try {
+    return realpathSync(dir);
+  } catch {
+    return dir;
+  }
+}
+
 /** Steam folders on this PC: the usual places, the registry and every library they list. */
 async function steamRoots(): Promise<string[]> {
-  const roots = new Set(["C:\\Program Files (x86)\\Steam", "C:\\Program Files\\Steam"]);
+  const roots = new Set<string>();
+  if (process.platform === "linux") {
+    for (const dir of linuxSteamPlaces()) if (existsSync(dir)) roots.add(real(dir));
+  } else {
+    roots.add("C:\\Program Files (x86)\\Steam");
+    roots.add("C:\\Program Files\\Steam");
+  }
   if (process.platform === "win32") {
     for (const key of ["HKLM\\SOFTWARE\\WOW6432Node\\Valve\\Steam", "HKLM\\SOFTWARE\\Valve\\Steam", "HKCU\\Software\\Valve\\Steam"]) {
       try {
@@ -86,7 +117,10 @@ async function steamRoots(): Promise<string[]> {
     const vdf = join(root, "steamapps", "libraryfolders.vdf");
     if (!existsSync(vdf)) continue;
     libraries.add(root);
-    for (const m of readFileSync(vdf, "utf8").matchAll(/"path"\s+"([^"]+)"/g)) libraries.add(m[1]!.replace(/\\\\/g, "\\"));
+    for (const m of readFileSync(vdf, "utf8").matchAll(/"path"\s+"([^"]+)"/g)) {
+      const lib = m[1]!.replace(/\\\\/g, "\\");
+      libraries.add(process.platform === "linux" ? real(lib) : lib);
+    }
   }
   return [...libraries];
 }
@@ -146,8 +180,9 @@ export function writeGsiConfig(dotaDir: string, url: string, token: string): str
   return file;
 }
 
-/** Steam's own install folder (with steam.exe and userdata), or null. */
+/** Steam's own install folder (with userdata, and steam.exe on Windows), or null. Libraries never have userdata. */
 export async function steamInstallRoot(): Promise<string | null> {
-  for (const r of await steamRoots()) if (existsSync(join(r, "steam.exe")) && existsSync(join(r, "userdata"))) return r;
+  const marker = process.platform === "win32" ? "steam.exe" : "userdata";
+  for (const r of await steamRoots()) if (existsSync(join(r, marker)) && existsSync(join(r, "userdata"))) return r;
   return null;
 }

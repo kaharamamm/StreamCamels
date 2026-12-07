@@ -111,6 +111,18 @@ describe("first-start screen", () => {
     expect(missing.statusCode).toBe(409);
     expect(missing.json().error).toMatch(/Install Tailscale/);
   });
+
+  it("on Linux, hands back the command that lets this user turn Funnel on", async () => {
+    const app = Fastify();
+    const secrets = new SecretStore(openDatabase(":memory:"), new SecretBox("k".repeat(40)), {});
+    const denied = "sending serve config: Access denied: serve config denied\n\nUse 'sudo tailscale funnel 3001' or 'sudo tailscale set --operator=$USER' to not require root.\n";
+    const t = fakeTailscale({ status: status(), funnel: "{}", turnOn: () => ({ code: 1, stdout: "", stderr: denied }) });
+    registerSetup(app, { secrets, accounts: () => ({ streamer: null, bot: null, channel: "" }), publicPort: 3001, redirectUri: "http://localhost:3000/callback", tailscale: t.run, platform: "linux" });
+    const res = await app.inject({ method: "POST", url: "/api/setup/funnel" });
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ command: "sudo tailscale set --operator=$USER" });
+    expect(res.json().error).toMatch(/run sudo tailscale set --operator=\$USER in a terminal/);
+  });
 });
 
 describe("desktop app mode", () => {

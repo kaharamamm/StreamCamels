@@ -1,9 +1,10 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ActivityLog } from "../core/activity.js";
 import type { Logger } from "../logger.js";
-import { loginUsers } from "../util/vdf.js";
-import { isWindows, processRunning, run } from "../util/windows.js";
+import { isLinux, isWindows, type Program, processRunning, run } from "../util/platform.js";
+import { find, loginUsers, parseVdf } from "../util/vdf.js";
 import { DOTA_APP } from "./launchOption.js";
 
 /**
@@ -79,13 +80,37 @@ export interface DotaSettingsDeps {
   activity: ActivityLog;
   log: Logger;
   now?: () => number;
-  running?: (image: string) => Promise<boolean>;
+  running?: (program: Program) => Promise<boolean>;
   /** The account id Steam is signed in to now ("0" when signed out), or null; tests replace it. */
-  activeUser?: () => Promise<string | null>;
+  activeUser?: (steamRoot: string) => Promise<string | null>;
 }
 
-/** HKCU\Software\Valve\Steam\ActiveProcess → ActiveUser: the 32-bit id of the account Steam is signed in to. */
-export async function steamActiveUser(): Promise<string | null> {
+/**
+ * Linux: Steam keeps its registry in a file beside the install, <home>/.steam/registry.vdf, where <home> is the
+ * user's home folder, or the Flatpak's or Snap's own (root …/.local/share/Steam or ~/.steam/<folder>).
+ */
+export function registryVdfPath(steamRoot: string, home = homedir()): string {
+  const m = /^(.*)\/\.local\/share\/Steam\/?$/.exec(steamRoot) ?? /^(.*)\/\.steam\/[^/]+\/?$/.exec(steamRoot);
+  return join(m?.[1] || home, ".steam", "registry.vdf");
+}
+
+/** registry.vdf → HKCU/Software/Valve/Steam/ActiveProcess/ActiveUser, written in decimal or as 0x hex. */
+export function activeUserFromRegistry(text: string): string | null {
+  const v = find(parseVdf(text), ["Registry", "HKCU", "Software", "Valve", "Steam", "ActiveProcess", "ActiveUser"])?.value?.trim();
+  if (!v) return null;
+  const n = /^0x[0-9a-f]+$/i.test(v) ? parseInt(v, 16) : /^\d+$/.test(v) ? Number(v) : NaN;
+  return Number.isFinite(n) ? String(n) : null;
+}
+
+/** The 32-bit id of the account Steam is signed in to ("0" when signed out): ActiveProcess → ActiveUser. */
+export async function steamActiveUser(steamRoot: string): Promise<string | null> {
+  if (isLinux()) {
+    try {
+      return activeUserFromRegistry(readFileSync(registryVdfPath(steamRoot), "utf8"));
+    } catch {
+      return null;
+    }
+  }
   if (!isWindows()) return null;
   const { ok, out } = await run("reg", ["query", "HKCU\\Software\\Valve\\Steam\\ActiveProcess", "/v", "ActiveUser"]);
   const m = ok ? /ActiveUser\s+REG_DWORD\s+0x([0-9a-f]+)/i.exec(out) : null;
@@ -109,8 +134,8 @@ export class DotaSettingsCopy {
     return (this.d.now ?? Date.now)();
   }
 
-  private running(image: string): Promise<boolean> {
-    return (this.d.running ?? processRunning)(image);
+  private running(program: Program): Promise<boolean> {
+    return (this.d.running ?? processRunning)(program);
   }
 
   private async steamRoot(): Promise<string | null> {
@@ -151,9 +176,10 @@ export class DotaSettingsCopy {
       /* no sign-in list: names fall back to the id */
     }
     let id: string | null;
-    if (await this.running("steam.exe")) {
-      const active = await (this.d.activeUser ?? steamActiveUser)();
-      id = active && active !== "0" ? active : null;
+    if (await this.running("steam")) {
+      const active = await (this.d.activeUser ?? steamActiveUser)(root);
+      // No registry answer (an older Steam on Linux): the account it signed in last.
+      id = active === null ? (users.find((u) => u.mostRecent)?.accountId ?? null) : active !== "0" ? active : null;
     } else id = users.find((u) => u.mostRecent)?.accountId ?? null;
     if (!id) return null;
     const named = this.d.accountNames().find((a) => String(a.id) === id);
@@ -181,7 +207,7 @@ export class DotaSettingsCopy {
   }
 
   async view(): Promise<DotaSettingsView> {
-    const [root, dotaRunning] = await Promise.all([this.steamRoot(), this.running("dota2.exe")]);
+    const [root, dotaRunning] = await Promise.all([this.steamRoot(), this.running("dota2")]);
     const s = this.saved();
     const saved = s ? { accountId: s.accountId, name: s.name, at: s.at, files: s.files.length } : null;
     if (!root) return { steamFound: false, current: null, saved, applied: false, undoAt: null, dotaRunning };
@@ -201,7 +227,7 @@ export class DotaSettingsCopy {
     if (this.busy) throw new Error("Already working on it.");
     const root = await this.steamRoot();
     if (!root) throw new Error("StreamCamels cannot find Steam on this PC.");
-    if (await this.running("dota2.exe")) throw new Error("Close Dota first: it writes its settings when it closes.");
+    if (await this.running("dota2")) throw new Error("Close Dota first: it writes its settings when it closes.");
     const account = await this.current(root);
     if (!account) throw new Error("Steam is not signed in to an account.");
     this.busy = true;

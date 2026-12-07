@@ -1,10 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ActivityLog } from "../core/activity.js";
 import type { Logger } from "../logger.js";
 import type { SecretStore, SettingsStore } from "../settings/settings.js";
-import { processPath, processRunning, run } from "../util/windows.js";
+import { type Command, isLinux, processPath, processRunning, run, which } from "../util/platform.js";
 
 /** One-click OBS setup: connecting CamelBot to OBS's WebSocket server without copying the password. */
 
@@ -38,6 +39,24 @@ export function readWebSocketConfig(roots: string[]): { file: string; cfg: WebSo
   return null;
 }
 
+export const OBS_FLATPAK = "com.obsproject.Studio";
+
+/**
+ * Linux: the running OBS (a Flatpak's runs from /app inside its sandbox), the obs command (apt or the OBS PPA), or the
+ * Flatpak installed for the whole PC or for this user.
+ */
+export function linuxObsCommand(runningPath: string | null, find: (name: string) => string | null = which, home = homedir(), exists: (path: string) => boolean = existsSync): Command | null {
+  const flatpak = (): Command | null => {
+    const installed = [join("/var/lib/flatpak/app", OBS_FLATPAK), join(home, ".local", "share", "flatpak", "app", OBS_FLATPAK)].some(exists);
+    const bin = find("flatpak");
+    return installed && bin ? { file: bin, args: ["run", OBS_FLATPAK] } : null;
+  };
+  if (runningPath?.startsWith("/app/")) return flatpak();
+  if (runningPath && exists(runningPath)) return { file: runningPath, args: [] };
+  const obs = find("obs");
+  return obs ? { file: obs, args: [] } : flatpak();
+}
+
 export interface ObsHelpersDeps {
   roots: () => string[];
   settings: SettingsStore;
@@ -55,7 +74,7 @@ export class ObsHelpers {
     if (!found) throw new Error("CamelBot cannot find OBS's settings on this PC. Install OBS and open it once.");
     let { cfg } = found;
     if (!cfg.enabled) {
-      if (await processRunning("obs64.exe")) {
+      if (await processRunning("obs")) {
         throw new Error("OBS's WebSocket server is off. Close OBS and press again (CamelBot turns it on), or in OBS: Tools → WebSocket Server Settings → Enable.");
       }
       // OBS is closed: switch the server on with a fresh password; OBS reads this when it starts.
@@ -74,10 +93,11 @@ export class ObsHelpers {
     return `Connected using OBS's own settings (port ${cfg.port}).`;
   }
 
-  /** Where obs64.exe is: the running one, OBS's registry entry, or the usual folders. */
-  async obsExe(): Promise<string | null> {
-    const runningPath = await processPath("obs64");
-    if (runningPath) return runningPath;
+  /** How to start OBS: obs64.exe on Windows; on Linux the obs command or the Flatpak. */
+  async obsCommand(): Promise<Command | null> {
+    if (isLinux()) return linuxObsCommand(await processPath("obs"));
+    const runningPath = await processPath("obs");
+    if (runningPath) return { file: runningPath, args: [] };
     const reg = await run("reg", ["query", "HKLM\\SOFTWARE\\OBS Studio", "/ve"]);
     const m = /REG_SZ\s+(.+)/.exec(reg.out);
     const candidates = [
@@ -85,6 +105,7 @@ export class ObsHelpers {
       "C:\\Program Files\\obs-studio\\bin\\64bit\\obs64.exe",
       "C:\\Program Files (x86)\\obs-studio\\bin\\64bit\\obs64.exe",
     ];
-    return candidates.find((c) => c && existsSync(c)) ?? null;
+    const exe = candidates.find((c) => c && existsSync(c));
+    return exe ? { file: exe, args: [] } : null;
   }
 }

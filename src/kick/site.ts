@@ -2,6 +2,7 @@ import { join } from "node:path";
 import type { Browser, BrowserContext, Page } from "playwright";
 import type { Logger } from "../logger.js";
 import type { KickBanEntry } from "../moderation/kickBans.js";
+import { outsideEnv } from "../util/platform.js";
 
 /**
  * What Kick's official bot API cannot do (chat modes, clearing chat, predictions, polls, pinning, the 18+ label), done
@@ -69,7 +70,7 @@ export class KickSite {
       if (!state) throw new SiteError("CamelBot is not logged in to kick.com yet (Settings → System → Mod tools).");
       process.env.PLAYWRIGHT_BROWSERS_PATH = this.d.browsersPath;
       const { chromium } = await import("playwright");
-      this.browser = await chromium.launch({ headless: true });
+      this.browser = await chromium.launch({ headless: true, env: outsideEnv() });
       this.context = await this.browser.newContext({ storageState: JSON.parse(state) as never, locale: "tr-TR" });
       const page = await this.context.newPage();
       for (let attempt = 0; attempt < 3; attempt++) {

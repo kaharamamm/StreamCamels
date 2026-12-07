@@ -1,37 +1,32 @@
-import { execFile, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
+import { homedir } from "node:os";
 import { dirname } from "node:path";
 import type { Logger } from "../logger.js";
+import { type Command, outsideEnv, processRunning } from "../util/platform.js";
 
-function run(file: string, args: string[]): Promise<{ ok: boolean; out: string }> {
-  return new Promise((resolve) => {
-    execFile(file, args, { windowsHide: true, timeout: 10_000 }, (err, stdout, stderr) => {
-      resolve({ ok: !err, out: `${stdout}${stderr}` });
-    });
-  });
-}
-
-export type LaunchResult = "started" | "running" | "failed" | "not-installed" | "not-windows" | "too-soon";
+/** "unsupported": a system where CamelBot does not open OBS (only Windows and Linux). */
+export type LaunchResult = "started" | "running" | "failed" | "not-installed" | "unsupported" | "too-soon";
 
 /** OBS opens minimized to the tray and skips its "did not shut down properly" prompt. */
 export const OBS_ARGS = ["--minimize-to-tray", "--disable-shutdown-check"];
 
 /** What the launcher does on the PC (tests replace each). */
 export interface LauncherTools {
-  /** Where obs64.exe is (null: OBS is not installed). */
-  findExe?: () => Promise<string | null>;
-  /** Opens obs64.exe, detached. */
-  open?: (exe: string) => void;
+  /** How to start OBS (null: OBS is not installed). */
+  find?: () => Promise<Command | null>;
+  /** Opens OBS, detached. */
+  open?: (cmd: Command) => void;
   running?: () => Promise<boolean>;
 }
 
 /**
- * Starts OBS, minimized to the tray, when it is not running. CamelBot runs in the streamer's own Windows session
- * (StreamCamels or npm start), so it opens obs64.exe itself (owner, 7 Dec 2026).
+ * Starts OBS, minimized to the tray, when it is not running. CamelBot runs in the streamer's own desktop session
+ * (StreamCamels or npm start), so it opens OBS itself (owner, 7 Dec 2026), on Windows and Linux.
  */
 export class ObsLauncher {
   private lastLaunch = 0;
-  private readonly findExe: () => Promise<string | null>;
-  private readonly open: (exe: string) => void;
+  private readonly find: () => Promise<Command | null>;
+  private readonly open: (cmd: Command) => void;
   private readonly running: () => Promise<boolean>;
 
   constructor(
@@ -40,31 +35,35 @@ export class ObsLauncher {
     private readonly platform: string = process.platform,
     tools: LauncherTools = {},
   ) {
-    this.findExe = tools.findExe ?? (async () => null);
-    this.open = tools.open ?? openObs;
-    this.running = tools.running ?? (async () => /obs64\.exe/i.test((await run("tasklist", ["/FI", "IMAGENAME eq obs64.exe", "/NH"])).out));
+    this.find = tools.find ?? (async () => null);
+    this.open = tools.open ?? ((cmd) => openObs(cmd, this.platform));
+    this.running = tools.running ?? (() => processRunning("obs"));
+  }
+
+  private get supported(): boolean {
+    return this.platform === "win32" || this.platform === "linux";
   }
 
   /** Whether OBS is on this PC. */
   async installed(): Promise<boolean> {
-    if (this.platform !== "win32") return false;
-    return Boolean(await this.findExe().catch(() => null));
+    if (!this.supported) return false;
+    return Boolean(await this.find().catch(() => null));
   }
 
   async isRunning(): Promise<boolean> {
-    if (this.platform !== "win32") return false;
+    if (!this.supported) return false;
     return this.running();
   }
 
   async launch(): Promise<LaunchResult> {
-    if (this.platform !== "win32") return "not-windows";
+    if (!this.supported) return "unsupported";
     if (await this.isRunning()) return "running";
     // OBS takes a few seconds to open; never start it twice.
     if (this.now() - this.lastLaunch < 60_000) return "too-soon";
-    const exe = await this.findExe().catch(() => null);
-    if (!exe) return "not-installed";
+    const cmd = await this.find().catch(() => null);
+    if (!cmd) return "not-installed";
     try {
-      this.open(exe);
+      this.open(cmd);
     } catch (err) {
       this.log.warn({ err: (err as Error).message }, "could not open OBS");
       return "failed";
@@ -75,9 +74,10 @@ export class ObsLauncher {
   }
 }
 
-/** OBS must start in its own folder; it keeps running when CamelBot or StreamCamels stops. */
-function openObs(exe: string): void {
-  const child = spawn(exe, OBS_ARGS, { cwd: dirname(exe), detached: true, stdio: "ignore", windowsHide: false });
+/** On Windows OBS must start in its own folder; it keeps running when CamelBot or StreamCamels stops. */
+function openObs(cmd: Command, platform: string): void {
+  const cwd = platform === "win32" ? dirname(cmd.file) : homedir();
+  const child = spawn(cmd.file, [...cmd.args, ...OBS_ARGS], { cwd, detached: true, stdio: "ignore", windowsHide: false, env: outsideEnv() });
   child.on("error", () => undefined);
   child.unref();
 }

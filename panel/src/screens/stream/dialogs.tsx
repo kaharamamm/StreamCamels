@@ -83,23 +83,44 @@ export function GoLiveDialog({ obs, onClose }: { obs: ObsSnapshot; onClose: () =
   );
 }
 
+type QuickField = { key: string; label: string; placeholder?: string; number?: boolean; initial?: string };
+
 /** Quick fields asked when creating a source; the rest is in the source's settings afterwards. */
-const QUICK: Record<string, Array<{ key: string; label: string; placeholder?: string; number?: boolean; initial?: string }>> = {
-  browser_source: [
-    { key: "url", label: "Address (URL)", placeholder: "https://…" },
-    { key: "width", label: "Width", number: true, initial: "1920" },
-    { key: "height", label: "Height", number: true, initial: "1080" },
-  ],
-  text_gdiplus: [{ key: "text", label: "Text" }],
-  image_source: [{ key: "file", label: "Image file", placeholder: "C:\\Users\\…\\image.png" }],
-  ffmpeg_source: [{ key: "local_file", label: "Media file", placeholder: "C:\\Users\\…\\clip.mp4" }],
-};
+function quickFields(linux: boolean): Record<string, QuickField[]> {
+  const home = linux ? "/home/…/" : "C:\\Users\\…\\";
+  return {
+    browser_source: [
+      { key: "url", label: "Address (URL)", placeholder: "https://…" },
+      { key: "width", label: "Width", number: true, initial: "1920" },
+      { key: "height", label: "Height", number: true, initial: "1080" },
+    ],
+    text_gdiplus: [{ key: "text", label: "Text" }],
+    text_ft2_source: [{ key: "text", label: "Text" }],
+    image_source: [{ key: "file", label: "Image file", placeholder: `${home}image.png` }],
+    ffmpeg_source: [{ key: "local_file", label: "Media file", placeholder: `${home}clip.mp4` }],
+  };
+}
 /** Kinds whose window or device is picked after creating (OBS lists them per source). */
-const PICK_AFTER = ["game_capture", "window_capture", "monitor_capture", "dshow_input", "wasapi_input_capture", "wasapi_output_capture", "wasapi_process_output_capture"];
+const PICK_AFTER = [
+  "game_capture",
+  "window_capture",
+  "monitor_capture",
+  "dshow_input",
+  "wasapi_input_capture",
+  "wasapi_output_capture",
+  "wasapi_process_output_capture",
+  "xshm_input",
+  "xcomposite_input",
+  "v4l2_input",
+  "pulse_input_capture",
+  "pulse_output_capture",
+];
 const base = (k: string) => k.replace(/_v\d+$/, "");
 
 export function AddSourceDialog({ obs, onClose, onCreated }: { obs: ObsSnapshot; onClose: () => void; onCreated: (name: string, pickNow: boolean) => void }) {
   const act = useObsAction();
+  const { system } = useLive();
+  const QUICK = useMemo(() => quickFields(system === "linux"), [system]);
   const [tab, setTab] = useState<"new" | "existing">("new");
   const [kind, setKind] = useState(obs.addable[0]?.[0] ?? "");
   const label = obs.addable.find(([k]) => k === kind)?.[1] ?? "Source";
@@ -112,7 +133,7 @@ export function AddSourceDialog({ obs, onClose, onCreated }: { obs: ObsSnapshot;
   useEffect(() => {
     setName(obs.inputs.some((i) => i.name === label) ? `${label} 2` : label);
     setValues(Object.fromEntries((QUICK[base(kind)] ?? []).filter((f) => f.initial).map((f) => [f.key, f.initial as string])));
-  }, [kind, label, obs.inputs]);
+  }, [kind, label, obs.inputs, QUICK]);
 
   const create = async () => {
     const settings: Record<string, unknown> = {};
@@ -166,6 +187,7 @@ export function AddSourceDialog({ obs, onClose, onCreated }: { obs: ObsSnapshot;
             </label>
           ))}
           {PICK_AFTER.includes(base(kind)) ? <span className="muted">After adding, pick the window or device in its settings.</span> : null}
+          {kind.startsWith("pipewire-") ? <span className="muted">After adding, your system asks which screen or window to share.</span> : null}
           <div className="row end">
             <button type="button" className="btn" onClick={onClose}>
               Cancel

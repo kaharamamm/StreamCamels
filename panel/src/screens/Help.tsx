@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../api";
 import { Header, HelpExamples } from "../components";
 import { chatCommand } from "../format";
-import { COMMAND_EXAMPLES, entryInChat, FIELD_HELP, inChat, ORDERS, PANEL_HELP, SCREEN_HELP, SECTION_HELP, TROUBLE, type HelpEntry } from "../help";
+import { COMMAND_EXAMPLES, entryInChat, FIELD_HELP, forPc, inChat, ORDERS, PANEL_HELP, SCREEN_HELP, SECTION_HELP, TROUBLE, type HelpEntry } from "../help";
 import { useChatLines } from "../lines";
 import { AboutPart } from "./About";
 import { useLive } from "../store";
@@ -39,7 +39,7 @@ const PARTS: Array<[string, string]> = [
 
 /** Everything CamelBot does, with examples, searchable. The same texts as the "?" buttons (help.ts). */
 export function Help() {
-  const { settings } = useLive();
+  const { settings, system } = useLive();
   const [q, setQ] = useState("");
   const [builtIn, setBuiltIn] = useState<BuiltIn[] | null>(null);
   useEffect(() => {
@@ -64,7 +64,7 @@ export function Help() {
   const pick = (e: readonly [string, string, string]) => (lang === "tr" ? e[0] : e[1]);
   const own = (text: string) => text.replace(/^camelbot\b/, call);
   const filled = (text: string) => text.replaceAll("{yes}", yes).replaceAll("{no}", no);
-  const loc = (e: HelpEntry) => entryInChat(e, lang);
+  const loc = (e: HelpEntry) => entryInChat(e, lang, system);
   const start: HelpEntry = {
     title: `How people talk to ${name}`,
     body: [
@@ -88,7 +88,7 @@ export function Help() {
   const sections = Object.entries(SECTION_HELP).map(([id, e]) => [id, loc(e)] as const).filter(([, e]) => entryHit(e));
   const fields = Object.values(FIELD_HELP).map(loc).filter(entryHit);
   const panels = Object.values(PANEL_HELP).map(loc).filter(entryHit);
-  const problems = TROUBLE.map(([a, b]) => [inChat(a, lang), inChat(b, lang)] as [string, string]).filter(([a, b]) => hit(a, b));
+  const problems = TROUBLE.map(([a, b]) => [inChat(forPc(a, system), lang), inChat(forPc(b, system), lang)] as [string, string]).filter(([a, b]) => hit(a, b));
   const dota = [SECTION_HELP.dota!, FIELD_HELP["React to the game in chat"]!, FIELD_HELP.Friends!].map(loc).filter(entryHit);
   const aboutHit = hit("about", "StreamCamels", "licence", "license", "credits", "version", "MCVC Games", "Ahmet Kadir Zengin");
   const nothing = needle && !aboutHit && !entryHit(start) && !commands.length && !orders.length && !screens.length && !sections.length && !fields.length && !panels.length && !problems.length && !dota.length;

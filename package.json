@@ -27,6 +27,7 @@
     "app": "npm run panel:build && npm run app:build && electron .",
     "notices": "tsx scripts/notices.ts",
     "app:dist": "npm run panel:build && npm run app:build && npm run notices && electron-builder --win nsis --publish never",
+    "app:dist:linux": "npm run panel:build && npm run app:build && npm run notices && electron-builder --linux AppImage deb --publish never",
     "app:release": "node scripts/release.mjs"
   },
   "dependencies": {
@@ -104,6 +105,19 @@
       "shortcutName": "StreamCamels",
       "license": "LICENSE",
       "artifactName": "StreamCamels-Setup-${version}.${ext}"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "icon": "build/icon.png",
+      "executableName": "streamcamels",
+      "category": "AudioVideo",
+      "synopsis": "Kick streaming app with CamelBot, a chat bot for Kick and Discord",
+      "maintainer": "kaharamamm <39695400+kaharamamm@users.noreply.github.com>",
+      "vendor": "MCVC Games",
+      "artifactName": "StreamCamels-${version}-${arch}.${ext}"
     }
   }
 }

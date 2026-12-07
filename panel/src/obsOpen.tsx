@@ -20,9 +20,9 @@ const SAID: Record<string, string> = {
   started: "Opening OBS, minimized to the tray…",
   running: "OBS is already open; connecting…",
   "too-soon": "OBS is already opening; give it a few seconds",
-  failed: "StreamCamels could not open OBS; open it from the Start menu",
+  failed: "StreamCamels could not open OBS; open it yourself",
   "not-installed": "OBS is not on this PC",
-  "not-windows": "Opening OBS works on Windows only",
+  unsupported: "StreamCamels opens OBS on Windows and Linux only",
 };
 
 /** Open OBS (minimized to the tray), or Download OBS when it is not on this PC (owner, 7 Dec 2026). */
@@ -41,7 +41,7 @@ export function OpenObsButton({ className = "btn" }: { className?: string }) {
     setBusy(true);
     try {
       const r = await api<{ result: string }>("/api/obs/launch", { method: "POST", body: {} });
-      notify(SAID[r.result] ?? r.result, r.result === "failed" || r.result === "not-windows");
+      notify(SAID[r.result] ?? r.result, r.result === "failed" || r.result === "unsupported");
       if (r.result === "running") void api("/api/obs/do/reconnect", { method: "POST", body: {} }).catch(() => undefined);
       if (r.result === "not-installed") check();
     } catch (err) {

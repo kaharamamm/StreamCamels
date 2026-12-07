@@ -1,0 +1,52 @@
+# The Linux app (AppImage and .deb), built on GitHub's Ubuntu machines: the checks and tests run on Linux first.
+# - Every push to main or linux: the files are kept as this run's artifact for 14 days (test builds).
+# - Run by hand with "release" set to a tag (v0.3.3): the files also go onto that GitHub release, where the Linux app
+#   finds its updates (latest-linux.yml). The Windows release script makes the release first.
+name: Linux app
+
+on:
+  push:
+    branches: [main, linux]
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Add the Linux files to this release (a tag like v0.3.3). Empty: build only."
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run app:dist:linux
+      - name: Keep the files
+        uses: actions/upload-artifact@v7
+        with:
+          name: StreamCamels-linux-${{ github.sha }}
+          path: |
+            release/*.AppImage
+            release/*.deb
+            release/latest-linux.yml
+          if-no-files-found: error
+          retention-days: 14
+      - name: Add them to the release
+        if: inputs.release != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release }}
+        run: gh release upload "$TAG" release/*.AppImage release/*.deb release/latest-linux.yml --repo "$GITHUB_REPOSITORY" --clobber

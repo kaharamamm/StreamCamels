@@ -4,14 +4,15 @@ How StreamCamels is built, run from source and released. What it does is in [FEA
 behind each choice in [DECISIONS.md](DECISIONS.md) and the phase plan in [PLAN.md](PLAN.md).
 
 TypeScript on Node 24, one process, built-in SQLite, official Kick API only (OAuth 2.1 and signed webhooks). The
-Windows app is Electron: CamelBot runs in a utility process and the window shows the React panel it serves.
+desktop app (Windows; Linux being tested) is Electron: CamelBot runs in a utility process and the window shows the
+React panel it serves.
 
 ## Tech stack
 
 | Part | What | Why |
 |---|---|---|
 | Runtime | Node.js 24, TypeScript 7 | One process; `node:sqlite` built in, no native modules to compile |
-| Desktop | Electron 45, electron-builder 26 (NSIS, per user), electron-updater 6.8 | The bot runs in a utility process; the window shows the panel; updates from GitHub Releases |
+| Desktop | Electron 45, electron-builder 26 (NSIS per user; AppImage and .deb for Linux), electron-updater 6.8 | The bot runs in a utility process; the window shows the panel; updates from GitHub Releases |
 | Database | SQLite (`node:sqlite`), append-only migrations | One file per channel in the data folder |
 | Web servers | Fastify 5 | Private panel server on 127.0.0.1:3000, public webhook server on 127.0.0.1:3001 |
 | Panel | React 19, Vite 8 | Served by the bot; also the OBS overlays |
@@ -46,6 +47,14 @@ installer, its `.blockmap` and `latest.yml`). Old releases are not needed: the a
 previous release only makes updates smaller (the app then downloads just the changed blocks, using that release's
 blockmap); without it, it downloads the whole installer.
 
+**Linux (being tested, not released yet).** `npm run app:dist:linux` builds
+`release/StreamCamels-<version>-x86_64.AppImage`, `StreamCamels-<version>-amd64.deb` and `latest-linux.yml`; it needs
+Linux, so `.github/workflows/linux.yml` does it on GitHub's Ubuntu machines on every push to `main` or `linux`, after
+`npm run check`, and keeps the files as the run's artifact for 14 days. Run the workflow by hand with `release` set
+to a tag (`v0.3.3`) to add them to that release, after `npm run app:release` made it. The app keeps its data in
+`~/.config/StreamCamels`. What differs per system (processes, Steam, OBS, Tailscale, start at login) is in
+`src/util/platform.ts` and the modules that use it; the reasons are in DECISIONS.md (7 Dec 2026, Linux).
+
 **Channels.** Each Kick channel on the PC has its own sign-in, settings, viewers and points: the first channel keeps
 the data folder itself, added ones live in `channels\<id>` inside it (listed in `channels.json`). One runs at a time;
 Settings → System → Channels or the tray's Channel menu adds and switches them. The kick.com browser, the Dota
@@ -53,7 +62,8 @@ knowledge base, the OBS folder and the log are shared.
 
 ## Running from source
 
-Needs Node.js 24 and Windows. The desktop app does these steps on its first-start screen; from the repository:
+Needs Node.js 24 and Windows (Linux is being tested). The desktop app does these steps on its first-start screen;
+from the repository:
 
 1. **Kick app** (kick.com/settings/developer; Kick shows the Developer tab only with two-factor authentication on)
    - Create an app (any name).
