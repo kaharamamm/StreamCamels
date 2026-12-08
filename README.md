@@ -5,12 +5,14 @@
 <h1 align="center">StreamCamels</h1>
 
 <p align="center">
-  A Windows app for Kick streamers, with <b>CamelBot</b>: an AI chat bot that talks, moderates and runs your stream.
+  An app for Kick streamers on Windows and Linux, with <b>CamelBot</b>: an AI chat bot that talks, moderates and runs
+  your stream.
 </p>
 
 <p align="center">
   <a href="https://github.com/kaharamamm/StreamCamels/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/kaharamamm/StreamCamels?label=download&color=53FC18&labelColor=14171C"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-53FC18?labelColor=14171C">
+  <img alt="Linux: test build" src="https://img.shields.io/badge/Linux-test%20build-53FC18?labelColor=14171C">
   <a href="LICENSE"><img alt="Licence: MCVC Games License 1.0" src="https://img.shields.io/badge/licence-MCVC%20Games%201.0-53FC18?labelColor=14171C"></a>
 </p>
 
@@ -21,8 +23,12 @@ welcomes newcomers, thanks supporters, keeps chat clean and does what you tell i
 shows your stream, alerts, songs, sounds, donations and earnings in one window. It uses Kick's official API only, and
 everything stays on your PC.
 
-**[Download the latest version](https://github.com/kaharamamm/StreamCamels/releases/latest)** (the
-`StreamCamels-Setup-….exe` file). It updates itself after that.
+**[Download the latest version](https://github.com/kaharamamm/StreamCamels/releases/latest)**: the
+`StreamCamels-Setup-….exe` file for Windows; for Linux, the `.deb` file (Ubuntu, Linux Mint, Pop!_OS) or the
+`.AppImage` (other distributions). It updates itself after that.
+
+The Linux version is a test build: it has not been tried on a real Linux PC yet, so parts of it may not work. Tell us
+what breaks in an [issue](https://github.com/kaharamamm/StreamCamels/issues).
 
 ## What it does
 
@@ -58,6 +64,9 @@ Every setting has a "?" with an explanation and examples. The whole list is in [
 ## What you need
 
 - **Windows 10 or 11.** Install StreamCamels for your own user; no administrator rights needed.
+- **Or 64-bit Linux** (test build). Ubuntu, Linux Mint and Pop!_OS: install the .deb with
+  `sudo apt install ./StreamCamels-….deb`. Other distributions: the AppImage, which needs FUSE 2
+  (`sudo apt install libfuse2t64`, or `libfuse2` on older systems).
 - **A Kick account with two-factor authentication on.** Kick shows its Developer tab only then.
 - **A free [Tailscale](https://tailscale.com/download) account** (sign in with Google, Microsoft, GitHub or Apple).
 - **Optional:** [OBS Studio](https://obsproject.com/) for the Stream screen and alerts, an
@@ -72,7 +81,8 @@ minutes, once.
 1. **Webhook address.** Install Tailscale, sign in, and leave it running in the taskbar tray. Back in StreamCamels,
    press **Turn on Funnel**. The first time, Tailscale asks you to allow Funnel for your account: press **Allow
    Funnel**, allow it on Tailscale's page, then press Turn on Funnel again. Your PC now has a public address that opens
-   only CamelBot's webhook door.
+   only CamelBot's webhook door. On Linux, sign in to Tailscale by running `sudo tailscale up` in a terminal; if
+   StreamCamels then shows `sudo tailscale set --operator=$USER`, run that once and press Turn on Funnel again.
 2. **Your Kick app.** Kick needs an app of your own that points at your PC:
    1. On kick.com, turn on two-factor authentication (Settings → Security).
    2. Open Settings → Developer and create an app. Any name works, for example StreamCamels.
@@ -108,7 +118,8 @@ anyway**. Download StreamCamels only from this repository's
 [Releases](https://github.com/kaharamamm/StreamCamels/releases).
 
 **How do updates work?** StreamCamels checks GitHub for a new version, downloads it in the background and installs it
-when you restart (Settings → System → Updates, or the tray icon).
+when you restart (Settings → System → Updates, or the tray icon). On Linux, the .deb asks for your password to install
+the update.
 
 **More than one channel?** Settings → System → Channels adds another Kick channel with its own sign-in, settings,
 viewers and points.
@@ -118,15 +129,17 @@ viewers and points.
 settings stay as they are, and **Undo** puts that account's own settings back.
 
 **How do I remove it?** Windows Settings → Apps → StreamCamels → Uninstall. Your data stays in
-`%APPDATA%\StreamCamels` until you delete that folder.
+`%APPDATA%\StreamCamels` until you delete that folder. On Linux, run `sudo apt remove streamcamels` (or delete the
+AppImage); your data stays in `~/.config/StreamCamels`.
 
 ## Privacy
 
 Everything runs on your PC; there is no StreamCamels server and no tracking. Your settings, chat history and
-viewers' data stay in `%APPDATA%\StreamCamels`, with keys and sign-ins stored encrypted. StreamCamels talks only to
-the services you use: Kick, Tailscale, and, when you set them up, Anthropic or Google (AI replies), ElevenLabs,
-Discord, Groq, your donation platforms, YouTube (song requests), OpenDota, Steam, Valve and Liquipedia (Dota 2),
-Open-Meteo (`!weather`), the European Central Bank (currency rates) and GitHub (updates).
+viewers' data stay in `%APPDATA%\StreamCamels` (`~/.config/StreamCamels` on Linux), with keys and sign-ins stored
+encrypted. StreamCamels talks only to the services you use: Kick, Tailscale, and, when you set them up, Anthropic or
+Google (AI replies), ElevenLabs, Discord, Groq, your donation platforms, YouTube (song requests), OpenDota, Steam,
+Valve and Liquipedia (Dota 2), Open-Meteo (`!weather`), the European Central Bank (currency rates) and GitHub
+(updates).
 
 CamelBot's optional kick.com login (for chat modes, clear chat, predictions, Kick polls and pins, which Kick's API
 does not offer) works the way Kick's own chat buttons do. Kick's developer terms do not allow automating its website,

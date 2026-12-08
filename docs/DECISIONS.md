@@ -1145,3 +1145,7 @@ tests a build first, and the Linux download goes on the release page and in the 
   `main` and adds them to the v0.3.2 release, whose notes call them a test build not yet tried on a real Linux PC.
   The Windows installer and `latest.yml` stay as they were, so Windows users get no update. The Linux files carry the
   same version, 0.3.2, but come from the newer `main`; from the next release on, both are built from one commit.
+- **README (owner, 8 Dec 2026):** "update the readme for linux too". The README names Linux next to Windows (the
+  download, what you need, the Tailscale sign-in, updates, removing it, the data folder), with a "test build" badge
+  and a line that it has not been tried on a real Linux PC yet and where to report what breaks. Both go when the
+  friend says it works. With the `linux` branch gone, the workflow builds on pushes to `main` only.

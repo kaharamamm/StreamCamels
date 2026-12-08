@@ -1,12 +1,12 @@
 # The Linux app (AppImage and .deb), built on GitHub's Ubuntu machines: the checks and tests run on Linux first.
-# - Every push to main or linux: the files are kept as this run's artifact for 14 days (test builds).
+# - Every push to main: the files are kept as this run's artifact for 14 days (test builds).
 # - Run by hand with "release" set to a tag (v0.3.3): the files also go onto that GitHub release, where the Linux app
 #   finds its updates (latest-linux.yml). The Windows release script makes the release first.
 name: Linux app
 
 on:
   push:
-    branches: [main, linux]
+    branches: [main]
   workflow_dispatch:
     inputs:
       release:

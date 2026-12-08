@@ -49,7 +49,7 @@ blockmap); without it, it downloads the whole installer.
 
 **Linux (test build on the release page, not yet tried on a real Linux PC).** `npm run app:dist:linux` builds
 `release/StreamCamels-<version>-x86_64.AppImage`, `StreamCamels-<version>-amd64.deb` and `latest-linux.yml`; it needs
-Linux, so `.github/workflows/linux.yml` does it on GitHub's Ubuntu machines on every push to `main` or `linux`, after
+Linux, so `.github/workflows/linux.yml` does it on GitHub's Ubuntu machines on every push to `main`, after
 `npm run check`, and keeps the files as the run's artifact for 14 days. Run the workflow by hand with `release` set
 to a tag (`v0.3.3`) to add them to that release, after `npm run app:release` made it. The app keeps its data in
 `~/.config/StreamCamels`. What differs per system (processes, Steam, OBS, Tailscale, start at login) is in
