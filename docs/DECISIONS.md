@@ -1229,6 +1229,8 @@ English, and approved the built design ("Yes, build it", 8 Dec 2026).
 - **Not made yet:** guides for Streamlabs and StreamElements tokens, Tailscale (first start's step 1 has its own
   checklist) and the Dota launch option (a button does it). Sites change their pages: when one does, the pictures are
   taken again the same way and the checked date moves.
+- **Released in 0.3.4 (8 Dec 2026)** with the studio's new logo in About (the next entry); the Windows installer and
+  the Linux files come from one commit.
 
 ## 2026-12-08: The studio's new logo, and mcvcgames.com linked directly
 
