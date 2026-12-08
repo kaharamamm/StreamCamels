@@ -1193,5 +1193,7 @@ not see OBS in the tray, opened a second one, and the panel said only "not runni
   - **The panel** says "connecting…" for 15 seconds after OBS opens before it says the server is off (OBS starts
     its server after its window), and an OBS password that is empty or has spaces at its ends no longer makes
     CamelBot retry every second.
+- **Released in 0.3.3 (8 Dec 2026)** with the .rpm and the start-at-login fix after AppImage updates; the Windows
+  installer and the Linux files come from one commit.
 - **Not checked yet:** Restart OBS on a real OBS (tests simulate it), an OBS 30.0 or 30.1 (tests use its file
   format, read in obs-websocket 5.4.2's source), and the first start on the tester's PC.
