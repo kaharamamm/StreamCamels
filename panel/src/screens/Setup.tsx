@@ -5,6 +5,8 @@ import { CHAT_LANGUAGES, languageLabel } from "../format";
 import { useChatLines } from "../lines";
 import { FindObsButton, OBS_DOWNLOAD, OpenObsButton } from "../obsOpen";
 import { useLive } from "../store";
+import { GUIDE_FOR_KEY } from "../guideData";
+import { GuideButton } from "../guides";
 import { channelName } from "./settings/AppRows";
 import { KEY_HELP, KICK_DEVELOPER, KICK_SECURITY, type SecretName, type Source } from "./settings/parts";
 
@@ -113,6 +115,7 @@ function KeyRow({ name, label, source, onSaved }: { name: SecretName; label: str
   const [busy, setBusy] = useState(false);
   const saved = source !== undefined && source !== "none";
   const help = KEY_HELP[name];
+  const guide = GUIDE_FOR_KEY[name];
   const save = async () => {
     setBusy(true);
     try {
@@ -156,6 +159,8 @@ function KeyRow({ name, label, source, onSaved }: { name: SecretName; label: str
         <button type="button" className="btn small" onClick={() => setReplacing(false)}>
           Cancel
         </button>
+      ) : guide ? (
+        <GuideButton id={guide} onSaved={onSaved} />
       ) : help.url ? (
         <a href={help.url} target="_blank" rel="noreferrer" title={`${help.site}: ${help.steps}`}>
           Get a key
@@ -468,6 +473,9 @@ export function Setup({ onClose }: { onClose: () => void }) {
           <span style={{ color: "var(--text-2)" }}>
             Kick delivers each app&apos;s chat and events to one address, so StreamCamels needs a Kick app of your own that points at this PC. It takes a few minutes, once.
           </span>
+          <div className="row">
+            <GuideButton id="kick-app" primary={!keysSet} label="Show me how, with pictures" onSaved={load} />
+          </div>
           <ol className="setup-todo">
             <Todo
               n={1}
@@ -559,9 +567,10 @@ export function Setup({ onClose }: { onClose: () => void }) {
           <span className="grow stack" style={{ gap: 0 }}>
             <strong>CamelBot's own Kick account</strong>
             <span className="muted" style={{ fontSize: 12 }}>
-              {s?.accounts.bot ? `Signed in as ${s.accounts.bot}` : "Optional. Without one, CamelBot writes as you."}
+              {s?.accounts.bot ? `Signed in as ${s.accounts.bot}. Make it a moderator in your channel.` : "Optional. Without one, CamelBot writes as you."}
             </span>
           </span>
+          {s?.accounts.bot ? <GuideButton id="mod" label="Make it a mod" /> : null}
           <SignIn account="bot" ready={step2} primary={false} label={s?.accounts.bot ? "Sign in again" : "Sign in"} />
         </div>
         <OtherChannels />

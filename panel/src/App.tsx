@@ -22,6 +22,7 @@ import { Earnings } from "./screens/Earnings";
 import { Setup, SETUP_SKIPPED, type SetupState } from "./screens/Setup";
 import { api } from "./api";
 import { ChatRailContext, LiveProvider } from "./store";
+import { GuideProvider } from "./guides";
 
 /** Screens in menu order. */
 const SCREENS: Array<Screen & { render: () => JSX.Element; chat: boolean }> = [
@@ -80,14 +81,16 @@ export function App() {
   if (setupShown) {
     return (
       <LiveProvider>
-        <div className="shell">
-          <Setup
-            onClose={() => {
-              setFirstStart(false);
-              window.location.hash = "#/overview";
-            }}
-          />
-        </div>
+        <GuideProvider>
+          <div className="shell">
+            <Setup
+              onClose={() => {
+                setFirstStart(false);
+                window.location.hash = "#/overview";
+              }}
+            />
+          </div>
+        </GuideProvider>
         <Toasts />
       </LiveProvider>
     );
@@ -95,11 +98,13 @@ export function App() {
   return (
     <LiveProvider>
       <ChatRailContext.Provider value={{ open: chatOpen, setOpen: setChat }}>
-        <div className="shell">
-          <Rail screens={SCREENS} active={screen.id} />
-          {screen.render()}
-          {screen.chat && chatOpen ? <ChatRail onHide={() => setChat(false)} /> : null}
-        </div>
+        <GuideProvider>
+          <div className="shell">
+            <Rail screens={SCREENS} active={screen.id} />
+            {screen.render()}
+            {screen.chat && chatOpen ? <ChatRail onHide={() => setChat(false)} /> : null}
+          </div>
+        </GuideProvider>
       </ChatRailContext.Provider>
       <Toasts />
     </LiveProvider>

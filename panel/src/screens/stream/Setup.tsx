@@ -5,6 +5,7 @@ import { PANEL_HELP } from "../../help";
 import { thousands } from "../../format";
 import { useLive } from "../../store";
 import { useObsAction } from "./parts";
+import { GuideButton } from "../../guides";
 
 const BASES = ["1920x1080", "2560x1440", "3840x2160", "1280x720"];
 const OUTPUTS = ["1920x1080", "1664x936", "1600x900", "1280x720", "2560x1440", "3840x2160"];
@@ -252,7 +253,7 @@ function AutoSetup({ cfg, onDone }: { cfg: ObsConfigView; onDone: () => void }) 
   );
 }
 
-function Destination({ cfg, save }: { cfg: ObsConfigView; save: Save }) {
+function Destination({ cfg, save, reload }: { cfg: ObsConfigView; save: Save; reload: () => void }) {
   const d = cfg.destination;
   const [server, setServer] = useState(d.server ?? "");
   const [key, setKey] = useState("");
@@ -279,6 +280,7 @@ function Destination({ cfg, save }: { cfg: ObsConfigView; save: Save }) {
       </label>
       <Note>Both are on Kick: Creator dashboard → Settings → Stream URL &amp; Key. The key never leaves this PC and the panel never shows it.</Note>
       <div className="row end">
+        <GuideButton id="stream-key" onSaved={reload} />
         <button
           type="button"
           className="btn"
@@ -628,7 +630,7 @@ export function ObsSetup({ obs }: { obs: ObsSnapshot }) {
       <div className="setup-grid">
         {cfg ? (
           <>
-            <Destination cfg={cfg} save={save} />
+            <Destination cfg={cfg} save={save} reload={load} />
             <Encoder cfg={cfg} save={save} />
             <Video cfg={cfg} save={save} />
             <Audio cfg={cfg} save={save} />

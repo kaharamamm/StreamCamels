@@ -191,7 +191,10 @@ export const SCREEN_HELP: Record<string, HelpEntry> = {
   },
   Help: {
     title: "Help",
-    body: ["Everything CamelBot can do, with examples. Use the search box, or the links at the top."],
+    body: [
+      "Everything CamelBot can do, with examples. Use the search box, or the links at the top.",
+      "Setup guides walks you through everything you set up on another site (your Kick app, stream key, AI keys, Discord bot and more), step by step with pictures of each site. Done marks what is already set; To do marks what StreamCamels still needs.",
+    ],
   },
 };
 
@@ -231,7 +234,7 @@ export const SECTION_HELP: Record<string, HelpEntry> = {
     title: "AI and keys",
     body: [
       "Claude writes CamelBot's replies. If Claude fails (no credits, outage) the free Gemini takes over, if it has a key.",
-      "Each key's Add shows where to get it (Open … ↗) and the steps there. Paste the key yourself; it is stored encrypted on this PC and never shown again.",
+      "Show me how next to a key opens a step-by-step guide with pictures of the site where you get it, a button that opens the right page and a box to paste the key into. Paste the key yourself; it is stored encrypted on this PC and never shown again.",
       "Thinking (effort): Low is fast and cheap, Medium is more careful. Your orders use Medium by default so they are understood right.",
     ],
   },
@@ -669,7 +672,7 @@ export const PANEL_HELP: Record<string, HelpEntry> = {
   discordSetup: {
     title: "Discord setup",
     body: [
-      "CamelBot has its own Discord bot. In the Discord Developer Portal make a New Application called CamelBot, open Bot, press Reset Token and paste the token here (stored encrypted). CamelBot turns on the two switches it needs (Server Members and Message Content) itself; if Discord does not let it, the line above says where to click.",
+      "CamelBot has its own Discord bot. In the Discord Developer Portal make a New Application called CamelBot, open Bot, press Reset Token and paste the token here (stored encrypted); Show me how walks you through it with pictures. CamelBot turns on the two switches it needs (Server Members and Message Content) itself; if Discord does not let it, the line above says where to click.",
       "Invite CamelBot gives it Administrator on your server, so it can do anything you order. Your Discord account is the one that made the bot (or the server's owner); only that account gives orders. Change it here if that is wrong.",
       "Drag CamelBot's role high in Server Settings → Roles: it cannot kick, ban, time out or rename people whose role is at or above its own. Your own role may stay above it. The screen names anyone it cannot act on.",
       "Add to a server puts CamelBot on another server too. It works on one server at a time, the one picked here, and stays idle on the others. Each server keeps its own live channel and sub role for when you pick it again.",

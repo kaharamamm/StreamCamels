@@ -6,6 +6,7 @@ import { COMMAND_EXAMPLES, entryInChat, FIELD_HELP, forPc, inChat, ORDERS, PANEL
 import { useChatLines } from "../lines";
 import { AboutPart } from "./About";
 import { useLive } from "../store";
+import { GuideIndex, guidesMatch } from "../guides";
 
 interface BuiltIn {
   name: string;
@@ -27,6 +28,7 @@ const WHO: Record<string, string> = {
 };
 
 const PARTS: Array<[string, string]> = [
+  ["guides", "Setup guides"],
   ["start", "Start here"],
   ["orders", "Your orders"],
   ["commands", "Chat commands"],
@@ -91,7 +93,8 @@ export function Help() {
   const problems = TROUBLE.map(([a, b]) => [inChat(forPc(a, system), lang), inChat(forPc(b, system), lang)] as [string, string]).filter(([a, b]) => hit(a, b));
   const dota = [SECTION_HELP.dota!, FIELD_HELP["React to the game in chat"]!, FIELD_HELP.Friends!].map(loc).filter(entryHit);
   const aboutHit = hit("about", "StreamCamels", "licence", "license", "credits", "version", "MCVC Games", "Ahmet Kadir Zengin");
-  const nothing = needle && !aboutHit && !entryHit(start) && !commands.length && !orders.length && !screens.length && !sections.length && !fields.length && !panels.length && !problems.length && !dota.length;
+  const guides = guidesMatch(hit);
+  const nothing = needle && !aboutHit && !guides && !entryHit(start) && !commands.length && !orders.length && !screens.length && !sections.length && !fields.length && !panels.length && !problems.length && !dota.length;
 
   return (
     <main className="main">
@@ -119,6 +122,12 @@ export function Help() {
       </div>
 
       {nothing ? <section className="panel panel-pad faint">Nothing matches “{q}”. Try another word.</section> : null}
+
+      {guides ? (
+        <Part id="guides" title="Setup guides" note="Step by step, with pictures of each site.">
+          <GuideIndex hit={hit} />
+        </Part>
+      ) : null}
 
       {entryHit(start) ? (
         <Part id="start" title="Start here">

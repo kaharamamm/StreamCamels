@@ -3,6 +3,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api, type Settings as AllSettings } from "../../api";
 import { Help } from "../../components";
 import { useLive } from "../../store";
+import { GUIDE_FOR_KEY } from "../../guideData";
+import { GuideButton } from "../../guides";
 
 export type Group = "talk" | "bot" | "ai" | "moderation" | "repeat" | "obs" | "dota" | "stream" | "songs" | "rewards" | "voice" | "donations" | "sounds" | "videos" | "share" | "earnings";
 export type Role = "viewer" | "subscriber" | "og" | "vip" | "moderator" | "patron";
@@ -55,9 +57,9 @@ export const KICK_SECURITY = "https://kick.com/settings/security";
 
 /** Where each key comes from: the page that makes one, and the clicks there. */
 export const KEY_HELP: Record<SecretName, { site: string; url: string | null; steps: string }> = {
-  anthropicApiKey: { site: "Claude Console", url: "https://platform.claude.com/settings/keys", steps: "Sign in, choose Create key, name it StreamCamels, copy it (it shows once)." },
+  anthropicApiKey: { site: "Claude Console", url: "https://platform.claude.com/settings/keys", steps: "Sign in, choose Create key and Somewhere else, name it StreamCamels, set Expires to Never, copy it (it shows once)." },
   geminiApiKey: { site: "Google AI Studio", url: "https://aistudio.google.com/app/apikey", steps: "Sign in with Google, choose Create API key, copy it. The free tier is enough for a backup." },
-  elevenLabsApiKey: { site: "ElevenLabs", url: "https://elevenlabs.io/app/settings/api-keys", steps: "Sign in, choose Create API key, allow Text to Speech and Voices, copy it." },
+  elevenLabsApiKey: { site: "ElevenLabs", url: "https://elevenlabs.io/app/developers/api-keys", steps: "Sign in, choose Create Key, allow Text to Speech, Voices (Write) and Voice Generation, copy it." },
   steamApiKey: { site: "Steam", url: "https://steamcommunity.com/dev/apikey", steps: "Sign in, type localhost as the domain, agree and Register, copy the key." },
   obsPassword: { site: "OBS", url: null, steps: "In OBS: Tools → WebSocket Server Settings → Show Connect Info → copy the password. Stream → Setup can read it for you." },
   discordBotToken: {
@@ -198,7 +200,11 @@ export function SecretRow({ name, source, onSaved }: { name: SecretName; source:
     }
   };
   const help = KEY_HELP[name];
-  const getOne = help.url ? (
+  // A key with a step-by-step guide gets "Show me how"; the others keep the link to their site.
+  const guide = GUIDE_FOR_KEY[name];
+  const getOne = guide ? (
+    <GuideButton id={guide} onSaved={onSaved} />
+  ) : help.url ? (
     <a className="key-link" href={help.url} target="_blank" rel="noreferrer">
       Get one at {help.site} ↗
     </a>
@@ -222,8 +228,9 @@ export function SecretRow({ name, source, onSaved }: { name: SecretName; source:
             <button type="button" className="btn" onClick={() => setEditing(false)}>
               Cancel
             </button>
+            {guide ? <GuideButton id={guide} onSaved={onSaved} /> : null}
           </span>
-          <span className="key-steps">
+          {guide ? null : <span className="key-steps">
             {help.url ? (
               <>
                 <a href={help.url} target="_blank" rel="noreferrer">
@@ -233,7 +240,7 @@ export function SecretRow({ name, source, onSaved }: { name: SecretName; source:
               </>
             ) : null}
             {help.steps}
-          </span>
+          </span>}
         </form>
       ) : (
         <span className="row" style={{ flexWrap: "wrap" }}>

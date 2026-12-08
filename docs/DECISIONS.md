@@ -1197,3 +1197,35 @@ not see OBS in the tray, opened a second one, and the panel said only "not runni
   installer and the Linux files come from one commit.
 - **Not checked yet:** Restart OBS on a real OBS (tests simulate it), an OBS 30.0 or 30.1 (tests use its file
   format, read in obs-websocket 5.4.2's source), and the first start on the tester's PC.
+
+## 2026-12-08: Setup guides with pictures of each site
+
+Before releasing 0.3.3 the owner asked whether new streamers would manage the setup ("we are showing everything that
+needs to be setup, step by step ... ?"). The first start explained the Kick app in words only, and the keys, the stream
+key, CamelBot as moderator and the Discord bot had one line of text each. He asked for detailed mockups "with images,
+screenshots if you can" of everything done by hand, picked screenshots from his own Chrome with the sites switched to
+English, and approved the built design ("Yes, build it", 8 Dec 2026).
+
+- **What:** a guide opens in a panel on the right (the whole screen on a phone): numbered steps, a button that opens
+  the right page, pictures of the site with the place to click in a green box (click for a bigger picture), copy
+  buttons for the values StreamCamels made (Redirect URL, Webhook URL, `/mod` and the bot's name) and a box to paste
+  the key. Steps tick themselves when the key is saved, or when CamelBot is on the Discord server. Each guide says
+  when its steps were checked and links to a new GitHub issue when a site looks different.
+- **Where:** Show me how on first start (the Kick app, the Claude and ElevenLabs keys), next to every key in Settings
+  that has one, on the stream key form and on the Discord token, and Make it a mod on first start's bot-account row;
+  Help → Setup guides lists them all with Done and To do (To do only on what StreamCamels needs). Guides: the Kick
+  app, the stream key, CamelBot as moderator, Claude (with buying credit, choosing Somewhere else and Expires Never),
+  ElevenLabs (Text to Speech, Voices Write, Voice Generation), Gemini, Groq, Steam and the Discord bot (with what to
+  do when Discord blocks its two switches). Only the OBS password has no guide (Stream → Setup reads it from OBS); it
+  keeps its one-line steps.
+- **The pictures** (`panel/public/guides/*.webp`, 27 pictures, about 0.8 MB): taken in the owner's Chrome at twice
+  the size (page zoom 2) and shown at half size, so they stay sharp on large and high-DPI screens; no mouse pointer;
+  lossless WebP (one with a colour gradient is lossy, a quarter of the size). Nothing was created or changed on his
+  accounts to take them: no key, app or token was made, nothing was authorized or posted, every form was cancelled.
+- **Private details:** keys, tokens, names, avatars, server names and the server's other roles are covered with a solid
+  black box over the whole line or row, painted in the page before any picture was taken. Not chosen: blur and
+  covering only the key (owner: "blur the whole line do not just blur the keys", then "a black box can be better,
+  because they can reverse the blurs. For all the images."), made-up names or values in the pictures.
+- **Not made yet:** guides for Streamlabs and StreamElements tokens, Tailscale (first start's step 1 has its own
+  checklist) and the Dota launch option (a button does it). Sites change their pages: when one does, the pictures are
+  taken again the same way and the checked date moves.

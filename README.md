@@ -77,7 +77,8 @@ Every setting has a "?" with an explanation and examples. The whole list is in [
 ## Setting up
 
 The first start walks you through it, step by step, with buttons that copy each value for you. It takes about ten
-minutes, once.
+minutes, once. Every step done on another site has **Show me how**: the same steps with pictures of that site. Help →
+Setup guides has all of them, also for the stream key, the AI keys and the Discord bot.
 
 1. **Webhook address.** Install Tailscale, sign in, and leave it running in the taskbar tray. Back in StreamCamels,
    press **Turn on Funnel**. The first time, Tailscale asks you to allow Funnel for your account: press **Allow

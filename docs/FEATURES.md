@@ -160,6 +160,11 @@ Each command also answers to its English name (`!saat` = `!time`); chat and the 
   Bank's rate of the day); donations count at what arrived. Kick gives no history, so it starts from when CamelBot first ran.
 - **Help:** every screen, section and setting has a "?" with an explanation and examples, and the Help page lists
   everything (orders, commands, Dota, screens, settings, problems) with a search.
+- **Setup guides:** everything set up on another site (the Kick app, the stream key, CamelBot as moderator, the
+  Claude, ElevenLabs, Gemini, Groq and Steam keys, the Discord bot) step by step with pictures of each site, a button
+  that opens the right page, copy buttons and a box to paste the key. Show me how opens one where it is needed (first
+  start, the key rows, the stream key, the bot account, the Discord token); Help → Setup guides lists them all with
+  Done and To do.
 
 ## Discord
 
@@ -288,7 +293,8 @@ Screens:
   top), voice (join where you are or any channel, leave, who is in which channel, listening, listens to everyone or
   only you, the Groq key), the live message, talking and moderation switches, and the Kick sub role with the linked
   accounts (unlink).
-- **Help:** everything CamelBot does, with examples and a search; the same texts as the "?" buttons.
+- **Help:** the setup guides, and everything CamelBot does, with examples and a search; the same texts as the "?"
+  buttons.
 
 Open screens update by themselves when chat, an order or kick.com changes their data. Narrow windows work: below
 760 px tables drop their less important columns and settings stack; below 640 px the menu becomes a bar on top.
