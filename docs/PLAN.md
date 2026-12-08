@@ -1,6 +1,6 @@
 # CamelBot rebuild plan
 
-Approved by the owner on 2 Dec 2026. Rebuild of the old `kickCamelBot` (github.com/kaharamamm/CamelBot) from
+Approved by the owner on 2 Dec 2026. Rebuild of the old `kickCamelBot` (github.com/kaharamamm/CamelBot, deleted 8 Dec 2026) from
 scratch, in this new repository. Status per phase is kept up to date at the bottom.
 
 ## Character (Turkish)

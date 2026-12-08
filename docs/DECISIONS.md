@@ -440,7 +440,8 @@ too), the 18+ label. Endpoints read from kick.com's scripts and tried live (offl
 
 The owner decided CamelBot-v2 stays local (no GitHub repository, no push) while it is being built. Only when it
 works well does it replace the old bot, at the very end of the rebuild (including the old repository on GitHub).
-Until then the old bot is left as it is.
+Until then the old bot is left as it is. Done 8 Dec 2026: StreamCamels replaced it, and the owner deleted the old
+repository on GitHub (with the private `StreamCamels-old` and `StreamCamels-releases`).
 
 ## 2026-12-02: Channel points vs bot currency
 
