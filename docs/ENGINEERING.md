@@ -51,7 +51,8 @@ blockmap); without it, it downloads the whole installer.
 `release/StreamCamels-<version>-x86_64.AppImage`, `StreamCamels-<version>-amd64.deb`,
 `StreamCamels-<version>-x86_64.rpm` and `latest-linux.yml`; it needs Linux and `rpmbuild` (Ubuntu's `rpm` package), so `.github/workflows/linux.yml` does it on GitHub's Ubuntu machines on every push to `main`, after
 `npm run check`, and keeps the files as the run's artifact for 14 days. Run the workflow by hand with `release` set
-to a tag (`v0.3.3`) to add them to that release, after `npm run app:release` made it. The app keeps its data in
+to a tag (`v0.3.3`) to add them to that release, after `npm run app:release` made it, and push nothing to `main`
+until that run is done: a new push cancels it (one Linux run per branch at a time). The app keeps its data in
 `~/.config/StreamCamels`. What differs per system (processes, Steam, OBS, Tailscale, start at login) is in
 `src/util/platform.ts` and the modules that use it; the reasons are in DECISIONS.md (7 Dec 2026, Linux).
 
