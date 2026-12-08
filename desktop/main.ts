@@ -568,6 +568,20 @@ function linuxAutostart(on: boolean): void {
   writeFileSync(autostartFile, `[Desktop Entry]\nType=Application\nName=StreamCamels\nExec=${exec}\nIcon=streamcamels\nTerminal=false\nX-GNOME-Autostart-enabled=true\n`);
 }
 
+/**
+ * At start, an existing Linux start-at-login entry is pointed at this copy again: an AppImage update saves the new
+ * version under a new name (the version is in it) and deletes the old file, and the .rpm or .deb may replace the
+ * AppImage. A failed write keeps the entry as it was.
+ */
+function refreshLinuxAutostart(): void {
+  if (!linux || !app.isPackaged || testHome || !existsSync(autostartFile)) return;
+  try {
+    linuxAutostart(true);
+  } catch {
+    /* kept as it was */
+  }
+}
+
 const startsAtLogin = () => (linux ? existsSync(autostartFile) : app.getLoginItemSettings(loginItemOptions()).openAtLogin);
 const setStartsAtLogin = (on: boolean) => (linux ? linuxAutostart(on) : app.setLoginItemSettings({ openAtLogin: on, ...loginItemOptions() }));
 
@@ -666,6 +680,7 @@ if (!app.requestSingleInstanceLock() || process.argv.includes("--quit")) {
     showLoading();
     if (ownFolder && !(await readSecret())) return;
     setUpUpdater();
+    refreshLinuxAutostart();
     updateTray();
     startServer();
   });

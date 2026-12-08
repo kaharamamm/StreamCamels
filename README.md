@@ -24,10 +24,10 @@ shows your stream, alerts, songs, sounds, donations and earnings in one window. 
 everything stays on your PC.
 
 **[Download the latest version](https://github.com/kaharamamm/StreamCamels/releases/latest)**: the
-`StreamCamels-Setup-….exe` file for Windows; for Linux, the `.deb` file (Ubuntu, Linux Mint, Pop!_OS) or the
-`.AppImage` (other distributions). It updates itself after that.
+`StreamCamels-Setup-….exe` file for Windows; for Linux, the `.deb` file (Ubuntu, Linux Mint, Pop!_OS), the `.rpm`
+(Fedora, Nobara) or the `.AppImage` (other distributions). It updates itself after that.
 
-The Linux version is a test build: it has not been tried on a real Linux PC yet, so parts of it may not work. Tell us
+The Linux version is a test build: it has been tried on only one Linux PC so far, so parts of it may not work. Tell us
 what breaks in an [issue](https://github.com/kaharamamm/StreamCamels/issues).
 
 ## What it does
@@ -65,7 +65,8 @@ Every setting has a "?" with an explanation and examples. The whole list is in [
 
 - **Windows 10 or 11.** Install StreamCamels for your own user; no administrator rights needed.
 - **Or 64-bit Linux** (test build). Ubuntu, Linux Mint and Pop!_OS: install the .deb with
-  `sudo apt install ./StreamCamels-….deb`. Other distributions: the AppImage, which needs FUSE 2
+  `sudo apt install ./StreamCamels-….deb`. Fedora and Nobara: install the .rpm with
+  `sudo dnf install ./StreamCamels-….rpm`. Other distributions: the AppImage, which needs FUSE 2
   (`sudo apt install libfuse2t64`, or `libfuse2` on older systems).
 - **A Kick account with two-factor authentication on.** Kick shows its Developer tab only then.
 - **A free [Tailscale](https://tailscale.com/download) account** (sign in with Google, Microsoft, GitHub or Apple).
@@ -118,8 +119,8 @@ anyway**. Download StreamCamels only from this repository's
 [Releases](https://github.com/kaharamamm/StreamCamels/releases).
 
 **How do updates work?** StreamCamels checks GitHub for a new version, downloads it in the background and installs it
-when you restart (Settings → System → Updates, or the tray icon). On Linux, the .deb asks for your password to install
-the update.
+when you restart (Settings → System → Updates, or the tray icon). On Linux, the .deb and the .rpm ask for your password
+to install the update.
 
 **More than one channel?** Settings → System → Channels adds another Kick channel with its own sign-in, settings,
 viewers and points.
@@ -129,8 +130,8 @@ viewers and points.
 settings stay as they are, and **Undo** puts that account's own settings back.
 
 **How do I remove it?** Windows Settings → Apps → StreamCamels → Uninstall. Your data stays in
-`%APPDATA%\StreamCamels` until you delete that folder. On Linux, run `sudo apt remove streamcamels` (or delete the
-AppImage); your data stays in `~/.config/StreamCamels`.
+`%APPDATA%\StreamCamels` until you delete that folder. On Linux, run `sudo apt remove streamcamels` (`sudo dnf remove
+streamcamels` for the .rpm, or delete the AppImage); your data stays in `~/.config/StreamCamels`.
 
 ## Privacy
 

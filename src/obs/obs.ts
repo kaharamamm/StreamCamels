@@ -154,6 +154,9 @@ export function obsProblem(err: unknown, hasPassword: boolean, running: boolean 
   return "OBS is not running, or its WebSocket server is off (Tools → WebSocket Server Settings).";
 }
 
+/** How long an open OBS may take to start its WebSocket server before the panel says the server is off. */
+const SERVER_START_MS = 15_000;
+
 const levelFromMul = (mul: number): number => {
   if (!(mul > 0)) return 0;
   const db = 20 * Math.log10(mul);
@@ -168,6 +171,8 @@ export class ObsBridge {
   private poll: NodeJS.Timeout | undefined;
   private retry: NodeJS.Timeout | undefined;
   private retryMs = 5000;
+  /** When CamelBot first found OBS open with nothing answering (0: not now). */
+  private offSince = 0;
   private stopped = true;
   private connecting = false;
   private lastBytes: { at: number; bytes: number } | undefined;
@@ -264,6 +269,7 @@ export class ObsBridge {
       }
       this.client = client;
       this.retryMs = 5000;
+      this.offSince = 0;
       this.snap = { ...empty(true, null), connected: true, version: hello.obsWebSocketVersion ?? null };
       this.attach(client);
       await this.refreshAll();
@@ -276,9 +282,14 @@ export class ObsBridge {
       // OBS opened before StreamCamels, or its password changed: take OBS's own port and password and try again soon.
       const synced = isLocalHost(cfg.host) && (this.d.sync?.() ?? false);
       const running = this.d.running && isLocalHost(cfg.host) && !authFailed(err) ? await this.d.running().catch(() => null) : null;
-      const problem = obsProblem(err, Boolean(this.d.secrets.get("obsPassword")), running);
-      if (this.snap.problem !== problem) this.d.log.info({ err: (err as Error).message }, "OBS not reachable");
-      this.snap = { ...empty(true, problem), serverOff: running === true && !synced };
+      const now = this.now();
+      if (running === true && !synced) this.offSince ||= now;
+      else this.offSince = 0;
+      // Just took OBS's own settings, or OBS opened moments ago (its server starts after its window): still connecting.
+      const waiting = synced || (running === true && now - this.offSince < SERVER_START_MS);
+      const problem = waiting ? null : obsProblem(err, Boolean(this.d.secrets.get("obsPassword")), running);
+      if (problem && this.snap.problem !== problem) this.d.log.info({ err: (err as Error).message }, "OBS not reachable");
+      this.snap = { ...empty(true, problem), serverOff: running === true && !waiting };
       this.emit(true);
       if (synced) this.retryMs = 1000;
       this.scheduleRetry();

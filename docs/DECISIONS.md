@@ -1109,7 +1109,7 @@ tests a build first, and the Linux download goes on the release page and in the 
   both on GitHub's Ubuntu machines (`.github/workflows/linux.yml`), which run the checks and tests on Linux first; this
   PC has no Linux. The .deb updates itself too (electron-updater's DebUpdater asks for the password through pkexec).
   Not made: a Flatpak or Snap of StreamCamels (their sandbox would stop it reading Steam's and OBS's folders and
-  starting them), an rpm (no Fedora user yet).
+  starting them). An rpm was left out at first (no Fedora user yet); added 8 Dec 2026, see below.
 - **Where things are on Linux:** running programs from `/proc/<pid>/comm` (steam, dota2, obs; Flatpak and Steam
   runtime processes included). Steam in `~/.steam/steam` (a link), `~/.local/share/Steam`, Ubuntu's
   `~/.steam/debian-installation`, the Flatpak's and the Snap's folders; the signed-in account from
@@ -1150,6 +1150,12 @@ tests a build first, and the Linux download goes on the release page and in the 
   download, what you need, the Tailscale sign-in, updates, removing it, the data folder), with a "test build" badge
   and a line that it has not been tried on a real Linux PC yet and where to report what breaks. Both go when the
   friend says it works. With the `linux` branch gone, the workflow builds on pushes to `main` only.
+- **An .rpm too (8 Dec 2026):** the tester runs Nobara (built on Fedora), where the .deb does not install, so he
+  uses the AppImage; the owner passed on that he needs an .rpm. electron-builder makes it on the same Ubuntu machine
+  (with Ubuntu's `rpm` package for `rpmbuild`), and electron-updater 6.8 updates it as it does the .deb: it downloads
+  the new .rpm and installs it with `dnf` (or zypper, yum, rpm) after asking for the password. Its dependencies are
+  electron-builder's Fedora names (gtk3, nss, libXScrnSaver…). Compared with the AppImage it adds the apps-menu entry
+  and the `streamcamels` command, and needs no FUSE 2. Not checked yet: the first install and an update on his PC.
 
 ## 2026-12-08: OBS's WebSocket server is turned on before OBS opens (issue #1)
 
@@ -1158,7 +1164,7 @@ server off (OBS's default), so CamelBot never connected, and Find OBS could only
 not see OBS in the tray, opened a second one, and the panel said only "not running, or its server is off".
 
 - **Before opening OBS** (at start, Open OBS, the tray) CamelBot turns the server on in OBS's own settings file
-  (`plugin_config/obs-websocket/config.json`, OBS 30+), and writes that file itself when OBS has never been opened
+  (`plugin_config/obs-websocket/config.json`), and writes that file itself when OBS has never been opened
   (`first_load: false`, a random password); OBS keeps it on its first start. The Flatpak's settings folder is used for
   the Flatpak. Only when CamelBot's OBS link is on and points at this PC.
 - **OBS already open:** with its server on, CamelBot takes OBS's own port and password after a failed connection, so
@@ -1168,4 +1174,24 @@ not see OBS in the tray, opened a second one, and the panel said only "not runni
   `/F`; Linux: SIGINT, which OBS 29.1+ answers by saving and closing its window, read in OBS's source), so OBS still
   asks first while it records; then it turns the server on and opens OBS again. Never while live on Kick. Not
   chosen: restarting OBS without asking, and SIGTERM (OBS quits without asking).
-- **Not checked yet:** Restart OBS on a real OBS (tests simulate it), and the first start on the tester's PC.
+- **Fixed after a second review (8 Dec 2026, before any release):**
+  - **OBS 28 to 30.1:** config.json is only read by OBS 30.2 and newer (obs-websocket 5.5.0; read in its source and
+    OBS's submodule pins). Older OBS keeps the settings in global.ini's `[OBSWebSocket]` section, and Ubuntu 24.04's
+    own OBS is 30.0.2. The first version wrote a config.json such an OBS ignores and took its password as the real
+    one. Now, as in OBS itself: global.ini's section when it has values (OBS 30.2+ takes them over config.json's on
+    its next start and then empties it), else config.json; values are read and written with libobs's escapes. For an
+    OBS never opened its version decides (Windows: obs64.exe's file version; Linux: `obs --version`). When the
+    version cannot be read, nothing is written; OBS before 28 (Ubuntu 22.04's 27.2.3) has no WebSocket server, and
+    Find OBS says to update it.
+  - **Settings that say on while OBS does not answer** (OBS started a moment before they changed): Find OBS checks
+    that OBS's port answers, waiting up to 15 seconds as the panel does while OBS loads, and otherwise offers Restart
+    OBS, instead of saying it connected.
+  - **Two OBS folders on Linux** (an apt OBS's and the Flatpak's): only the folder of the OBS that runs or that
+    CamelBot starts is read or changed, also when CamelBot takes OBS's password after a failed connection.
+  - **Restart OBS** first checks that CamelBot can open OBS again (an OBS not installed, such as the ZIP, is found
+    only while it runs; CamelBot now remembers where it was), and opens OBS again if turning the server on fails.
+  - **The panel** says "connecting…" for 15 seconds after OBS opens before it says the server is off (OBS starts
+    its server after its window), and an OBS password that is empty or has spaces at its ends no longer makes
+    CamelBot retry every second.
+- **Not checked yet:** Restart OBS on a real OBS (tests simulate it), an OBS 30.0 or 30.1 (tests use its file
+  format, read in obs-websocket 5.4.2's source), and the first start on the tester's PC.

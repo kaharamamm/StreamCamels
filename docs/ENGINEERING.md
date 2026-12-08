@@ -12,7 +12,7 @@ React panel it serves.
 | Part | What | Why |
 |---|---|---|
 | Runtime | Node.js 24, TypeScript 7 | One process; `node:sqlite` built in, no native modules to compile |
-| Desktop | Electron 45, electron-builder 26 (NSIS per user; AppImage and .deb for Linux), electron-updater 6.8 | The bot runs in a utility process; the window shows the panel; updates from GitHub Releases |
+| Desktop | Electron 45, electron-builder 26 (NSIS per user; AppImage, .deb and .rpm for Linux), electron-updater 6.8 | The bot runs in a utility process; the window shows the panel; updates from GitHub Releases |
 | Database | SQLite (`node:sqlite`), append-only migrations | One file per channel in the data folder |
 | Web servers | Fastify 5 | Private panel server on 127.0.0.1:3000, public webhook server on 127.0.0.1:3001 |
 | Panel | React 19, Vite 8 | Served by the bot; also the OBS overlays |
@@ -47,9 +47,9 @@ installer, its `.blockmap` and `latest.yml`). Old releases are not needed: the a
 previous release only makes updates smaller (the app then downloads just the changed blocks, using that release's
 blockmap); without it, it downloads the whole installer.
 
-**Linux (test build on the release page, not yet tried on a real Linux PC).** `npm run app:dist:linux` builds
-`release/StreamCamels-<version>-x86_64.AppImage`, `StreamCamels-<version>-amd64.deb` and `latest-linux.yml`; it needs
-Linux, so `.github/workflows/linux.yml` does it on GitHub's Ubuntu machines on every push to `main`, after
+**Linux (test build on the release page, tried on one Linux PC so far).** `npm run app:dist:linux` builds
+`release/StreamCamels-<version>-x86_64.AppImage`, `StreamCamels-<version>-amd64.deb`,
+`StreamCamels-<version>-x86_64.rpm` and `latest-linux.yml`; it needs Linux and `rpmbuild` (Ubuntu's `rpm` package), so `.github/workflows/linux.yml` does it on GitHub's Ubuntu machines on every push to `main`, after
 `npm run check`, and keeps the files as the run's artifact for 14 days. Run the workflow by hand with `release` set
 to a tag (`v0.3.3`) to add them to that release, after `npm run app:release` made it. The app keeps its data in
 `~/.config/StreamCamels`. What differs per system (processes, Steam, OBS, Tailscale, start at login) is in

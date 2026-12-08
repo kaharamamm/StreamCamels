@@ -1,4 +1,4 @@
-# The Linux app (AppImage and .deb), built on GitHub's Ubuntu machines: the checks and tests run on Linux first.
+# The Linux app (AppImage, .deb and .rpm), built on GitHub's Ubuntu machines: the checks and tests run on Linux first.
 # - Every push to main: the files are kept as this run's artifact for 14 days (test builds).
 # - Run by hand with "release" set to a tag (v0.3.3): the files also go onto that GitHub release, where the Linux app
 #   finds its updates (latest-linux.yml). The Windows release script makes the release first.
@@ -33,6 +33,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      # electron-builder makes the .rpm with rpmbuild, from Ubuntu's rpm package.
+      - run: sudo apt-get update && sudo apt-get install -y rpm
       - run: npm run app:dist:linux
       - name: Keep the files
         uses: actions/upload-artifact@v7
@@ -41,6 +43,7 @@ jobs:
           path: |
             release/*.AppImage
             release/*.deb
+            release/*.rpm
             release/latest-linux.yml
           if-no-files-found: error
           retention-days: 14
@@ -49,4 +52,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.release }}
-        run: gh release upload "$TAG" release/*.AppImage release/*.deb release/latest-linux.yml --repo "$GITHUB_REPOSITORY" --clobber
+        run: gh release upload "$TAG" release/*.AppImage release/*.deb release/*.rpm release/latest-linux.yml --repo "$GITHUB_REPOSITORY" --clobber

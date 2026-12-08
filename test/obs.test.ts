@@ -8,8 +8,8 @@ import { cleanValue, dropSections, findProfileDir } from "../src/obs/config.js";
 import { Ini } from "../src/obs/ini.js";
 import { boxOf, placeTo, readTransform } from "../src/obs/layout.js";
 import { OBS_ARGS, ObsLauncher } from "../src/obs/launcher.js";
-import { launchRoot, ObsHelpers, ObsServerOffError, serverOn, websocketFile } from "../src/obs/helpers.js";
-import { obsProblem } from "../src/obs/obs.js";
+import { formatForVersion, globalIniFile, iniServerOn, launchRoot, ObsHelpers, ObsServerOffError, readWebSocketConfig, serverOn, websocketFile } from "../src/obs/helpers.js";
+import { ObsBridge, obsProblem } from "../src/obs/obs.js";
 import { ActivityLog } from "../src/core/activity.js";
 import { openDatabase } from "../src/db/database.js";
 import { SecretStore, SettingsStore } from "../src/settings/settings.js";
@@ -189,7 +189,9 @@ describe("OBS's WebSocket server (issue #1)", () => {
   const made: string[] = [];
   afterAll(() => made.forEach((d) => rmSync(d, { recursive: true, force: true })));
 
-  const setup = (o: { running?: boolean; command?: Command | null; config?: Record<string, unknown>; live?: boolean; closes?: boolean } = {}) => {
+  const setup = (
+    o: { running?: boolean; command?: Command | null; config?: Record<string, unknown>; ini?: string; version?: string | null; listening?: boolean; live?: boolean; closes?: boolean } = {},
+  ) => {
     const home = mkdtempSync(join(tmpdir(), "camelbot-obsws-"));
     made.push(home);
     const native = join(home, ".config", "obs-studio");
@@ -197,6 +199,10 @@ describe("OBS's WebSocket server (issue #1)", () => {
     if (o.config) {
       mkdirSync(join(native, "plugin_config", "obs-websocket"), { recursive: true });
       writeFileSync(websocketFile(native), JSON.stringify(o.config), "utf8");
+    }
+    if (o.ini !== undefined) {
+      mkdirSync(native, { recursive: true });
+      writeFileSync(globalIniFile(native), o.ini, "utf8");
     }
     const db = openDatabase(":memory:");
     const settings = new SettingsStore(db);
@@ -223,10 +229,12 @@ describe("OBS's WebSocket server (issue #1)", () => {
         },
         waitClosed: async () => !state.running,
         command: async () => (o.command === undefined ? { file: "/usr/bin/obs", args: [] } : o.command),
+        version: async () => (o.version === undefined ? "OBS Studio - 32.0.2" : o.version),
+        listening: async () => o.listening ?? true,
       },
     });
     const read = () => JSON.parse(readFileSync(websocketFile(native), "utf8")) as Record<string, unknown>;
-    return { helpers, settings, secrets, state, native, read };
+    return { helpers, settings, secrets, state, native, flatpak, read };
   };
 
   it("writes OBS's settings with the server on before OBS's first start", async () => {
@@ -306,5 +314,110 @@ describe("OBS's WebSocket server (issue #1)", () => {
     expect(await l.launch()).toBe("started");
     expect(await l.launch()).toBe("too-soon");
     expect(await l.launch(true)).toBe("started");
+  });
+
+  it("uses global.ini for OBS 28 to 30.1 and leaves the rest of that file alone", async () => {
+    const ini = `${BOM}[General]\r\nLanguage=tr-TR\r\n\r\n[OBSWebSocket]\r\nFirstLoad=false\r\nServerEnabled=false\r\nServerPort=4456\r\nServerPassword=old-pass\r\n`;
+    const t = setup({ ini });
+    expect(await t.helpers.connect()).toMatch(/server is on/);
+    const out = readFileSync(globalIniFile(t.native), "utf8");
+    expect(out.startsWith(`${BOM}[General]\r\nLanguage=tr-TR\r\n`)).toBe(true);
+    expect(out).toContain("ServerEnabled=true\r\n");
+    expect(out).toContain("ServerPassword=old-pass\r\n");
+    expect(existsSync(websocketFile(t.native))).toBe(false);
+    expect(existsSync(`${globalIniFile(t.native)}.camelbot.bak`)).toBe(true);
+    expect(t.secrets.get("obsPassword")).toBe("old-pass");
+    expect(t.settings.get().obs.port).toBe(4456);
+  });
+
+  it("asks a never-opened OBS its version first, and changes nothing when it cannot tell", async () => {
+    const old = setup({ version: "OBS Studio - 30.0.2" });
+    await old.helpers.connect();
+    expect(existsSync(websocketFile(old.native))).toBe(false);
+    expect(readFileSync(globalIniFile(old.native), "utf8")).toMatch(/\[OBSWebSocket\]\nFirstLoad=false\nServerEnabled=true\nAuthRequired=true\nServerPassword=\S{10,}\n/);
+    const unknown = setup({ version: null });
+    await expect(unknown.helpers.connect()).rejects.toThrow(/which OBS version/);
+    expect(existsSync(websocketFile(unknown.native)) || existsSync(globalIniFile(unknown.native))).toBe(false);
+    expect(unknown.secrets.get("obsPassword")).toBeFalsy();
+    expect(["30.1.2", "OBS Studio - 30.2.0", "33.0.3", "27.2.3", "no version"].map(formatForVersion)).toEqual(["ini", "json", "json", "none", null]);
+    const obs27 = setup({ version: "OBS Studio - 27.2.3" });
+    await expect(obs27.helpers.connect()).rejects.toThrow(/older than OBS 28/);
+    expect(existsSync(globalIniFile(obs27.native))).toBe(false);
+    expect(iniServerOn("[OBSWebSocket]\nServerPassword= keep \n").cfg).toMatchObject({ password: "keep", port: 4455 });
+  });
+
+  it("reads global.ini's section before config.json, as OBS does, with libobs's escapes", async () => {
+    const t = setup({ ini: "[OBSWebSocket]\nFirstLoad=false\nServerEnabled=false\nServerPassword=a\\\\b\n", config: { server_enabled: true, server_password: "stale" } });
+    expect(readWebSocketConfig([t.native])).toMatchObject({ format: "ini", cfg: { enabled: false, password: "a\\b" } });
+    await t.helpers.connect();
+    expect(t.secrets.get("obsPassword")).toBe("a\\b");
+    expect(readFileSync(globalIniFile(t.native), "utf8")).toContain("ServerPassword=a\\\\b\n");
+    expect(t.read().server_password).toBe("stale");
+  });
+
+  it("offers Restart OBS when the settings say on but nothing answers (OBS started before they changed)", async () => {
+    const config = { server_enabled: true, server_port: 4455, auth_required: true, server_password: "obs-pass" };
+    await expect(setup({ running: true, listening: false, config }).helpers.connect()).rejects.toBeInstanceOf(ObsServerOffError);
+    expect(await setup({ running: true, listening: true, config }).helpers.connect()).toMatch(/Connected using/);
+  });
+
+  it("reads only the Flatpak's folder for the Flatpak when an apt OBS left its own", async () => {
+    const t = setup({ command: { file: "/usr/bin/flatpak", args: ["run", "com.obsproject.Studio"] }, config: { server_enabled: true, server_port: 4455, auth_required: true, server_password: "apt-pass" } });
+    await t.helpers.connect();
+    expect(t.secrets.get("obsPassword")).not.toBe("apt-pass");
+    expect(JSON.parse(readFileSync(websocketFile(t.flatpak), "utf8")).server_password).toBe(t.secrets.get("obsPassword"));
+    expect(t.helpers.sync()).toBe(false);
+    expect(t.secrets.get("obsPassword")).not.toBe("apt-pass");
+  });
+
+  it("leaves OBS open when it cannot open it again, and reopens it when turning the server on fails", async () => {
+    const lost = setup({ running: true, command: null, config: { server_enabled: false } });
+    await expect(lost.helpers.restart()).rejects.toThrow(/leaves OBS open/);
+    expect(lost.state.closed).toBe(0);
+    const failing = setup({ running: true, version: null });
+    await expect(failing.helpers.restart()).rejects.toThrow(/which OBS version.*opened again/);
+    expect(failing.state).toMatchObject({ closed: 1, launched: 1 });
+  });
+
+  it("does not retry forever on a password CamelBot cannot store", () => {
+    const empty = setup({ config: { server_enabled: true, server_port: 4455, auth_required: true, server_password: "" } });
+    expect(empty.helpers.sync()).toBe(false);
+    const padded = setup({ config: { server_enabled: true, server_port: 4455, auth_required: true, server_password: " pass " } });
+    expect(padded.helpers.sync()).toBe(true);
+    expect(padded.secrets.get("obsPassword")).toBe("pass");
+    expect(padded.helpers.sync()).toBe(false);
+  });
+
+  it("says 'connecting' while a just-opened OBS starts its server, then 'server off'", async () => {
+    const db = openDatabase(":memory:");
+    const settings = new SettingsStore(db);
+    settings.update("obs", { enabled: true, host: "127.0.0.1" });
+    const t = { now: 1_000_000 };
+    const bridge = new ObsBridge({
+      settings,
+      secrets: new SecretStore(db, new SecretBox("k".repeat(40))),
+      activity: new ActivityLog(db),
+      log: silentLogger(),
+      now: () => t.now,
+      running: async () => true,
+      createClient: () =>
+        ({
+          connect: async () => {
+            throw new Error("connect ECONNREFUSED 127.0.0.1:4455");
+          },
+          disconnect: async () => undefined,
+          on: () => undefined,
+          off: () => undefined,
+          call: async () => ({}),
+        }) as never,
+    });
+    bridge.start();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(bridge.snapshot()).toMatchObject({ connected: false, problem: null, serverOff: false });
+    t.now += 16_000;
+    await bridge.reconnect();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(bridge.snapshot()).toMatchObject({ serverOff: true, problem: expect.stringMatching(/OBS is open/) });
+    await bridge.stop();
   });
 });
