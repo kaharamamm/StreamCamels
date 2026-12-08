@@ -10,7 +10,7 @@ import { LayoutEditor } from "./stream/LayoutEditor";
 import { Overlays } from "./stream/Overlays";
 import { ObsSetup } from "./stream/Setup";
 import { LiveBitrate } from "./stream/LiveBitrate";
-import { OpenObsButton } from "../obsOpen";
+import { FindObsButton, OpenObsButton } from "../obsOpen";
 import { SourceDrawer } from "./stream/SourceDrawer";
 
 function SceneCard({ name, obs, onPick, onRename, onDelete }: { name: string; obs: ObsSnapshot; onPick: () => void; onRename: () => void; onDelete: () => void }) {
@@ -215,7 +215,7 @@ export function Stream() {
             <button type="button" className="btn" aria-pressed={tab === "overlays"} onClick={() => setTab(tab === "overlays" ? "control" : "overlays")}>
               {tab === "overlays" ? "Back to stream" : "Overlays"}
             </button>
-            <OpenObsButton className="btn primary" />
+            {obs?.serverOff ? <FindObsButton className="btn primary" /> : <OpenObsButton className="btn primary" />}
             <button type="button" className="btn" onClick={() => void act("reconnect", {}, "Trying OBS again")}>
               Try again
             </button>

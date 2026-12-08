@@ -1150,3 +1150,22 @@ tests a build first, and the Linux download goes on the release page and in the 
   download, what you need, the Tailscale sign-in, updates, removing it, the data folder), with a "test build" badge
   and a line that it has not been tried on a real Linux PC yet and where to report what breaks. Both go when the
   friend says it works. With the `linux` branch gone, the workflow builds on pushes to `main` only.
+
+## 2026-12-08: OBS's WebSocket server is turned on before OBS opens (issue #1)
+
+GitHub issue #1 (a Linux tester, OBS 32.2.2): on a fresh OBS, StreamCamels opened OBS in the tray with its WebSocket
+server off (OBS's default), so CamelBot never connected, and Find OBS could only help with OBS closed. The tester did
+not see OBS in the tray, opened a second one, and the panel said only "not running, or its server is off".
+
+- **Before opening OBS** (at start, Open OBS, the tray) CamelBot turns the server on in OBS's own settings file
+  (`plugin_config/obs-websocket/config.json`, OBS 30+), and writes that file itself when OBS has never been opened
+  (`first_load: false`, a random password); OBS keeps it on its first start. The Flatpak's settings folder is used for
+  the Flatpak. Only when CamelBot's OBS link is on and points at this PC.
+- **OBS already open:** with its server on, CamelBot takes OBS's own port and password after a failed connection, so
+  OBS opened before StreamCamels (or a changed password) needs no click. With its server off, OBS must restart (it
+  reads the setting only at start): the panel says "OBS is open, but … server is off", the OBS tile shows Find OBS,
+  and Find OBS offers **Restart OBS**. CamelBot closes OBS the way its own close does (Windows: `taskkill` without
+  `/F`; Linux: SIGINT, which OBS 29.1+ answers by saving and closing its window, read in OBS's source), so OBS still
+  asks first while it records; then it turns the server on and opens OBS again. Never while live on Kick. Not
+  chosen: restarting OBS without asking, and SIGTERM (OBS quits without asking).
+- **Not checked yet:** Restart OBS on a real OBS (tests simulate it), and the first start on the tester's PC.

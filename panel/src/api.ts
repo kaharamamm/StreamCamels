@@ -60,6 +60,8 @@ export interface ObsSnapshot {
   configured: boolean;
   connected: boolean;
   problem: string | null;
+  /** OBS is open on this PC but its WebSocket server is off: offer Find OBS. */
+  serverOff?: boolean;
   version: string | null;
   stats: { fps: number; cpu: number; memoryMb: number; diskMb: number; renderMs: number; renderSkipped: number; renderTotal: number } | null;
   stream: { active: boolean; reconnecting: boolean; durationMs: number; kbps: number; skipped: number; total: number; congestion: number } | null;

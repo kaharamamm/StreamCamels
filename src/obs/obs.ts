@@ -16,6 +16,7 @@ import {
   type MonitorType,
   type TransformPreset,
 } from "./inputs.js";
+import { isLocalHost } from "./helpers.js";
 import { boxOf, placeTo, readTransform, type Box } from "./layout.js";
 
 export interface ObsSource {
@@ -48,6 +49,8 @@ export interface ObsSnapshot {
   connected: boolean;
   /** Why it is not connected, in plain words. */
   problem: string | null;
+  /** Not connected but OBS's program is open on this PC (its WebSocket server is off): the panel offers Find OBS. */
+  serverOff?: boolean;
   version: string | null;
   stats: { fps: number; cpu: number; memoryMb: number; diskMb: number; renderMs: number; renderSkipped: number; renderTotal: number } | null;
   stream: { active: boolean; reconnecting: boolean; durationMs: number; kbps: number; skipped: number; total: number; congestion: number } | null;
@@ -100,6 +103,10 @@ export interface ObsBridgeDeps {
   now?: () => number;
   /** Tests pass a fake client. */
   createClient?: () => Client;
+  /** Is OBS's program open on this PC? Tells "not running" from "server off" (issue #1). */
+  running?: () => Promise<boolean>;
+  /** Takes the port and password from OBS's own settings on this PC when they differ; true when they did. */
+  sync?: () => boolean;
   pollMs?: number;
 }
 
@@ -132,11 +139,18 @@ function empty(configured: boolean, problem: string | null): ObsSnapshot {
   };
 }
 
-/** Plain-words reason for a failed connection. */
-export function obsProblem(err: unknown, hasPassword: boolean): string {
-  const authFailed =
-    (err instanceof OBSWebSocketError && [4007, 4008, 4009].includes(err.code)) || /authentication/i.test((err as Error | undefined)?.message ?? "");
-  if (authFailed) return hasPassword ? "OBS refused the WebSocket password. Check it in Settings." : "OBS needs its WebSocket password (Settings, or OBS_WEBSOCKET_PASSWORD in .env).";
+/** OBS refused the password (or wants one): not a closed OBS. */
+const authFailed = (err: unknown): boolean =>
+  (err instanceof OBSWebSocketError && [4007, 4008, 4009].includes(err.code)) || /authentication/i.test((err as Error | undefined)?.message ?? "");
+
+/**
+ * Plain-words reason for a failed connection. `running`: whether OBS's program is open on this PC (null: unknown, or
+ * OBS on another PC).
+ */
+export function obsProblem(err: unknown, hasPassword: boolean, running: boolean | null = null): string {
+  if (authFailed(err)) return hasPassword ? "OBS refused the WebSocket password. Settings → OBS → Find OBS reads it again." : "OBS needs its WebSocket password: Settings → OBS → Find OBS reads it from OBS.";
+  if (running === true) return "OBS is open, but CamelBot cannot reach its WebSocket server (it is off). Settings → OBS → Find OBS turns it on.";
+  if (running === false) return "OBS is not running. Open OBS starts it.";
   return "OBS is not running, or its WebSocket server is off (Tools → WebSocket Server Settings).";
 }
 
@@ -259,10 +273,14 @@ export class ObsBridge {
       this.d.activity.add("obs", `Connected to OBS (WebSocket ${this.snap.version ?? "?"})`);
       this.d.log.info({ version: this.snap.version }, "OBS connected");
     } catch (err) {
-      const problem = obsProblem(err, Boolean(this.d.secrets.get("obsPassword")));
+      // OBS opened before StreamCamels, or its password changed: take OBS's own port and password and try again soon.
+      const synced = isLocalHost(cfg.host) && (this.d.sync?.() ?? false);
+      const running = this.d.running && isLocalHost(cfg.host) && !authFailed(err) ? await this.d.running().catch(() => null) : null;
+      const problem = obsProblem(err, Boolean(this.d.secrets.get("obsPassword")), running);
       if (this.snap.problem !== problem) this.d.log.info({ err: (err as Error).message }, "OBS not reachable");
-      this.snap = empty(true, problem);
+      this.snap = { ...empty(true, problem), serverOff: running === true && !synced };
       this.emit(true);
+      if (synced) this.retryMs = 1000;
       this.scheduleRetry();
     } finally {
       this.connecting = false;

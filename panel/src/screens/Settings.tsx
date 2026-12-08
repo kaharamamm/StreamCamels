@@ -10,7 +10,7 @@ import { useLive, useNow } from "../store";
 import { DotaSettings } from "./settings/DotaSettings";
 import { WakeWords } from "./settings/WakeWords";
 import { KickSiteRow } from "./settings/KickSite";
-import { OpenObsButton } from "../obsOpen";
+import { FindObsButton, OpenObsButton } from "../obsOpen";
 import { ChatLinesSection } from "./settings/ChatLines";
 import { ChannelRows, SignOut, UpdateRows } from "./settings/AppRows";
 import { Field, Num, Section, SecretRow, Seg, minutesText, useDraft, type Role, type SecretName, type Source } from "./settings/parts";
@@ -438,7 +438,7 @@ export function Settings() {
               <Field label="Connect to OBS">
                 <span className="row" style={{ gap: 10 }}>
                   <Toggle checked={o.enabled} onChange={(v) => obs.set({ enabled: v })} label="" />
-                  <FindObs onDone={() => {
+                  <FindObsButton onDone={() => {
                     obs.reset();
                     loadSys();
                   }} />
@@ -558,28 +558,5 @@ export function Settings() {
         />
       ) : null}
     </main>
-  );
-}
-
-/** Reads OBS's own WebSocket settings (port, password) and connects CamelBot with them. */
-function FindObs({ onDone }: { onDone: () => void }) {
-  const { notify } = useLive();
-  const [working, setWorking] = useState(false);
-  const go = async () => {
-    setWorking(true);
-    try {
-      const r = await api<{ message: string }>("/api/obs/connect-auto", { method: "POST", body: {} });
-      notify(r.message);
-      onDone();
-    } catch (err) {
-      notify((err as Error).message, true);
-    } finally {
-      setWorking(false);
-    }
-  };
-  return (
-    <button type="button" className="btn small" disabled={working} onClick={() => void go()}>
-      {working ? "Looking…" : "Find OBS"}
-    </button>
   );
 }

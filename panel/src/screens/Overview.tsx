@@ -6,7 +6,7 @@ import { ago, clock, compact, modelName, money, thousands, timeOf } from "../for
 import { NowPlaying, useSongs } from "../songs";
 import { useSceneImage } from "./stream/parts";
 import { sentenceOf, type EventsPage, type StreamEvent } from "./Events";
-import { OpenObsButton } from "../obsOpen";
+import { FindObsButton, OpenObsButton } from "../obsOpen";
 import { useChatRail, useLive, useNow } from "../store";
 
 interface Summary {
@@ -197,7 +197,9 @@ export function Overview() {
           ? "wrong OBS password"
           : /password/i.test(obs.problem)
             ? "needs OBS password"
-            : "OBS not running"
+            : obs.serverOff
+              ? "OBS server off"
+              : "OBS not running"
         : "connecting…";
   const obsTitle = obs?.problem ?? obsNote;
   // OBS is simply not open: the tile offers to open it (or download it).
@@ -224,7 +226,9 @@ export function Overview() {
     },
     obsClosed
       ? { label: "OBS", value: "Closed", note: "", title: obsTitle, action: <OpenObsButton className="btn primary small" /> }
-      : {
+      : !obsOk && obs?.serverOff
+        ? { label: "OBS", value: "Off", note: "server off", title: obsTitle, tone: "warn" as const, action: <FindObsButton className="btn primary small" /> }
+        : {
           label: "OBS",
           value: obsOk && obs?.stats ? `${Math.round(obs.stats.fps)} fps` : obsOk ? "…" : "Off",
           note: obsOk && obs?.stats ? `CPU ${obs.stats.cpu}%${obs.scene ? ` · ${obs.scene}` : ""}` : obsNote,

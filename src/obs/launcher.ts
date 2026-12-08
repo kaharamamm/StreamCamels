@@ -40,7 +40,7 @@ export class ObsLauncher {
     this.running = tools.running ?? (() => processRunning("obs"));
   }
 
-  private get supported(): boolean {
+  get supported(): boolean {
     return this.platform === "win32" || this.platform === "linux";
   }
 
@@ -55,11 +55,12 @@ export class ObsLauncher {
     return this.running();
   }
 
-  async launch(): Promise<LaunchResult> {
+  /** `force`: right after CamelBot closed OBS itself (Restart OBS), so the one-minute guard does not apply. */
+  async launch(force = false): Promise<LaunchResult> {
     if (!this.supported) return "unsupported";
     if (await this.isRunning()) return "running";
     // OBS takes a few seconds to open; never start it twice.
-    if (this.now() - this.lastLaunch < 60_000) return "too-soon";
+    if (!force && this.now() - this.lastLaunch < 60_000) return "too-soon";
     const cmd = await this.find().catch(() => null);
     if (!cmd) return "not-installed";
     try {

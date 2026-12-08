@@ -109,6 +109,27 @@ export async function processPath(program: Program): Promise<string | null> {
   return ok && out ? out.split(/\r?\n/)[0]!.trim() || null : null;
 }
 
+/**
+ * Asks a program to close the way its own close button does; never forced. Windows sends its windows a close message
+ * (taskkill without /F); Linux sends SIGINT, which OBS (since 29.1) answers by saving and closing its window, so it
+ * still asks first while it streams or records. Returns an error text, or null.
+ */
+export async function closeProgram(program: Program): Promise<string | null> {
+  if (isLinux()) {
+    for (const pid of linuxPids(IMAGES[program].linux)) {
+      try {
+        process.kill(Number(pid), "SIGINT");
+      } catch {
+        /* it ended meanwhile, or belongs to someone else */
+      }
+    }
+    return null;
+  }
+  if (!isWindows()) return "Only on Windows and Linux.";
+  const r = await run("taskkill", ["/IM", IMAGES[program].win32]);
+  return r.ok ? null : r.out || "taskkill failed";
+}
+
 /** Linux: where a command on PATH is (the desktop session's PATH, plus the folders Ubuntu puts programs in), or null. */
 export function which(name: string, path = process.env.PATH ?? ""): string | null {
   const dirs = [...path.split(delimiter), "/usr/bin", "/usr/games", "/usr/local/bin", "/snap/bin", "/var/lib/flatpak/exports/bin"];

@@ -9,7 +9,7 @@ import { ChatLog, type SayMeta } from "./core/chatLog.js";
 import { ObsLauncher, type LaunchResult } from "./obs/launcher.js";
 import { AlertCenter } from "./overlays/alerts.js";
 import { ObsBridge } from "./obs/obs.js";
-import { ObsConfig } from "./obs/config.js";
+import { ObsConfig, obsRootCandidates } from "./obs/config.js";
 import { LiveBitrate } from "./obs/bitrate.js";
 import { ObsHelpers } from "./obs/helpers.js";
 import { ScriptLoader } from "./obs/scripts.js";
@@ -88,6 +88,7 @@ import { OpenDota } from "./dota/opendota.js";
 import { SteamWeb } from "./dota/steam.js";
 import { buildPrivateServer, buildPublicServer, type StatusInfo } from "./server.js";
 import type { Services } from "./services.js";
+import { processRunning } from "./util/platform.js";
 import { SecretBox } from "./util/secretBox.js";
 import { DiscordBot } from "./discord/discord.js";
 import { SpeechToText } from "./discord/stt.js";
@@ -755,7 +756,14 @@ export class CamelBot {
       this.recordStreamEvent(e.type, e.payload, wasLive, e.messageId);
     });
 
-    this.obs = new ObsBridge({ settings: this.settings, secrets: this.secrets, activity: this.activity, log: this.log, now: this.now });
+    this.obs = new ObsBridge({
+      settings: this.settings,
+      secrets: this.secrets,
+      activity: this.activity,
+      log: this.log,
+      now: this.now,
+      ...(opts.obs === false ? {} : { running: () => processRunning("obs"), sync: () => this.obsHelpers.sync() }),
+    });
     this.obsLauncher = new ObsLauncher(this.log, this.now, opts.obs === false ? "test" : process.platform, { find: () => this.obsHelpers.obsCommand() });
     this.obsConfig = new ObsConfig({ obs: this.obs, settings: this.settings, activity: this.activity, log: this.log, now: this.now });
     this.liveBitrate = new LiveBitrate({
@@ -789,7 +797,15 @@ export class CamelBot {
       activity: this.activity,
       log: this.log,
     });
-    this.obsHelpers = new ObsHelpers({ roots: () => this.obsConfig.roots(), settings: this.settings, secrets: this.secrets, activity: this.activity, log: this.log });
+    this.obsHelpers = new ObsHelpers({
+      roots: () => obsRootCandidates(),
+      settings: this.settings,
+      secrets: this.secrets,
+      activity: this.activity,
+      log: this.log,
+      isLive: () => this.live.isLive,
+      launch: () => this.openObs(true),
+    });
     this.launchOption = new LaunchOption({ steamRoot: steamInstallRoot, activity: this.activity, log: this.log });
     this.dotaSettings = new DotaSettingsCopy({
       steamRoot: steamInstallRoot,
@@ -1522,9 +1538,13 @@ export class CamelBot {
     );
   }
 
-  /** Opens OBS minimized to the tray: the Open OBS buttons, the tray, and once when StreamCamels starts. */
-  async openObs(): Promise<LaunchResult> {
-    const result = await this.obsLauncher.launch();
+  /**
+   * Opens OBS minimized to the tray: the Open OBS buttons, the tray, and once when StreamCamels starts. OBS's WebSocket
+   * server is turned on first, so CamelBot can connect (issue #1). `force`: Restart OBS, right after closing it.
+   */
+  async openObs(force = false): Promise<LaunchResult> {
+    if (this.obsLauncher.supported) await this.obsHelpers.prepareLaunch();
+    const result = await this.obsLauncher.launch(force);
     if (result === "started") {
       // OBS needs a few seconds before its WebSocket server answers.
       for (const ms of [6000, 12_000, 20_000]) setTimeout(() => !this.obs.snapshot().connected && void this.obs.reconnect(), ms).unref();

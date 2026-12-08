@@ -3,7 +3,7 @@ import { api } from "../api";
 import { Toggle } from "../components";
 import { CHAT_LANGUAGES, languageLabel } from "../format";
 import { useChatLines } from "../lines";
-import { OBS_DOWNLOAD, OpenObsButton } from "../obsOpen";
+import { FindObsButton, OBS_DOWNLOAD, OpenObsButton } from "../obsOpen";
 import { useLive } from "../store";
 import { channelName } from "./settings/AppRows";
 import { KEY_HELP, KICK_DEVELOPER, KICK_SECURITY, type SecretName, type Source } from "./settings/parts";
@@ -287,7 +287,6 @@ export function Setup({ onClose }: { onClose: () => void }) {
   const [open, setOpen] = useState<Record<number, boolean>>({});
   const [skipped4, setSkipped4] = useState(() => localStorage.getItem(STEP4_SKIPPED) === "1");
   const [address, setAddress] = useState<string | null>(null);
-  const [connecting, setConnecting] = useState(false);
   const lines = useChatLines();
 
   const load = useCallback(() => {
@@ -341,18 +340,6 @@ export function Setup({ onClose }: { onClose: () => void }) {
       await api(`/api/settings/${group}`, { method: "PATCH", body: patch });
     } catch (err) {
       notify((err as Error).message, true);
-    }
-  };
-
-  const connectObs = async () => {
-    setConnecting(true);
-    try {
-      const r = await api<{ message: string }>("/api/obs/connect-auto", { method: "POST", body: {} });
-      notify(r.message);
-    } catch (err) {
-      notify((err as Error).message, true);
-    } finally {
-      setConnecting(false);
     }
   };
 
@@ -682,9 +669,7 @@ export function Setup({ onClose }: { onClose: () => void }) {
               {obsOk ? null : (
                 <>
                   <OpenObsButton className="btn small" />
-                  <button type="button" className="btn small primary" disabled={connecting} onClick={() => void connectObs()}>
-                    {connecting ? "Connecting…" : "Connect"}
-                  </button>
+                  <FindObsButton className="btn small primary" label="Connect" busyLabel="Connecting…" />
                 </>
               )}
             </div>

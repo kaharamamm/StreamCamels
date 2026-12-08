@@ -227,13 +227,13 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * Windows; on Linux ~/.config (or $XDG_CONFIG_HOME) for OBS from apt, and the Flatpak's own folder.
  */
 export function obsRoots(env: NodeJS.ProcessEnv = process.env, platform: string = process.platform, home = homedir()): string[] {
-  const places =
-    platform === "linux"
-      ? [join(env.XDG_CONFIG_HOME || join(home, ".config"), "obs-studio"), join(home, ".var", "app", "com.obsproject.Studio", "config", "obs-studio")]
-      : env.APPDATA
-        ? [join(env.APPDATA, "obs-studio")]
-        : [];
-  return places.filter((root) => existsSync(join(root, "basic", "profiles")));
+  return obsRootCandidates(env, platform, home).filter((root) => existsSync(join(root, "basic", "profiles")));
+}
+
+/** Every place OBS keeps its settings on this system, whether or not OBS has been opened yet (Linux: the usual one, then the Flatpak's). */
+export function obsRootCandidates(env: NodeJS.ProcessEnv = process.env, platform: string = process.platform, home = homedir()): string[] {
+  if (platform === "linux") return [join(env.XDG_CONFIG_HOME || join(home, ".config"), "obs-studio"), join(home, ".var", "app", "com.obsproject.Studio", "config", "obs-studio")];
+  return env.APPDATA ? [join(env.APPDATA, "obs-studio")] : [];
 }
 
 /** Does this encoder fit the PC's graphics cards, system and OBS version? */

@@ -1,13 +1,20 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { outputFor, parseGpus, recommend, type PcInfo } from "../src/obs/autoSetup.js";
 import { nextBitrate } from "../src/obs/bitrate.js";
 import { cleanValue, dropSections, findProfileDir } from "../src/obs/config.js";
 import { Ini } from "../src/obs/ini.js";
 import { boxOf, placeTo, readTransform } from "../src/obs/layout.js";
 import { OBS_ARGS, ObsLauncher } from "../src/obs/launcher.js";
+import { launchRoot, ObsHelpers, ObsServerOffError, serverOn, websocketFile } from "../src/obs/helpers.js";
+import { obsProblem } from "../src/obs/obs.js";
+import { ActivityLog } from "../src/core/activity.js";
+import { openDatabase } from "../src/db/database.js";
+import { SecretStore, SettingsStore } from "../src/settings/settings.js";
+import { SecretBox } from "../src/util/secretBox.js";
+import type { Command } from "../src/util/platform.js";
 import { silentLogger } from "../src/logger.js";
 
 const BOM = String.fromCharCode(0xfeff);
@@ -175,5 +182,129 @@ describe("Opening OBS", () => {
     expect(await none.l.launch()).toBe("not-installed");
     expect(await launcher({ exe: "obs64.exe", fails: true }).l.launch()).toBe("failed");
     expect(await new ObsLauncher(silentLogger(), Date.now, "darwin").launch()).toBe("unsupported");
+  });
+});
+
+describe("OBS's WebSocket server (issue #1)", () => {
+  const made: string[] = [];
+  afterAll(() => made.forEach((d) => rmSync(d, { recursive: true, force: true })));
+
+  const setup = (o: { running?: boolean; command?: Command | null; config?: Record<string, unknown>; live?: boolean; closes?: boolean } = {}) => {
+    const home = mkdtempSync(join(tmpdir(), "camelbot-obsws-"));
+    made.push(home);
+    const native = join(home, ".config", "obs-studio");
+    const flatpak = join(home, ".var", "app", "com.obsproject.Studio", "config", "obs-studio");
+    if (o.config) {
+      mkdirSync(join(native, "plugin_config", "obs-websocket"), { recursive: true });
+      writeFileSync(websocketFile(native), JSON.stringify(o.config), "utf8");
+    }
+    const db = openDatabase(":memory:");
+    const settings = new SettingsStore(db);
+    const secrets = new SecretStore(db, new SecretBox("k".repeat(40)));
+    const state = { running: o.running ?? false, closed: 0, launched: 0 };
+    const helpers = new ObsHelpers({
+      roots: () => [native, flatpak],
+      settings,
+      secrets,
+      activity: new ActivityLog(db),
+      log: silentLogger(),
+      isLive: () => o.live ?? false,
+      launch: async () => {
+        state.launched++;
+        state.running = true;
+        return "started";
+      },
+      tools: {
+        running: async () => state.running,
+        close: async () => {
+          state.closed++;
+          if (o.closes !== false) state.running = false;
+          return null;
+        },
+        waitClosed: async () => !state.running,
+        command: async () => (o.command === undefined ? { file: "/usr/bin/obs", args: [] } : o.command),
+      },
+    });
+    const read = () => JSON.parse(readFileSync(websocketFile(native), "utf8")) as Record<string, unknown>;
+    return { helpers, settings, secrets, state, native, read };
+  };
+
+  it("writes OBS's settings with the server on before OBS's first start", async () => {
+    const t = setup();
+    expect(await t.helpers.connect()).toMatch(/server is on/);
+    const j = t.read();
+    expect(j).toMatchObject({ server_enabled: true, auth_required: true, first_load: false, server_port: 4455 });
+    expect(String(j.server_password).length).toBeGreaterThan(10);
+    expect(t.secrets.get("obsPassword")).toBe(j.server_password);
+    expect(t.settings.get().obs).toMatchObject({ enabled: true, host: "127.0.0.1", port: 4455 });
+  });
+
+  it("turns a closed OBS's server on and keeps its own port and password", async () => {
+    const t = setup({ config: { server_enabled: false, server_port: 4460, auth_required: true, server_password: "own-pass", alerts_enabled: true } });
+    await t.helpers.connect();
+    expect(t.read()).toMatchObject({ server_enabled: true, server_port: 4460, server_password: "own-pass", alerts_enabled: true });
+    expect(existsSync(`${websocketFile(t.native)}.camelbot.bak`)).toBe(true);
+    expect(t.secrets.get("obsPassword")).toBe("own-pass");
+    expect(t.settings.get().obs.port).toBe(4460);
+  });
+
+  it("offers Restart OBS when OBS is open with its server off, and restarts it", async () => {
+    const t = setup({ running: true, config: { server_enabled: false, server_port: 4455, server_password: "" } });
+    const err = await t.helpers.connect().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ObsServerOffError);
+    expect((err as ObsServerOffError).code).toBe("obs-server-off");
+    expect(await t.helpers.restart()).toMatch(/restarted/);
+    expect(t.state).toMatchObject({ closed: 1, launched: 1, running: true });
+    expect(t.read().server_enabled).toBe(true);
+  });
+
+  it("never closes OBS while live, and says so when OBS does not close", async () => {
+    const live = setup({ running: true, live: true, config: { server_enabled: false } });
+    await expect(live.helpers.restart()).rejects.toThrow(/live on Kick/);
+    expect(live.state.closed).toBe(0);
+    const stuck = setup({ running: true, closes: false, config: { server_enabled: false } });
+    await expect(stuck.helpers.restart()).rejects.toThrow(/did not close/);
+    expect(stuck.state.launched).toBe(0);
+  });
+
+  it("prepares OBS before opening it only when OBS is closed and on this PC", async () => {
+    const open = setup({ running: true });
+    await open.helpers.prepareLaunch();
+    expect(existsSync(websocketFile(open.native))).toBe(false);
+    const remote = setup();
+    remote.settings.update("obs", { host: "192.168.1.20" });
+    await remote.helpers.prepareLaunch();
+    expect(existsSync(websocketFile(remote.native))).toBe(false);
+    const closed = setup();
+    await closed.helpers.prepareLaunch();
+    expect(closed.read().server_enabled).toBe(true);
+  });
+
+  it("takes OBS's own password when OBS was open before StreamCamels", () => {
+    const t = setup({ running: true, config: { server_enabled: true, server_port: 4455, auth_required: true, server_password: "obs-pass" } });
+    expect(t.helpers.sync()).toBe(true);
+    expect(t.secrets.get("obsPassword")).toBe("obs-pass");
+    expect(t.helpers.sync()).toBe(false);
+  });
+
+  it("says OBS is missing, picks the Flatpak's folder for the Flatpak, and tells closed from server off", async () => {
+    await expect(setup({ command: null }).helpers.connect()).rejects.toThrow(/not on this PC/);
+    const roots = ["/h/.config/obs-studio", "/h/.var/app/com.obsproject.Studio/config/obs-studio"];
+    expect(launchRoot({ file: "/usr/bin/flatpak", args: ["run", "com.obsproject.Studio"] }, roots)).toBe(roots[1]);
+    expect(launchRoot({ file: "/usr/bin/obs", args: [] }, roots)).toBe(roots[0]);
+    expect(launchRoot(null, ["C:/Users/u/AppData/Roaming/obs-studio"])).toBe("C:/Users/u/AppData/Roaming/obs-studio");
+    expect(serverOn({ server_password: "keep" }).server_password).toBe("keep");
+    const refused = new Error("connect ECONNREFUSED 127.0.0.1:4455");
+    expect(obsProblem(refused, true, true)).toMatch(/OBS is open/);
+    expect(obsProblem(refused, true, false)).toMatch(/not running/);
+    expect(obsProblem(refused, true, null)).toMatch(/not running, or/);
+  });
+
+  it("opens OBS again right after Restart OBS closed it", async () => {
+    const opened: string[] = [];
+    const l = new ObsLauncher(silentLogger(), () => 1_000_000, "linux", { find: async () => ({ file: "obs", args: [] }), open: (c) => opened.push(c.file), running: async () => false });
+    expect(await l.launch()).toBe("started");
+    expect(await l.launch()).toBe("too-soon");
+    expect(await l.launch(true)).toBe("started");
   });
 });

@@ -15,7 +15,8 @@ async function answer(reply: FastifyReply, fn: () => Promise<unknown>): Promise<
   try {
     return await fn();
   } catch (err) {
-    return reply.code(409).send({ error: (err as Error).message });
+    const code = (err as { code?: unknown }).code;
+    return reply.code(409).send({ error: (err as Error).message, ...(typeof code === "string" ? { code } : {}) });
   }
 }
 
@@ -26,6 +27,8 @@ export function registerObsSetup(app: FastifyInstance, d: ObsSetupDeps): void {
   // One-click setup: the bitrate script, the WebSocket connection, and letting CamelBot open OBS.
   app.post("/api/obs/script/load", async (_req, reply) => answer(reply, async () => ({ message: await d.scripts.load() })));
   app.post("/api/obs/connect-auto", async (_req, reply) => answer(reply, async () => ({ message: await d.helpers.connect() })));
+  // Find OBS met an open OBS with its server off: close it, turn the server on, open it again (issue #1).
+  app.post("/api/obs/restart", async (_req, reply) => answer(reply, async () => ({ message: await d.helpers.restart() })));
 
   app.post<{ Params: { part: string }; Body: Record<string, unknown> | undefined }>("/api/obs/config/:part", async (req, reply) => {
     const b = req.body ?? {};

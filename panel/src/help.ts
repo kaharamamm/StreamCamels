@@ -17,7 +17,7 @@ export const SCREEN_HELP: Record<string, HelpEntry> = {
     title: "Overview",
     body: [
       "Everything at a glance: the stream's health (viewers, bitrate, dropped frames, OBS), what OBS is sending right now with the stream's title and category under it, the song playing, today on Kick (follows, subs, KICKs, chat), CamelBot's state and the last things that happened.",
-      "When OBS is closed, the OBS tile has Open OBS (minimized to the tray), or Download OBS when OBS is not on this PC.",
+      "When OBS is closed, the OBS tile has Open OBS (minimized to the tray), or Download OBS when OBS is not on this PC. When OBS is open but its WebSocket server is off, the tile says Server off and has Find OBS.",
       "Click a tile to jump to its screen. The live chat on the right is the real Kick chat; you can write in it as CamelBot. Hide it with Hide; bring it back with Show chat.",
       "Last stream shows the recap of your previous streams: length, peak viewers, follows, subs, gifts, KICKs, Dota record and the most active chatters.",
     ],
@@ -29,7 +29,7 @@ export const SCREEN_HELP: Record<string, HelpEntry> = {
       "Control OBS from here: go live, record, switch scenes, mute sources, and see the stream's health.",
       "Move sources (above the picture) lets you drag and resize sources like in OBS; changes show on stream at once.",
       "Overlays has the alert and chat-box pages to put in OBS as Browser sources. OBS setup has every stream setting of OBS (where it streams, encoder, video, audio, network, recording) and a check that sets OBS up for Kick by itself.",
-      "Needs OBS open with its WebSocket server on (Settings → OBS). StreamCamels opens OBS, minimized to the tray, once when it starts; if you close OBS it stays closed until you press Open OBS (here, on Overview, in Settings → OBS or in the tray icon's menu).",
+      "Needs OBS open with its WebSocket server on. StreamCamels turns the server on itself before it opens OBS, minimized to the tray, once when it starts; if you close OBS it stays closed until you press Open OBS (here, on Overview, in Settings → OBS or in the tray icon's menu). OBS opened before StreamCamels is found too: CamelBot reads its password from OBS.",
     ],
   },
   Chat: {
@@ -252,7 +252,7 @@ export const SECTION_HELP: Record<string, HelpEntry> = {
   obs: {
     title: "OBS",
     body: [
-      "CamelBot controls OBS through OBS's WebSocket server. Find OBS (next to Connect to OBS) reads the port and password from OBS itself; if the server is off, close OBS and press it again and CamelBot turns it on.",
+      "CamelBot controls OBS through OBS's WebSocket server. Find OBS (next to Connect to OBS) reads the port and password from OBS itself and turns the server on, even before OBS's first start. If OBS is already open with the server off, Find OBS offers Restart OBS: CamelBot closes OBS (it asks first while it records), turns the server on and opens it again. Never while you are live on Kick.",
       "Needed for the Stream screen, scene switching and the stream-health tiles.",
     ],
   },
@@ -472,7 +472,9 @@ export const FIELD_HELP: Record<string, HelpEntry> = {
   },
   OBS: {
     title: "Open OBS",
-    body: ["Opens OBS minimized to the tray and connects to it. When OBS is not on this PC, the button is Download OBS (obsproject.com in your browser); press it again after installing."],
+    body: [
+      "Opens OBS minimized to the tray (look for its icon {{near the clock|in the system tray}}) and connects to it, with OBS's WebSocket server turned on first. When OBS is not on this PC, the button is Download OBS (obsproject.com in your browser); press it again after installing.",
+    ],
   },
   "Thank in chat": {
     title: "Thank in chat",
@@ -1139,7 +1141,7 @@ export const TROUBLE: Array<[string, string]> = [
   ["Chat modes, gamba, polls or pins fail with “may not be a moderator”", "CamelBot must be a moderator in your channel (on kick.com: /mod CamelBot)."],
   ["Nobody gets answers", "Check AI replies at the top is on, Settings → AI and keys has a Claude key, and Overview shows Kick events arriving."],
   ["“Kick events: none received yet”", "The Funnel address must be reachable; restart CamelBot. Kick sends follows, subs and chat only to that address."],
-  ["The Stream screen is empty", "OBS is closed or CamelBot cannot reach it: Settings → OBS → Find OBS."],
+  ["The Stream screen is empty", "OBS is closed or CamelBot cannot reach it. Closed: Open OBS. Open but its server is off: Find OBS, then Restart OBS. OBS may be hidden in the tray, so check there before opening it again."],
   ["Dota is not detected", "Settings → Dota: Connect Dota and Add the launch option, then restart Dota."],
   ["A change does not show", "Screens update by themselves; if one looks stuck, press F5."],
   ["A donation shows or sounds twice", "BynoGame's own alert is still in OBS next to CamelBot's: Donations → Donation alert → Hide it in OBS (or Turn it off, when it is hidden but still running)."],
