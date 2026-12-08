@@ -8,11 +8,8 @@ interface About {
   parts: number | null;
 }
 
-/**
- * The studio's site (MCVC Games), shown as mcvcgames.com. Until that domain points at the site the link opens its
- * GitHub Pages address, which forwards to mcvcgames.com once the domain is set up there.
- */
-export const STUDIO_SITE = "https://mcvcgames.github.io/";
+/** The studio's site (MCVC Games). */
+export const STUDIO_SITE = "https://mcvcgames.com/";
 /** Ahmet Kadir Zengin's own site. */
 const PERSONAL_SITE = "https://ahmetkadirzengin.com/";
 /** StreamCamels' code and downloads. */
@@ -58,10 +55,10 @@ export function AboutPart() {
         </div>
 
         <div className="about-card">
-          <img className="about-logo" src="/brand/mcvc-games.png" alt="MCVC Games logo" width={88} height={88} />
+          {/* The studio's logo (the same file as on mcvcgames.com) spells its name. */}
+          <img className="about-logo" src="/brand/mcvc-games.svg" alt="MCVC Games" width={122} height={54} />
           <div className="stack" style={{ gap: 2 }}>
             <span className="tile-label">Made by</span>
-            <strong className="about-name">MCVC Games</strong>
             <a href={STUDIO_SITE} target="_blank" rel="noreferrer">
               mcvcgames.com
             </a>

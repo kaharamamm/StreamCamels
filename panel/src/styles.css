@@ -3758,8 +3758,7 @@ a.via:hover {
   overflow-wrap: anywhere;
 }
 .about-logo {
-  border-radius: 8px;
-  object-fit: cover;
+  height: auto;
 }
 .about-name {
   font-size: 18px;

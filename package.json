@@ -4,7 +4,7 @@
   "description": "StreamCamels: a desktop app for Kick streamers, with CamelBot, a chat bot for Kick and Discord.",
   "author": "Ahmet Kadir Zengin (MCVC Games)",
   "license": "SEE LICENSE IN LICENSE",
-  "homepage": "https://mcvcgames.github.io/",
+  "homepage": "https://mcvcgames.com/",
   "main": "dist/desktop/main.cjs",
   "private": true,
   "type": "module",

@@ -166,6 +166,6 @@ behind each choice are in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Made by
 
-**MCVC Games** ([mcvcgames.com](https://mcvcgames.github.io/)) · **Ahmet Kadir Zengin**
+**MCVC Games** ([mcvcgames.com](https://mcvcgames.com/)) · **Ahmet Kadir Zengin**
 ([ahmetkadirzengin.com](https://ahmetkadirzengin.com/)). The icon is Kaharamamm, the studio's
 mascot.

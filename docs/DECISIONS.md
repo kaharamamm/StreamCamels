@@ -1229,3 +1229,17 @@ English, and approved the built design ("Yes, build it", 8 Dec 2026).
 - **Not made yet:** guides for Streamlabs and StreamElements tokens, Tailscale (first start's step 1 has its own
   checklist) and the Dota launch option (a button does it). Sites change their pages: when one does, the pictures are
   taken again the same way and the checked date moves.
+
+## 2026-12-08: The studio's new logo, and mcvcgames.com linked directly
+
+The owner: "Also update our Made by MCVC Games part, we changed the logo and such."
+
+- **The logo:** About's Made by card shows the studio's new logo, the same `mcvc-games-logo.svg` as on mcvcgames.com
+  (off-white MCVC over a yellow GAMES plate), in place of the old painted one (`panel/public/brand/mcvc-games.png`,
+  removed). The logo spells the studio's name, so the card no longer repeats "MCVC Games" in bold; the footer still
+  says "© 2026 MCVC Games · Ahmet Kadir Zengin".
+- **The link:** mcvcgames.com now reaches the studio's site (its GitHub Pages has the domain since 8 Dec 2026), so
+  About, the README and `homepage` in package.json link https://mcvcgames.com/ instead of mcvcgames.github.io (the
+  7 Dec choice under "Links" above).
+- **Not changed:** the app icon (Kaharamamm, the studio's mascot), the licence's name, and the site's tagline, which
+  About does not show.
