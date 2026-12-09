@@ -1298,3 +1298,8 @@ its loading or not".
   creeps toward the end of the step's share while the step lasts, and never goes back. Opening another channel and
   CamelBot starting again after a crash show it from the start. Reduced motion: no breathing, ring or sliding text.
   Tests: `test/loadProgress.test.ts`.
+- **Released in 0.3.5 (9 Dec 2026)** with the Linux files, from one commit. The read-through before the build fixed
+  one thing: the error catcher could itself fail on a thrown value that is not an Error. The owner's StreamCamels went
+  from 0.3.4 to 0.3.5 by installing the release's installer over it (29 seconds, the 9,900 loose files removed); his
+  data folder was not touched (every table the same before and after) and CamelBot started signed in, with OBS and
+  the donations connected.
