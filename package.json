@@ -84,7 +84,7 @@
       "THIRD-PARTY-NOTICES.txt",
       "package.json"
     ],
-    "asar": false,
+    "asar": true,
     "publish": [
       {
         "provider": "github",

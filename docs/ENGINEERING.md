@@ -30,7 +30,8 @@ React panel it serves.
 the licence page and Start menu and desktop shortcuts. The app keeps its data in `%APPDATA%\StreamCamels`, runs
 CamelBot in the background and lives in the taskbar tray; its first start walks through the webhook address, the
 Kick app keys and signing in, then (optional) CamelBot's language, he or she, the Claude and ElevenLabs keys and its
-voice, and OBS, so no `.env` is needed. While CamelBot starts, the window shows the loading screen with what it is
+voice, and OBS, so no `.env` is needed. The app's files are packed in `resources/app.asar` (native modules
+unpacked next to it), so an install or update writes a few dozen files. While CamelBot starts, the window shows the loading screen with what it is
 doing. `npm run app` runs it from the repository instead (data in
 `data/`). For a test copy next to a running CamelBot, set `STREAMCAMELS_HOME` to a scratch folder and `PORT` and
 `PUBLIC_PORT` to spare ports; `StreamCamels.exe --quit` closes a running copy. Electron 45, electron-builder 26;
@@ -38,8 +39,22 @@ details and reasons in docs/DECISIONS.md (7 Dec 2026).
 
 **Updates.** The installed app (0.3.1 and later) looks for new versions on this repository's GitHub Releases (public,
 no token), every 6 hours and from Settings → System → Updates or the tray, downloads them in the background and
-installs them on the next restart. A test copy (`STREAMCAMELS_HOME`) never updates, so it cannot install a real
-release over the PC's StreamCamels. electron-updater 6.8; the feed comes from `publish` in `package.json`.
+installs them on the next restart: Restart to update shows the installer's progress window (no questions,
+`build/installer.nsh`) and opens the new version; quitting from the tray installs it quietly. A test copy
+(`STREAMCAMELS_HOME`) never updates, so it cannot install a real release over the PC's StreamCamels.
+electron-updater 6.8; the feed comes from `publish` in `package.json`.
+
+To try a whole update without touching the PC's StreamCamels, build two versions under another name and point them
+at a local folder: `npx electron-builder --win nsis --publish never -c.appId=com.mcvcgames.streamcamels.updatetest
+"-c.productName=StreamCamels Update Test" -c.extraMetadata.name=streamcamels-updatetest
+-c.extraMetadata.version=0.99.0 "-c.nsis.shortcutName=StreamCamels Update Test" -c.nsis.createDesktopShortcut=false
+-c.directories.output=<scratch>/v0.99.0`, then the same with 0.99.1 (the other name keeps its own folder, update
+cache and Start menu entry; the installer closes only programs in its own folder). Serve the 0.99.1 folder over
+HTTP, install 0.99.0 with `/S`, and start it from Explorer with `STREAMCAMELS_HOME`, `PORT`, `PUBLIC_PORT`,
+`CAMELBOT_OBS=off` and `STREAMCAMELS_UPDATE_URL` set. The installer opens the new version from the Start menu entry,
+without those settings, so for that last step put them at the top of `dist/desktop/main.cjs` before building (as
+`process.env.X ??= ...`) and build again without them afterwards. `POST /api/app/update/install` with the header
+`x-camelbot: panel` presses Restart to update. Remove the copy with its uninstaller (`/S /currentuser`).
 
 **Releasing.** Raise `version` in `package.json`, sign in to the GitHub CLI (`gh auth login`), then
 `npm run app:release`: it builds the installer and makes one release with the three files the updater reads (the

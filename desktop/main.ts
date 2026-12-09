@@ -13,13 +13,15 @@
  * itself, an added one gets channels\<id> in it. One channel runs at a time. The installed app also updates itself from
  * the releases on GitHub (electron-updater), in the background, and installs when told to or when it quits.
  */
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, safeStorage, session, shell, Tray, utilityProcess, type UtilityProcess } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, safeStorage, session, shell, Tray, utilityProcess, type UtilityProcess } from "electron";
 import { autoUpdater } from "electron-updater";
 import { randomBytes } from "node:crypto";
-import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, type WriteStream } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { AppInfo, ChannelProfile, ToApp, ToBot, UpdateState } from "../src/core/appLink.js";
+import { AppLog } from "./appLog.js";
+import { LoadProgress, usableTimes } from "./loadProgress.js";
 
 const APP_ID = "com.mcvcgames.streamcamels";
 const root = app.getAppPath();
@@ -45,6 +47,10 @@ if (testHome) app.setPath("userData", join(testHome, "electron"));
 const dataDir = testHome || (app.isPackaged ? app.getPath("userData") : join(root, "data"));
 mkdirSync(dataDir, { recursive: true });
 const logFile = join(dataDir, "camelbot.log");
+const log = new AppLog(logFile, join(dataDir, "camelbot.old.log"));
+// A mistake in the app's own code goes into the log instead of Windows' "A JavaScript error occurred in the main
+// process" box, which holds the whole app (tray, quitting, an update's installer) until someone presses OK.
+process.on("uncaughtException", (err) => log.write(`[app] ${(err as Error | undefined)?.stack ?? String(err)}\n`));
 const stateFile = join(dataDir, "app.json");
 
 interface AppState {
@@ -55,6 +61,8 @@ interface AppState {
   loginItemSet?: boolean;
   /** Minimizing hides the window to the tray, like closing it (owner, 7 Dec 2026: "like how OBS stays there"). Default on. */
   minimizeToTray?: boolean;
+  /** How long each start step took the last time (ms), for the loading bar (desktop/loadProgress.ts). */
+  loadTimes?: number[];
 }
 const readState = (): AppState => {
   try {
@@ -162,9 +170,9 @@ function setUpUpdater(): void {
   // install: their "update" is a real installer that would land on this PC's StreamCamels.
   autoUpdater.autoInstallOnAppQuit = !updateTestUrl;
   autoUpdater.logger = {
-    info: (m: unknown) => openLog().write(`[update] ${String(m)}\n`),
-    warn: (m: unknown) => openLog().write(`[update] ${String(m)}\n`),
-    error: (m: unknown) => openLog().write(`[update] ${String(m)}\n`),
+    info: (m: unknown) => log.write(`[update] ${String(m)}\n`),
+    warn: (m: unknown) => log.write(`[update] ${String(m)}\n`),
+    error: (m: unknown) => log.write(`[update] ${String(m)}\n`),
     debug: () => undefined,
   };
   autoUpdater.on("checking-for-update", () => setUpdate({ status: "checking", error: undefined }));
@@ -202,22 +210,41 @@ function updateFailed(err: Error): void {
 }
 
 /** Asks before a restart while the stream is live. */
-async function okWhileLive(message: string, action: string): Promise<boolean> {
+async function okWhileLive(message: string, action: string, detail = "CamelBot stops for about 20 seconds: chat, alerts and sounds pause."): Promise<boolean> {
   if (!live) return true;
-  const options = { type: "question" as const, buttons: [action, "Not now"], defaultId: 1, cancelId: 1, title: "StreamCamels", message, detail: "CamelBot stops for about 20 seconds: chat, alerts and sounds pause." };
+  const options = { type: "question" as const, buttons: [action, "Not now"], defaultId: 1, cancelId: 1, title: "StreamCamels", message, detail };
   const { response } = win && win.isVisible() ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);
   return response === 0;
 }
 
-/** Restart to update: CamelBot stops cleanly, the new version installs quietly and opens again. */
+/**
+ * Windows installs an update while StreamCamels is closed, with nothing on screen. A note says so, so nobody opens the
+ * old version meanwhile: the installer closes it again (8 Dec 2026, the 0.3.2 to 0.3.4 update).
+ */
+function sayUpdating(reopens: boolean): void {
+  if (process.platform !== "win32" || !Notification.isSupported()) return;
+  new Notification({
+    title: `Updating StreamCamels to ${update.available}`,
+    body: reopens ? "It opens again by itself when the update is in. No need to open it." : "Wait a moment before you open it again: the update is going in.",
+    icon: iconPath,
+    silent: true,
+  }).show();
+}
+
+/**
+ * Restart to update: CamelBot stops cleanly, then the installer shows only its progress window and opens the new
+ * version (build/installer.nsh). A quiet install showed nothing on screen while it ran (9 Dec 2026).
+ */
 async function installUpdate(): Promise<void> {
   if (update.status !== "ready" || quitting) return;
-  if (!(await okWhileLive(`You are live. Restart StreamCamels to update to ${update.available}?`, "Restart and update"))) return;
+  const away = "StreamCamels closes for about 20 seconds while the update goes in: chat, alerts and sounds pause.";
+  if (!(await okWhileLive(`You are live. Restart StreamCamels to update to ${update.available}?`, "Restart and update", away))) return;
   quitting = true;
   tray?.setToolTip("StreamCamels · updating");
   await stopServer();
-  log?.end();
-  autoUpdater.quitAndInstall(true, true);
+  sayUpdating(true);
+  await log.end();
+  autoUpdater.quitAndInstall(false, true);
 }
 
 // ---------------------------------------------------------------- the bot process
@@ -229,22 +256,10 @@ let serverUp = false;
 let quitting = false;
 let startedAt = 0;
 let quickExits = 0;
-let log: WriteStream | null = null;
 const recent: string[] = [];
 
-function openLog(): WriteStream {
-  if (log) return log;
-  try {
-    if (existsSync(logFile) && statSync(logFile).size > 10 * 1024 * 1024) renameSync(logFile, join(dataDir, "camelbot.old.log"));
-  } catch {
-    // another program has it open: keep writing to it
-  }
-  log = createWriteStream(logFile, { flags: "a" });
-  return log;
-}
-
 function remember(chunk: Buffer): void {
-  openLog().write(chunk);
+  log.write(chunk);
   for (const line of chunk.toString("utf8").split(/\r?\n/)) if (line.trim()) recent.push(line);
   if (recent.length > 60) recent.splice(0, recent.length - 60);
 }
@@ -269,18 +284,21 @@ function startProblem(): string {
 /** Only the app's first start of CamelBot opens OBS; restarts from the tray or after a crash leave it as it is. */
 let firstStart = true;
 
-/** What the loading screen says StreamCamels is doing (the app's own steps, then CamelBot's). */
-let step = "Opening your data";
+/** What the loading screen shows: the step StreamCamels, then CamelBot, is on, and how long steps took last time. */
+const loading = new LoadProgress(usableTimes(state.loadTimes));
+function sendLoad(): void {
+  if (win && win.webContents.getURL().includes("loading.html")) win.webContents.send("app:step", loading.state());
+}
 function setStep(text: string): void {
-  step = text;
-  if (win && win.webContents.getURL().includes("loading.html")) win.webContents.send("app:step", text);
+  loading.set(text);
+  sendLoad();
 }
 
 function startServer(): void {
   serverUp = false;
   startedAt = Date.now();
   recent.length = 0;
-  openLog().write(`----- ${new Date().toISOString()} starting CamelBot -----\n`);
+  log.write(`----- ${new Date().toISOString()} starting CamelBot -----\n`);
   const env: Record<string, string> = { ...(process.env as Record<string, string>), CAMELBOT_APP_TOKEN: appToken };
   delete env.ELECTRON_RUN_AS_NODE;
   env.CAMELBOT_FIRST_START = firstStart ? "1" : "0";
@@ -317,9 +335,14 @@ function startServer(): void {
     if (quitting || switching) return;
     const quick = Date.now() - startedAt < 15_000;
     quickExits = quick ? quickExits + 1 : 0;
-    openLog().write(`----- ${new Date().toISOString()} CamelBot stopped (code ${code}) -----\n`);
+    log.write(`----- ${new Date().toISOString()} CamelBot stopped (code ${code}) -----\n`);
     // Three quick stops in a row: something is wrong; say what instead of trying forever.
     if (quickExits >= 3) return showProblem(startProblem());
+    // Stopped while the loading screen shows: its bar starts over for the next try.
+    if (win?.webContents.getURL().includes("loading.html")) {
+      loading.begin("Starting CamelBot again");
+      showLoading();
+    }
     setTimeout(() => !quitting && !server && startServer(), quick ? 3000 : 1500);
   });
   void waitUntilUp();
@@ -364,8 +387,8 @@ async function openChannel(id: string): Promise<void> {
   if (id === channels.active || switching || quitting || !channels.list.some((c) => c.id === id)) return;
   if (!(await okWhileLive(`You are live on ${channelName(activeChannel())}. Open another channel?`, "Open it"))) return;
   switching = true;
+  loading.begin("Changing the channel");
   showLoading();
-  setStep("Changing the channel");
   await stopServer();
   channels.active = id;
   saveChannels();
@@ -439,6 +462,7 @@ function restartServer(): void {
   if (server) server.postMessage("restart" satisfies ToBot);
   else {
     quickExits = 0;
+    loading.begin();
     startServer();
     showLoading();
   }
@@ -531,8 +555,10 @@ async function showPanel(): Promise<void> {
   if (!win) return;
   // A restart keeps the panel page: it reconnects by itself.
   if (win.webContents.getURL().startsWith(panelUrl)) return;
-  // The loading screen fades out first (a quarter of a second), so the panel does not cut in.
+  // The loading screen fills its bar and fades out first (a quarter of a second), so the panel does not cut in.
   if (win.webContents.getURL().includes("loading.html")) {
+    const took = loading.finish();
+    if (took) saveState({ loadTimes: took });
     await win.webContents.executeJavaScript("window.leave ? window.leave() : null").catch(() => undefined);
   }
   // A channel nobody is signed in to (new, or signed out) opens on the setup screen.
@@ -641,7 +667,9 @@ async function quit(): Promise<void> {
   quitting = true;
   tray?.setToolTip("StreamCamels · stopping");
   await stopServer();
-  log?.end();
+  // A downloaded update installs as StreamCamels quits (autoInstallOnAppQuit).
+  if (update.status === "ready" && !updateTestUrl) sayUpdating(false);
+  await log.end();
   app.quit();
 }
 
@@ -659,11 +687,14 @@ if (!app.requestSingleInstanceLock() || process.argv.includes("--quit")) {
   ipcMain.handle("app:retry", async () => {
     quickExits = 0;
     if (ownFolder && !appSecret && !(await readSecret())) return;
-    if (!server) startServer();
+    if (!server) {
+      loading.begin();
+      startServer();
+    }
     showLoading();
   });
   ipcMain.handle("app:open-log", () => shell.openPath(logFile));
-  ipcMain.handle("app:step", () => step);
+  ipcMain.handle("app:step", () => loading.state());
 
   void app.whenReady().then(async () => {
     // The window identifies itself to CamelBot; other programs and browsers on this PC do not have the token.

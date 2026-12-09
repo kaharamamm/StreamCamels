@@ -4,7 +4,7 @@ import { contextBridge, ipcRenderer } from "electron";
 contextBridge.exposeInMainWorld("camelbotApp", {
   retry: () => ipcRenderer.invoke("app:retry"),
   openLog: () => ipcRenderer.invoke("app:open-log"),
-  /** What StreamCamels is doing now, and each change after. */
+  /** What StreamCamels is doing now and how far along it is (desktop/loadProgress.ts LoadState), and each change after. */
   step: () => ipcRenderer.invoke("app:step"),
-  onStep: (fn: (text: string) => void) => ipcRenderer.on("app:step", (_e, text: unknown) => fn(String(text))),
+  onStep: (fn: (state: unknown) => void) => ipcRenderer.on("app:step", (_e, state: unknown) => fn(state)),
 });

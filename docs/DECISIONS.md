@@ -879,7 +879,8 @@ owner's decision before Phase 5.
 - **Installer:** electron-builder NSIS, per user (no admin), licence page, desktop and Start menu shortcuts,
   `StreamCamels-Setup-<version>.exe`. Unsigned for now: Windows SmartScreen warns on other PCs until it is signed
   (decide before the public release). asar is off for now, so files other programs read (the OBS script,
-  Playwright's installer) stay plain files; revisit before the public release.
+  Playwright's installer) stay plain files; revisit before the public release. (Turned on 9 Dec 2026: both work from
+  inside it; see that day's entry.)
 - **Licence:** MCVC Games License 1.0 (`LICENSE`), from the owner's words: "I want them to use it, even for business
   like streaming and stuff, and can read the code but i do not want them to change or sell my app". Use for any
   purpose including paid streams; reading the code; no changes, copies, selling or running it as a service without
@@ -1245,3 +1246,55 @@ The owner: "Also update our Made by MCVC Games part, we changed the logo and suc
   7 Dec choice under "Links" above).
 - **Not changed:** the app icon (Kaharamamm, the studio's mascot), the licence's name, and the site's tagline, which
   About does not show.
+
+## 2026-12-09: Updates that no longer stop on an error box, and a loading bar
+
+The owner, after Restart to update from 0.3.2 to 0.3.4 showed an Uncaught Exception box (`ERR_STREAM_WRITE_AFTER_END`
+in `NsisUpdater.quitAndInstall`): "now i can't like open the app, i open it and sometimes later it closes. Check the
+bugs", and for the loading screen "make that page better, bigger also add loading bar as well so that we can see if
+its loading or not".
+
+- **The cause:** Restart to update ended the log file, then the updater wrote one more line to it. Node reports a
+  write after the end as an error event; nothing listened, so Electron showed its error box, which holds the app open
+  while the quiet installer waits for it to close. Opening StreamCamels again in that minute gave the installer an app
+  to close again (that is the closing the owner saw), and the install of 0.3.4 gave up; 0.3.2 stayed installed and
+  works.
+- **Fixed:** the log (`desktop/appLog.ts`) opens itself again when something writes after it was ended, and drops a
+  line it cannot write; any other stray error in the app goes to the log (`process.on("uncaughtException")`) instead
+  of the box. Tests: `test/appLog.test.ts`.
+- **While it installs:** Restart to update runs the installer with its window showing: only the progress page (an
+  update keeps the install it replaces and asks nothing), then it opens StreamCamels by itself (`build/installer.nsh`,
+  `quitAndInstall(false, true)`). A Windows note says "Updating StreamCamels to <version>" and that it opens again by
+  itself. Quitting from the tray with an update waiting still installs it quietly; the note then says to wait a moment
+  before opening it. Asking first while live says StreamCamels closes for about 20 seconds. A first install keeps all
+  its pages (licence, who it is for, folder, finish with Run StreamCamels). Not chosen: the quiet install, which showed
+  nothing for that minute.
+- **Checked on this PC (9 Dec 2026)** with a separate test copy, "StreamCamels Update Test" (its own app ID, folder,
+  Start menu entry, update cache and ports, installed and removed again; the owner's StreamCamels, its shortcut and
+  its waiting update untouched), updating from a local feed: Restart to update closed it with no error box, the
+  installer showed only its progress, the new version opened by itself (about 95 seconds in all before asar, 15
+  after), and the note reached Windows. A first install of the same installer still showed every page and opened
+  the app from Finish. A copy started through WMI (outside Explorer) was not opened again by the installer; one
+  started normally was. How to build such a copy: docs/ENGINEERING.md, Updates.
+- **asar on (the owner took up the follow-up "Faster StreamCamels installs: turn asar on", 9 Dec):** the app's files
+  are packed into `resources/app.asar` instead of about 9,900 loose files (`"asar": true` in `package.json`). Only the
+  native voice module (`@snazzah/davey`) stays unpacked, which electron-builder does by itself. Measured with the test
+  copy: 77 files instead of 9,881, the installer 134.5 MB instead of 141.5 MB, a first install 9 s instead of 97 s,
+  Restart to update 15 s from the click to the app being back instead of about 95 s. The first update from a version
+  with loose files takes about a minute once (its 9,900 files are removed) and leaves no `resources/app` folder, which
+  matters because Electron would start that folder before `app.asar`. Checked from inside the asar: CamelBot's server
+  (an ES module started with `utilityProcess.fork`), the panel's files and pictures, About's licence texts, copying
+  the OBS script out, Playwright's browser download and starting that browser, the loading screen. Not chosen:
+  bundling all of `node_modules` into `dist/server.mjs` (more risk of packages that load files by path). The Linux
+  files use asar too; not tried on Linux yet.
+- **Versions up to 0.3.4 still run the old code** when they install an update, so the box can show once more:
+  press OK and wait two minutes without opening StreamCamels, or install the new version from the release page.
+- **Loading screen (owner: "Bar under the wordmark", then "Breathing icon with tip" from five moving mockups made with
+  Discord, TeamSpeak, OBS and Streamlabs in mind):** bigger (icon, voice bars and wordmark grow with the window; 27
+  bars), a loading bar under the wordmark with the step it is on and "2 / 4", the icon breathing slowly with a thin
+  green ring rippling out, and one tip from Help under the bar (16, one at random each start). The bar follows the
+  real steps (Opening your data, Starting CamelBot, Connecting to Kick, Opening the panel): each step's share of the
+  bar comes from how long it took the last time (`loadTimes` in `app.json`, first-start guesses until then), the bar
+  creeps toward the end of the step's share while the step lasts, and never goes back. Opening another channel and
+  CamelBot starting again after a crash show it from the start. Reduced motion: no breathing, ring or sliding text.
+  Tests: `test/loadProgress.test.ts`.

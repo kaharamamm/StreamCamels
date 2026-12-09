@@ -5,29 +5,56 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' file:">
 <title>StreamCamels</title>
 <style>
-  /* Loading screen "C · Voice" (owner, 7 Dec 2026): CamelBot's voice warms up under the icon. No intro. */
-  :root { color-scheme: dark; }
+  /* Loading screen "C · Voice" (owner, 7 Dec 2026), bigger and with a loading bar under the wordmark (owner, 8 Dec
+     2026: option A, "Breathing icon with tip"): the icon breathing with a ring rippling out, CamelBot's voice, the
+     wordmark, the bar with the step it is on, and one tip from Help. No intro. */
+  :root {
+    color-scheme: dark;
+    --icon: clamp(112px, 16vmin, 152px);
+    --wave: clamp(48px, 7vmin, 68px);
+    --word: clamp(34px, 5vmin, 46px);
+    --meter: clamp(360px, 36vw, 500px);
+    --text: clamp(12px, 1.6vmin, 14px);
+    --tip: clamp(13px, 1.8vmin, 16px);
+  }
   html, body { margin: 0; height: 100%; }
-  body { display: grid; place-items: center; background: #0D0F12; color: #E6EAF0; font: 13px/1.45 "Inter", "Segoe UI", system-ui, sans-serif; transition: opacity .25s ease; }
+  body { display: grid; place-items: center; background: #0D0F12; color: #E6EAF0; font: 14px/1.45 "Inter", "Segoe UI", system-ui, sans-serif; transition: opacity .25s ease; }
   body.leaving { opacity: 0; }
-  .start { display: flex; flex-direction: column; align-items: center; gap: 16px; }
-  .icon { width: 96px; height: 96px; display: block; }
-  .wave { display: flex; align-items: center; gap: 4px; height: 44px; }
-  .wave i { display: block; width: 3px; height: 44px; border-radius: 2px; background: #53FC18; transform-origin: center; animation: talk 1.1s ease-in-out infinite; }
+  .start { display: flex; flex-direction: column; align-items: center; }
+  .logo { position: relative; width: var(--icon); height: var(--icon); }
+  .icon { width: 100%; height: 100%; display: block; animation: breathe 2.2s ease-in-out infinite; }
+  @keyframes breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.035); } }
+  /* A thin ring the shape of the icon's tile ripples out with each breath. */
+  .logo::after { content: ""; position: absolute; inset: 0; border: 2px solid #53FC18; border-radius: 20%; opacity: 0; animation: ripple 2.2s ease-out infinite; }
+  @keyframes ripple { 0% { transform: scale(1); opacity: .55; } 100% { transform: scale(1.32); opacity: 0; } }
+  .wave { display: flex; align-items: center; gap: 5px; height: var(--wave); margin-top: 22px; }
+  .wave i { display: block; width: 4px; height: 100%; border-radius: 2px; background: #53FC18; transform-origin: center; animation: talk 1.1s ease-in-out infinite; }
   @keyframes talk { 0%, 100% { transform: scaleY(.08); } 50% { transform: scaleY(var(--h)); } }
-  .word { font-weight: 700; font-size: 26px; letter-spacing: -0.01em; }
+  .word { font-weight: 700; font-size: var(--word); letter-spacing: -0.015em; margin-top: 14px; }
   .word em { font-style: normal; color: #53FC18; }
-  .step { position: relative; width: 320px; height: 12px; font: 500 11px/1 "JetBrains Mono", "Cascadia Mono", Consolas, monospace; letter-spacing: .14em; text-transform: uppercase; color: #97A1AE; text-align: center; }
-  .step span { position: absolute; inset: 0; animation: stepIn .35s ease both; }
+
+  .meter { width: var(--meter); margin-top: 34px; }
+  .track { position: relative; height: 8px; border-radius: 999px; background: #1B1F26; overflow: hidden; }
+  .fill { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: inherit; background: #53FC18; overflow: hidden; }
+  .line { display: flex; justify-content: space-between; gap: 16px; margin-top: 12px; font: 500 var(--text)/1 "JetBrains Mono", "Cascadia Mono", Consolas, monospace; letter-spacing: .12em; text-transform: uppercase; color: #97A1AE; }
+  .line b { font-weight: 500; color: #E6EAF0; }
+  .step { position: relative; flex: 1; height: 1em; }
+  .step span { position: absolute; inset: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: stepIn .35s ease both; }
   .step span.out { animation: stepOut .3s ease both; }
+  .tip { width: var(--meter); margin-top: 26px; display: flex; gap: 12px; align-items: baseline; color: #C9D1DB; font-size: var(--tip); line-height: 1.45; }
+  .tip b { flex: none; font: 600 var(--text)/1 "JetBrains Mono", "Cascadia Mono", Consolas, monospace; letter-spacing: .12em; color: #53FC18; }
+  .tip:empty, .tip:has(span:empty) { display: none; }
   @keyframes stepIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
   @keyframes stepOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-4px); } }
+
   .rise { animation: rise .7s cubic-bezier(.2, .7, .2, 1) both; }
   .rise2 { animation: rise .7s .15s cubic-bezier(.2, .7, .2, 1) both; }
+  .rise3 { animation: rise .7s .3s cubic-bezier(.2, .7, .2, 1) both; }
   @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) {
     .wave i { animation: none; transform: scaleY(calc(var(--h) * .5)); }
-    .rise, .rise2, .step span, .step span.out { animation: none; }
+    .icon, .logo::after { animation: none; }
+    .rise, .rise2, .rise3, .step span, .step span.out { animation: none; }
     body { transition: none; }
   }
 
@@ -44,12 +71,16 @@
 </head>
 <body>
   <div class="start">
-    <img class="icon rise" src="../build/icon.png" alt="">
+    <div class="logo rise"><img class="icon" src="../build/icon.png" alt=""></div>
     <div class="wave rise2" aria-hidden="true">
-      <i style="--h:.25;animation-delay:-.1s"></i><i style="--h:.4;animation-delay:-.5s"></i><i style="--h:.3;animation-delay:-.9s"></i><i style="--h:.55;animation-delay:-.2s"></i><i style="--h:.7;animation-delay:-.7s"></i><i style="--h:.45;animation-delay:-.35s"></i><i style="--h:.85;animation-delay:-.95s"></i><i style="--h:.6;animation-delay:-.15s"></i><i style="--h:1;animation-delay:-.6s"></i><i style="--h:.75;animation-delay:-.4s"></i><i style="--h:.9;animation-delay:-.8s"></i><i style="--h:.5;animation-delay:-.25s"></i><i style="--h:.8;animation-delay:-.65s"></i><i style="--h:.95;animation-delay:-.05s"></i><i style="--h:.65;animation-delay:-.45s"></i><i style="--h:.85;animation-delay:-.85s"></i><i style="--h:.55;animation-delay:-.3s"></i><i style="--h:.7;animation-delay:-.75s"></i><i style="--h:.4;animation-delay:-.55s"></i><i style="--h:.5;animation-delay:-.2s"></i><i style="--h:.3;animation-delay:-.9s"></i><i style="--h:.35;animation-delay:-.4s"></i><i style="--h:.2;animation-delay:-.7s"></i>
+      <i style="--h:.25;animation-delay:-.1s"></i><i style="--h:.4;animation-delay:-.5s"></i><i style="--h:.3;animation-delay:-.9s"></i><i style="--h:.55;animation-delay:-.2s"></i><i style="--h:.7;animation-delay:-.7s"></i><i style="--h:.45;animation-delay:-.35s"></i><i style="--h:.85;animation-delay:-.95s"></i><i style="--h:.6;animation-delay:-.15s"></i><i style="--h:1;animation-delay:-.6s"></i><i style="--h:.75;animation-delay:-.4s"></i><i style="--h:.9;animation-delay:-.8s"></i><i style="--h:.5;animation-delay:-.25s"></i><i style="--h:.8;animation-delay:-.65s"></i><i style="--h:.95;animation-delay:-.05s"></i><i style="--h:.65;animation-delay:-.45s"></i><i style="--h:.85;animation-delay:-.85s"></i><i style="--h:.55;animation-delay:-.3s"></i><i style="--h:.7;animation-delay:-.75s"></i><i style="--h:.4;animation-delay:-.55s"></i><i style="--h:.5;animation-delay:-.2s"></i><i style="--h:.3;animation-delay:-.9s"></i><i style="--h:.35;animation-delay:-.4s"></i><i style="--h:.2;animation-delay:-.7s"></i><i style="--h:.45;animation-delay:-.15s"></i><i style="--h:.6;animation-delay:-.5s"></i><i style="--h:.3;animation-delay:-.8s"></i><i style="--h:.2;animation-delay:-.3s"></i>
     </div>
     <div class="word rise2">Stream<em>Camels</em></div>
-    <div class="step" id="step" role="status" aria-live="polite"><span>Opening your data</span></div>
+    <div class="meter rise3">
+      <div class="track" id="track" role="progressbar" aria-label="Starting StreamCamels" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="fill" id="fill"></div></div>
+      <div class="line"><div class="step" id="step" aria-hidden="true"><span>Opening your data</span></div><span id="count"><b>1</b> / 4</span></div>
+    </div>
+    <p class="tip rise3"><b>TIP</b><span id="tip"></span></p>
   </div>
   <div class="problem" role="alert">
     <h1>StreamCamels could not start</h1>
@@ -68,12 +99,38 @@
   document.getElementById("retry").addEventListener("click", () => window.camelbotApp?.retry());
   document.getElementById("log").addEventListener("click", () => window.camelbotApp?.openLog());
 
-  // The step line: what StreamCamels, then CamelBot, is doing now. The old line slides up and out.
+  // One tip from Help each start (the texts say what Help says; panel/src/help.ts).
+  const TIPS = [
+    "Talk to CamelBot on the Chat screen to give it an order only you see.",
+    "Edit under the picture on Overview changes your stream title and category on Kick.",
+    "Click a chat message to delete it, or to time out or ban its writer.",
+    "Events → Replay plays an alert on stream again, even one that is switched off.",
+    "Earnings shows which hour of the week earns you most per hour live.",
+    "Move sources on the Stream screen drags and resizes your OBS sources, like in OBS.",
+    "Viewers can play your sound board on stream with channel points, KICKs or a donation.",
+    "Background music plays a saved YouTube playlist whenever nobody has requested a song.",
+    "Click someone on the People screen to edit what CamelBot remembers about them.",
+    "Bans and timeouts made on kick.com show up on the Moderation screen too.",
+    "Overview → Last stream keeps the recap of every stream.",
+    "The Daily spending limit (Settings → AI and keys) stops AI replies to viewers for the day; you still get answers.",
+    "Help → Setup guides shows each site you set up by hand, step by step with pictures.",
+    "Closing the window keeps StreamCamels running in the tray; Quit there ends it.",
+    "Viewers can switch CamelBot's voice with channel points, KICKs, a donation or a sub.",
+    "Your own commands like !discord, timed messages and polls are on the Commands screen.",
+  ];
+  document.getElementById("tip").textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
+
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const track = document.getElementById("track");
+  const fill = document.getElementById("fill");
   const box = document.getElementById("step");
-  let shown = box.textContent;
+  const count = document.getElementById("count");
+
+  // The step line: what StreamCamels, then CamelBot, is doing now. The old line slides up and out.
+  let shownText = box.textContent;
   function showStep(text) {
-    if (!text || text === shown) return;
-    shown = text;
+    if (!text || text === shownText) return;
+    shownText = text;
     for (const old of box.querySelectorAll("span:not(.out)")) {
       old.classList.add("out");
       setTimeout(() => old.remove(), 320);
@@ -81,15 +138,63 @@
     const next = document.createElement("span");
     next.textContent = text;
     box.appendChild(next);
+    track.setAttribute("aria-valuetext", text);
   }
-  window.camelbotApp?.step?.().then(showStep);
-  window.camelbotApp?.onStep?.(showStep);
 
-  // Called by the app when the panel is ready: a short fade, then the panel loads in this window.
-  window.leave = () => new Promise((done) => {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return done();
-    document.body.classList.add("leaving");
-    setTimeout(done, 250);
+  // The bar (desktop/loadProgress.ts): each step's share is as long as it took last time; within a step the bar moves
+  // on by time, slowing down, and stays short of the step's end until the next step starts. It never goes back.
+  let state = null;
+  let got = 0;
+  let shown = 0;
+  let done = false;
+  function accept(s) {
+    if (!s || typeof s !== "object" || !Array.isArray(s.times) || !s.times.length) return;
+    const times = s.times.map(Number);
+    if (times.some((t) => !(t > 0))) return;
+    const index = Math.max(0, Math.min(times.length - 1, Math.floor(Number(s.index) || 0)));
+    state = { index, times, elapsed: Math.max(0, Number(s.elapsed) || 0) };
+    got = performance.now();
+    showStep(String(s.text || ""));
+    count.replaceChildren(Object.assign(document.createElement("b"), { textContent: String(index + 1) }), ` / ${times.length}`);
+  }
+  function target(now) {
+    if (!state) return 0;
+    const { index, times, elapsed } = state;
+    const total = times.reduce((a, b) => a + b, 0);
+    const before = times.slice(0, index).reduce((a, b) => a + b, 0) / total;
+    const k = (elapsed + now - got) / times[index];
+    // About 90% of the step's share at last time's length, then slower, never past 95% while the step runs.
+    return before + (times[index] / total) * 0.95 * (1 - Math.exp(-3 * k));
+  }
+  // The bar follows its target over about a seventh of a second, so a step that ends early slides on instead of jumping.
+  let last = performance.now();
+  function frame(now) {
+    if (done) return;
+    const dt = now - last;
+    last = now;
+    const t = target(now);
+    if (t > shown) {
+      shown = reduced ? t : shown + (t - shown) * Math.min(1, dt / 140);
+      fill.style.width = `${(shown * 100).toFixed(2)}%`;
+      track.setAttribute("aria-valuenow", String(Math.round(shown * 100)));
+    }
+    requestAnimationFrame(frame);
+  }
+  if (!problem) requestAnimationFrame(frame);
+  window.camelbotApp?.step?.().then(accept);
+  window.camelbotApp?.onStep?.(accept);
+
+  // Called by the app when the panel is ready: the bar fills, a short fade, then the panel loads in this window.
+  window.leave = () => new Promise((resolve) => {
+    done = true;
+    if (!reduced) fill.style.transition = "width .18s ease-out";
+    fill.style.width = "100%";
+    track.setAttribute("aria-valuenow", "100");
+    if (reduced) return resolve();
+    setTimeout(() => {
+      document.body.classList.add("leaving");
+      setTimeout(resolve, 250);
+    }, 180);
   });
 </script>
 </body>
