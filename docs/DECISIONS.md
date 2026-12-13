@@ -1729,5 +1729,5 @@ The owner, after 0.3.6: "its keep saying this ? Kick refused CamelBot's sign-in 
 401 ...)". The check tested CamelBot's account with `GET /channels`, which needs `channel:read`; that account signs in
 with `user:read` and `chat:write` only, so Kick refused every time although the sign-in was fine. It now asks Kick
 who the token belongs to (`GET /users`, allowed by `user:read`). Test: `test/health.test.ts`. The bot keeps its two
-scopes; asking for more would mean signing CamelBot in again.
+scopes; asking for more would mean signing CamelBot in again. Released in 0.3.7 (13 Dec 2026), with the Linux files.
 
