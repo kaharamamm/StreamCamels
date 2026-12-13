@@ -353,6 +353,8 @@ Screens:
 - **Help:** the setup guides, talking to CamelBot, your orders, the chat commands (built-in and your own) and
   problems, with a search; at the end About (version, licence, open-source parts, MCVC Games). Every screen has the
   footer with the version and the licences at the bottom.
+- **Title bar:** the app window's bar shows the StreamCamels icon, wordmark and the page you are on, with the
+  system's own minimise, maximise and close buttons.
 - **Loading screen:** while CamelBot starts, the window shows how far it is and tips; if it cannot start, the reason
   with Try again and Open the log.
 

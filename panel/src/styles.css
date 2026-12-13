@@ -2,6 +2,8 @@
 :root {
   /* The footer's height, kept up to date by the footer itself; screens that fill the window stop above it. */
   --foot: 45px;
+  /* Our own title bar in the desktop app (App.tsx TitleBar); 0 in a browser or on a phone. */
+  --tbar: 0px;
   --ground: #0d0f12;
   --rail: #111418;
   --surface: #14171c;
@@ -40,6 +42,17 @@ body,
 #root {
   margin: 0;
   height: 100%;
+}
+/* In the desktop app the page scrolls below our title bar, so its scrollbar starts under the bar, not behind it. */
+html.has-tbar,
+html.has-tbar body {
+  overflow: hidden;
+}
+html.has-tbar #root {
+  position: fixed;
+  inset: var(--tbar) 0 0;
+  height: auto;
+  overflow: auto;
 }
 body {
   background: var(--ground);
@@ -94,7 +107,7 @@ textarea {
   border-right: 1px solid var(--line);
   position: sticky;
   top: 0;
-  height: 100vh;
+  height: calc(100vh - var(--tbar));
 }
 .rail-mark {
   display: flex;
@@ -501,7 +514,7 @@ a.tile:hover {
   border-left: 1px solid var(--line);
   position: sticky;
   top: 0;
-  height: calc(100vh - var(--foot));
+  height: calc(100vh - var(--tbar) - var(--foot));
 }
 .chat-head {
   display: flex;
@@ -571,10 +584,52 @@ a.tile:hover {
   text-align: center;
 }
 
+/* The desktop app's own title bar (App.tsx TitleBar): drawn under the system's minimise, maximise and close buttons,
+   which sit on the right in the same colour. Dialogs and guides start below it, so it never dims. */
+.titlebar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 40;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 12px;
+  background: var(--ground);
+  box-shadow: 0 2px 0 #e4322b;
+  -webkit-app-region: drag;
+  user-select: none;
+}
+.titlebar img {
+  display: block;
+  -webkit-user-drag: none;
+}
+.titlebar-icon {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+}
+.titlebar-word {
+  height: 13px;
+  width: auto;
+}
+.titlebar-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--line-strong);
+}
+.titlebar-page {
+  color: var(--muted);
+  font: 600 12px/1 var(--sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
 /* Dialog and toasts */
 .backdrop {
   position: fixed;
-  inset: 0;
+  inset: var(--tbar) 0 0;
   background: rgba(5, 6, 8, 0.6);
   display: flex;
   align-items: flex-start;
@@ -2054,7 +2109,7 @@ textarea.field {
 /* One screen only when the chat sits beside the page and the Overview itself is wide enough (chat open or hidden). */
 @media (min-width: 1101px) and (min-height: 720px) {
   .main.overview {
-    height: calc(100vh - var(--foot));
+    height: calc(100vh - var(--tbar) - var(--foot));
     container: overview / inline-size;
   }
   /* Rows keep their own height; only the preview row gives way (and the page scrolls when even that is not enough). */
@@ -2070,7 +2125,7 @@ textarea.field {
   }
   /* The preview gets the height that is left; the side column takes the width the picture does not need. */
   .overview-split > .col-main {
-    flex: 0 1 calc((100vh - 560px) * 16 / 9 + 34px);
+    flex: 0 1 calc((100vh - var(--tbar) - 560px) * 16 / 9 + 34px);
     min-width: 560px;
   }
   .overview-split > .col-side {
@@ -4475,13 +4530,13 @@ a.via:hover {
 /* Setup guides: a panel on the right with the steps and pictures of the site (the whole screen on a phone) */
 .guide-scrim {
   position: fixed;
-  inset: 0;
+  inset: var(--tbar) 0 0;
   background: rgba(5, 7, 9, 0.62);
   z-index: 30;
 }
 .guide {
   position: fixed;
-  top: 0;
+  top: var(--tbar);
   right: 0;
   bottom: 0;
   width: min(760px, 100vw);
@@ -4688,7 +4743,7 @@ a.via:hover {
 }
 .guide-zoom {
   position: fixed;
-  inset: 0;
+  inset: var(--tbar) 0 0;
   z-index: 32;
   display: grid;
   place-items: center;
@@ -4943,12 +4998,12 @@ a.via:hover {
 
 /* The Chat screen fills the window, so the box to write in is always in sight (on a phone under the menu bar). */
 .main.chat-main {
-  height: calc(100vh - var(--foot));
+  height: calc(100vh - var(--tbar) - var(--foot));
   min-height: 0;
 }
 @media (max-width: 640px) {
   .main.chat-main {
-    height: calc(100dvh - 61px - var(--foot));
+    height: calc(100dvh - var(--tbar) - 61px - var(--foot));
   }
   .say > .seg {
     flex: 1 0 100%;

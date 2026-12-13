@@ -1576,6 +1576,14 @@ The owner's order for the day: bugs and speed, then the design pass, then commit
   Games card, the licence and the open-source parts; searching Help for StreamCamels, licence or version finds it.
   The logos line up with the top of their text, the maker sits beside the studio link, and the studio card's logo and text sit in its middle (owner).
 - **"Bot Commands" is "Commands" again** (owner), undoing the 12 Dec rename for that one screen.
+- **Our own title bar, "B Wordmark"** (owner's pick of three mockups: A blends into the menu, B shows the brand, C
+  would repeat the live numbers every page already shows). The window has no system title bar (`titleBarStyle:
+  "hidden"`); the system keeps its own minimise, maximise and close buttons over the right (`titleBarOverlay`, Windows
+  and Linux: snap layouts, double-click and dragging still work). The panel draws the icon, the wordmark and the page
+  name on the darkest colour with a 2 px red line under it, only in the app (the preload says how high it is; a
+  browser or phone shows no bar). In the app the page scrolls below the bar, so its scrollbar starts under it; dialogs
+  and guides start below it too. The loading screen gets only an invisible strip to move the window: the poster
+  already shows the name.
 - **No address alarm on a test copy:** a copy that is not the main app (`STREAMCAMELS_HOME` set) no longer says
   "Kick's chat and events go to another program" when the real app has the public address, nor "silent" when its own
   test message never comes back. The real app still checks both.

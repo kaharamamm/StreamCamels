@@ -99,9 +99,13 @@
   body.failed { display: flex; }
   body.failed .start { display: none; }
   body.failed .problem { display: flex; }
+  /* The window has no system title bar: this strip moves it, the system's own buttons sit over the top right. The
+     poster is the brand here, so no wordmark bar like the panel's. */
+  .drag { position: fixed; inset: 0 0 auto; height: 34px; z-index: 5; -webkit-app-region: drag; }
 </style>
 </head>
 <body>
+  <div class="drag"></div>
   <div class="start">
     <div class="dots"></div>
     <img class="studio rise" src="loading/mcvc-games.svg" alt="MCVC Games">

@@ -83,9 +83,11 @@ export function App() {
     localStorage.setItem("chatRail", open ? "shown" : "hidden");
     setChatOpen(open);
   };
+  const bar = TITLE_BAR ? <TitleBar page={setupShown ? "Set up" : screen.label} /> : null;
   if (setupShown) {
     return (
       <LiveProvider>
+        {bar}
         <GuideProvider>
           <div className="shell">
             <Setup
@@ -102,6 +104,7 @@ export function App() {
   }
   return (
     <LiveProvider>
+      {bar}
       <ChatRailContext.Provider value={{ open: chatOpen, setOpen: setChat }}>
         <GuideProvider>
           <div className="shell">
@@ -118,5 +121,25 @@ export function App() {
       </ChatRailContext.Provider>
       <Toasts />
     </LiveProvider>
+  );
+}
+
+/** Height of our own title bar in the desktop app (its window has no system one); 0 in a browser or on a phone. */
+const TITLE_BAR = (window as { camelbotApp?: { titleBar?: number } }).camelbotApp?.titleBar ?? 0;
+if (TITLE_BAR) {
+  document.documentElement.style.setProperty("--tbar", `${TITLE_BAR}px`);
+  document.documentElement.classList.add("has-tbar");
+}
+
+/** The app window's title bar (owner's pick "B Wordmark", 13 Dec 2026): the icon, the StreamCamels wordmark and the
+ *  page. The whole bar moves the window; the system draws its own minimise, maximise and close buttons over the right. */
+function TitleBar({ page }: { page: string }) {
+  return (
+    <div className="titlebar">
+      <img className="titlebar-icon" src="/icons/icon-192.png" alt="" />
+      <img className="titlebar-word" src="/brand/streamcamels-wordmark.svg" alt="StreamCamels" />
+      <span className="titlebar-sep" />
+      <span className="titlebar-page">{page}</span>
+    </div>
   );
 }

@@ -474,6 +474,10 @@ let win: BrowserWindow | null = null;
 const panelUrl = `http://127.0.0.1:${port}/`;
 const iconPath = join(root, "build", "icon.png");
 
+/** The system buttons over our title bar: the panel's darkest colour, its text colour for the symbols. 34 px high; the
+ *  pages draw a 2 px red line under it (camelbotApp.titleBar in desktop/preload.ts). */
+const TITLE_BAR = { color: "#0d0f12", symbolColor: "#e6eaf0", height: 34 };
+
 function createWindow(): BrowserWindow {
   const saved = state.window;
   const w = new BrowserWindow({
@@ -487,6 +491,10 @@ function createWindow(): BrowserWindow {
     backgroundColor: "#0D0F12",
     icon: iconPath,
     autoHideMenuBar: true,
+    // Our own title bar (owner's pick "B Wordmark", 13 Dec 2026): the pages draw it, the system keeps its own
+    // minimise, maximise and close buttons on top (Windows and Linux; snap layouts and double-click still work).
+    titleBarStyle: "hidden",
+    titleBarOverlay: TITLE_BAR,
     webPreferences: { preload: join(root, "dist", "desktop", "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   w.setMenu(null);
