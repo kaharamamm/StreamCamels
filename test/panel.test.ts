@@ -705,12 +705,16 @@ describe("People, Commands, Settings and Overlays pages", () => {
     expect((sent.mock.calls.filter((c) => c[0] === "settings").at(-1)?.[1] as { design: { id: string } }).design.id).toBe("streamcamels");
     const bad = await bot.privateServer.inject({ method: "PATCH", url: "/api/settings/overlays", headers: local, payload: { designs: [{ ...own, colors: { accent: "green" } }] } });
     expect(bad.statusCode).toBe(400);
-    // The built-in Kaharamamm design: his own alert cards, and what they need to size a donation and pick its notes.
+    // The owner's Kaharamamm design lives in his PC's design pack (test/designPack.test.ts); without one it is not
+    // there, so picking it draws StreamCamels' own, and a copy asking for its card style or room gets Control Room.
     await bot.privateServer.inject({ method: "PATCH", url: "/api/settings/overlays", headers: local, payload: { design: "kaharamamm" } });
-    const kh = sent.mock.calls.filter((c) => c[0] === "settings").at(-1)?.[1] as { design: { look: string; alerts: { motion: string; effects: boolean } }; bigFrom: number; currency: string };
-    expect(kh.design).toMatchObject({ look: "kaharamamm", scene: "noir", alerts: { motion: "build", effects: true } });
+    const kh = sent.mock.calls.filter((c) => c[0] === "settings").at(-1)?.[1] as { design: { id: string; look: string; scene: string }; bigFrom: number; currency: string };
+    expect(kh.design).toMatchObject({ id: "streamcamels", look: "control-room", scene: "plain" });
     expect(kh.bigFrom).toBeGreaterThan(0);
     expect(kh.currency).toBe(bot.settings.get().bot.currency);
+    await bot.privateServer.inject({ method: "PATCH", url: "/api/settings/overlays", headers: local, payload: { designs: [{ ...own, look: "kaharamamm", scene: "noir" }], design: "own-1" } });
+    expect((sent.mock.calls.filter((c) => c[0] === "settings").at(-1)?.[1] as { design: { look: string; scene: string } }).design).toMatchObject({ look: "control-room", scene: "plain" });
+    expect((await get<{ designs: unknown[]; looks: string[]; rooms: string[] }>(bot, "/api/overlay/pack"))).toEqual({ designs: [], looks: ["control-room"], rooms: ["plain"] });
     // Older own designs (saved before the look) keep the Control Room cards.
     expect((sent.mock.calls.find((c) => c[0] === "settings")?.[1] as { design: { look: string } }).design.look).toBe("control-room");
 

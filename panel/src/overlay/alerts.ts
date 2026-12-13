@@ -128,9 +128,10 @@ function controlRoom(a: Alert, seconds: number): HTMLElement {
  * Kaharamamm (the owner's Iron logo design, 12-13 Dec 2026): the mascot in a pose for each alert beside a plate with a
  * hard shadow in the design's main colour; the label between two short bars, the name, and the value made big.
  * Gifted subs rain gift boxes, KICKs get the Kick coin, donations change pose and rain with the amount (lira notes for
- * a streamer in lira, gold coins otherwise). The pictures are in panel/public/overlay-art/kaharamamm.
+ * a streamer in lira, gold coins otherwise). The pictures come from the owner's design pack (src/overlays/designPack.ts),
+ * served at /design-pack/overlay-art/kaharamamm.
  */
-const ART = "/overlay-art/kaharamamm/";
+const ART = "/design-pack/overlay-art/kaharamamm/";
 const POSE: Record<AlertType, string> = { follow: "pose-follow", sub: "pose-sub", gift: "pose-gift", kicks: "pose-kicks", raid: "pose-raid", reward: "pose-kicks", donation: "pose-don1" };
 const NOTES = ["lira-200", "lira-100", "lira-50", "lira-20"];
 

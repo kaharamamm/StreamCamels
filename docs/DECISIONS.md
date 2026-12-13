@@ -1692,3 +1692,27 @@ example kick, test sub etc."
   The eight alert poses followed (owner: "yes remove it from alerts as well"): each wrist was repainted by hand at 8×
   (skin over strap and face, the face's part outside the arm made see-through, the arm's outline redrawn), checked at
   zoom and in a test alert; the watch-free PNGs are kept in the poses' work folder (`nowatch/`).
+
+## 2026-12-13: The owner's design is his only
+
+The owner: "do not show our special created alerts, scenes etc to all the users, they are just for me, they can use
+the default ones, or create their own, we created this feature for them anyway."
+
+- **Out of the repo and the installer:** the Kaharamamm design, its alert pictures (poses, gift box, lira notes, Kick
+  coin) and the noir room's pictures (with the MCVC Games logo and the Kaharamamm print) moved from `panel/public/`
+  into a private design pack (`src/overlays/designPack.ts`): `<shared data folder>/design-pack/` with `designs.json`,
+  `overlay-art/<look>/` and `scene-art/<room>/`, served at `/design-pack/` (pictures only). The owner picked this over
+  hiding the choices in the menus, which would have left the pictures in the public repo and the installer.
+- **Where the pack lives:** the studio library (`UI/Screen-Kits/StreamCamels-Design-Pack/design-pack/`) is the
+  source; it is copied into the owner's StreamCamels data folder (`%APPDATA%\StreamCamels\design-pack`, copied from
+  outside the Claude app's MSIX sandbox) and into `data/design-pack/` for the dev copy (ignored by git).
+- **Other copies:** only StreamCamels' own design, Control Room and the plain screens. The Style row is shown only
+  when the PC has a second card style or room; Help no longer describes Kaharamamm or the noir room. A design that
+  asks for a style or room the PC has no pictures for is drawn as Control Room or plain, and a picked design that is
+  not there falls back to StreamCamels' own.
+- **The code stays:** the Kaharamamm card style and the noir room are drawn by public code
+  (`panel/src/overlay/alerts.ts`, `sceneRoom.ts`); without the pictures nothing of them shows.
+- **History left as it is** (owner's choice): today's earlier commits on GitHub still hold the pictures; none of it
+  was ever in a release (0.3.5 has none).
+- **The scene music stays everyone's default** (owner: "if we do not have music for our default scenes, make them
+  default"): StreamCamels has no other scene music.

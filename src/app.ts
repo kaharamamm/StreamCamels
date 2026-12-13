@@ -17,6 +17,7 @@ import { LaunchOption } from "./dota/launchOption.js";
 import { DotaSettingsCopy } from "./dota/dotaSettings.js";
 import { steamInstallRoot } from "./dota/gsi.js";
 import { registerPanel } from "./panel/api.js";
+import { loadDesignPack, NO_PACK } from "./overlays/designPack.js";
 import { PanelHub } from "./panel/hub.js";
 import { Changes } from "./core/changes.js";
 import { Thanks } from "./stream/thanks.js";
@@ -996,6 +997,7 @@ export class CamelBot {
       moderator: this.moderator,
       alerts: this.alerts,
       overlayHub: this.overlayHub,
+      designPack: config.sharedDir === ":memory:" ? NO_PACK : loadDesignPack(join(config.sharedDir, "design-pack")),
       soundsDir: join(config.dataDir, "sounds"),
       fetchImpl: this.fetchImpl,
       memory: this.memory,

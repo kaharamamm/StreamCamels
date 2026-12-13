@@ -30,20 +30,14 @@ export const STREAMCAMELS: Design = {
   alerts: { place: "top", size: 1, motion: "drop", label: true, icon: true, countUp: true },
   words: {},
 };
-/** The owner's own design (src/overlays/designs.ts KAHARAMAMM_DESIGN): Kaharamamm alerts in the studio's colours. */
-export const KAHARAMAMM: Design = {
-  id: "kaharamamm",
-  name: "Kaharamamm",
-  look: "kaharamamm",
-  scene: "noir",
-  colors: { accent: "#e4322b", onAccent: "#f4f2ec", money: "#f2b73a", onMoney: "#0f0f0f", card: "#0f0f0f", cardOpacity: 1, text: "#f4f2ec", muted: "#a6a6a0", line: "#2c2c2c" },
-  fonts: { text: "barlow", numbers: "barlow-semi-condensed", labels: "barlow-semi-condensed" },
-  radius: 0,
-  border: 0,
-  alerts: { place: "top", size: 1, motion: "build", label: true, icon: true, countUp: true, effects: true },
-  words: {},
-};
-const BUILTIN = [STREAMCAMELS, KAHARAMAMM];
+/** This PC's private designs and the card styles and rooms it has pictures for (src/overlays/designPack.ts). Only the
+ *  owner's PC has a pack; everywhere else this is StreamCamels' own design, Control Room and the plain screens. */
+interface Pack {
+  designs: Design[];
+  looks: string[];
+  rooms: string[];
+}
+const NO_PACK: Pack = { designs: [], looks: ["control-room"], rooms: ["plain"] };
 const LOOKS: Array<[string, string]> = [
   ["control-room", "Control Room"],
   ["kaharamamm", "Kaharamamm"],
@@ -135,12 +129,15 @@ export function DesignPanel({ onTest }: { onTest: (which: string) => void }) {
   const { settings, notify } = useLive();
   const o = settings?.overlays;
   const own = o?.designs ?? [];
-  const inUse = o?.design ?? "streamcamels";
+  const [pack, setPack] = useState<Pack>(NO_PACK);
   const [edit, setEdit] = useState<Design | null>(null);
   const [lines, setLines] = useState<Record<string, string>>({});
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
+    api<Pack>("/api/overlay/pack")
+      .then(setPack)
+      .catch(() => undefined);
     api<{ lines: Record<string, string> }>("/api/overlay/alerts")
       .then((r) => setLines(r.lines ?? {}))
       .catch(() => undefined);
@@ -161,7 +158,12 @@ export function DesignPanel({ onTest }: { onTest: (which: string) => void }) {
       return false;
     }
   };
-  const all = [...BUILTIN, ...own];
+  const builtins = [STREAMCAMELS, ...pack.designs];
+  const all = [...builtins, ...own];
+  // A design picked on a PC with a pack and gone here: StreamCamels' own is drawn instead (src/overlays/designs.ts).
+  const inUse = all.some((d) => d.id === o?.design) ? (o?.design as string) : "streamcamels";
+  const looks = LOOKS.filter(([v]) => pack.looks.includes(v));
+  const rooms = ROOMS.filter(([v]) => pack.rooms.includes(v));
   const change = (f: (d: Design) => void) =>
     setEdit((d) => {
       if (!d) return d;
@@ -183,7 +185,7 @@ export function DesignPanel({ onTest }: { onTest: (which: string) => void }) {
       </div>
       <div className="design-list">
         {all.map((d) => {
-          const builtin = BUILTIN.some((b) => b.id === d.id);
+          const builtin = builtins.some((b) => b.id === d.id);
           return (
             <div key={d.id} className={`design-tile${d.id === inUse ? " on" : ""}`}>
               <Swatches d={d} />
@@ -287,31 +289,33 @@ export function DesignPanel({ onTest }: { onTest: (which: string) => void }) {
             </label>
           </fieldset>
 
-          <fieldset className="design-group full">
-            <legend className="label">Style</legend>
-            <div className="row" style={{ flexWrap: "wrap", gap: 18 }}>
-              <label className="row" style={{ gap: 8 }}>
-                <span className="muted">Alerts, chat, song, goal and camera</span>
-                <select className="field compact" value={edit.look ?? "control-room"} onChange={(e) => change((d) => void (d.look = e.target.value))}>
-                  {LOOKS.map(([v, l]) => (
-                    <option key={v} value={v}>
-                      {l}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="row" style={{ gap: 8 }}>
-                <span className="muted">Scene screens</span>
-                <select className="field compact" value={edit.scene ?? "plain"} onChange={(e) => change((d) => void (d.scene = e.target.value))}>
-                  {ROOMS.map(([v, l]) => (
-                    <option key={v} value={v}>
-                      {l}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          </fieldset>
+          {looks.length > 1 || rooms.length > 1 ? (
+            <fieldset className="design-group full">
+              <legend className="label">Style</legend>
+              <div className="row" style={{ flexWrap: "wrap", gap: 18 }}>
+                <label className="row" style={{ gap: 8 }}>
+                  <span className="muted">Alerts, chat, song, goal and camera</span>
+                  <select className="field compact" value={edit.look ?? "control-room"} onChange={(e) => change((d) => void (d.look = e.target.value))}>
+                    {looks.map(([v, l]) => (
+                      <option key={v} value={v}>
+                        {l}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="row" style={{ gap: 8 }}>
+                  <span className="muted">Scene screens</span>
+                  <select className="field compact" value={edit.scene ?? "plain"} onChange={(e) => change((d) => void (d.scene = e.target.value))}>
+                    {rooms.map(([v, l]) => (
+                      <option key={v} value={v}>
+                        {l}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            </fieldset>
+          ) : null}
 
           <fieldset className="design-group full">
             <legend className="label">Alerts</legend>

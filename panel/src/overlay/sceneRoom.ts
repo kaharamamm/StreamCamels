@@ -5,7 +5,8 @@ import { el, messageNodes, type ChatLine } from "./common";
  * style, "they all look good now"). The painting is 1920×1080; everything that moves sits on it at the painting's own
  * positions: the stars and a shooting star in the sky, windows across the street switching their lights off and on,
  * the PC's lights cycling colour, the string lights twinkling, the live chat on the monitor and the stream's numbers
- * on the second screen. Pictures: panel/public/scene-art/noir (from the studio library, StreamCamels-Noir-Scenes).
+ * on the second screen. Pictures: the owner's design pack, /design-pack/scene-art/noir (src/overlays/designPack.ts;
+ * from the studio library, StreamCamels-Noir-Scenes).
  */
 export type RoomKind = "starting" | "brb" | "ending";
 export interface RoomStat {
@@ -74,7 +75,7 @@ export class NoirRoom {
   private path = 0;
 
   constructor(private readonly kind: RoomKind) {
-    const art = (f: string) => `/scene-art/noir/${f}`;
+    const art = (f: string) => `/design-pack/scene-art/noir/${f}`;
     const mask = (f: string) => `-webkit-mask-image:url(${art(f)});mask-image:url(${art(f)})`;
     const base = el("img", "nr-lay") as HTMLImageElement;
     base.src = art(`${kind}.jpg`);

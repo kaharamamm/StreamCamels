@@ -9,6 +9,7 @@ import { EN } from "../i18n/en.js";
 import { chatLang, t, type LineKey } from "../i18n/i18n.js";
 import { ALERT_TYPES, AlertCenter, type AlertType } from "../overlays/alerts.js";
 import { activeDesign } from "../overlays/designs.js";
+import { NO_PACK, type DesignPack } from "../overlays/designPack.js";
 import type { SettingsStore } from "../settings/settings.js";
 import type { PanelHub } from "./hub.js";
 import { SCENE_SCREENS, type SceneScreen } from "../overlays/sceneSwitch.js";
@@ -36,6 +37,8 @@ export interface OverlayDeps {
   elevenKey?: () => string | null;
   /** A scene screen's music is on air (true) or not: songs wait meanwhile. */
   holdSongs?: (on: boolean) => void;
+  /** This PC's private designs and their pictures (the owner's own; none elsewhere). */
+  pack?: DesignPack;
   fetchImpl?: typeof fetch;
   now?: () => number;
 }
@@ -68,10 +71,10 @@ const CAMERA_STRIP = 64;
 const OVERLAY_KEYS = (Object.keys(EN) as LineKey[]).filter((k) => k.startsWith("overlay."));
 
 /** What the overlay pages need: their look and timing, CamelBot's name, the sound for each alert, their words. */
-export function overlayConfig(settings: SettingsStore) {
+export function overlayConfig(settings: SettingsStore, pack: DesignPack = NO_PACK) {
   const s = settings.get();
   const { designs, ...rest } = s.overlays;
-  return { ...rest, design: activeDesign(s.overlays.design, designs), bigFrom: s.donations.bigFrom, currency: s.bot.currency, botName: s.bot.name, lang: chatLang(), lines: Object.fromEntries(OVERLAY_KEYS.map((k) => [k, t(k)])) };
+  return { ...rest, design: activeDesign(s.overlays.design, designs, pack), bigFrom: s.donations.bigFrom, currency: s.bot.currency, botName: s.bot.name, lang: chatLang(), lines: Object.fromEntries(OVERLAY_KEYS.map((k) => [k, t(k)])) };
 }
 
 /**
@@ -82,13 +85,17 @@ export function registerOverlays(app: FastifyInstance, d: OverlayDeps): void {
   d.alerts.subscribe((a) => d.hub.send("alert", a));
   d.chatLog.subscribe((entry, change) => d.hub.send("chat", { change, entry }));
   d.settings.onChange((_s, group) => {
-    if (group === "overlays" || group === "bot") d.hub.send("settings", overlayConfig(d.settings));
+    if (group === "overlays" || group === "bot") d.hub.send("settings", overlayConfig(d.settings, d.pack));
   });
+
+  // The panel's design list: this PC's private designs, and the card styles and rooms it has pictures for.
+  const pack = d.pack ?? NO_PACK;
+  app.get("/api/overlay/pack", async () => ({ designs: pack.designs, looks: pack.looks, rooms: pack.rooms }));
 
   app.get("/api/overlay/events", (req, reply) => {
     reply.hijack();
     d.hub.add(reply.raw);
-    reply.raw.write(`event: settings\ndata: ${JSON.stringify(overlayConfig(d.settings))}\n\n`);
+    reply.raw.write(`event: settings\ndata: ${JSON.stringify(overlayConfig(d.settings, d.pack))}\n\n`);
     if (d.songState) reply.raw.write(`event: songs\ndata: ${JSON.stringify(d.songState())}\n\n`);
     if (d.goalState) reply.raw.write(`event: goal\ndata: ${JSON.stringify(d.goalState())}\n\n`);
     if (d.sceneState) reply.raw.write(`event: scene\ndata: ${JSON.stringify(d.sceneState())}\n\n`);
@@ -102,7 +109,7 @@ export function registerOverlays(app: FastifyInstance, d: OverlayDeps): void {
   app.get("/api/overlay/alerts", async () => ({
     alerts: d.alerts.list(),
     /** The overlay words in the chat language: what a design's own words replace. */
-    lines: overlayConfig(d.settings).lines,
+    lines: overlayConfig(d.settings, d.pack).lines,
     urls: {
       alerts: `http://localhost:${d.port}/overlay/alerts.html`,
       chat: `http://localhost:${d.port}/overlay/chat.html`,

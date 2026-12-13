@@ -87,6 +87,7 @@ import { registerLines } from "./lines.js";
 import { registerDiscord } from "./discord.js";
 import type { DiscordBot } from "../discord/discord.js";
 import { overlayConfig } from "./overlays.js";
+import type { DesignPack } from "../overlays/designPack.js";
 import { SiteSetup, type SiteTools } from "../kick/siteLogin.js";
 
 export interface PanelContext {
@@ -163,6 +164,8 @@ export interface PanelContext {
   moderator: Moderator;
   alerts: AlertCenter;
   overlayHub: PanelHub;
+  /** This PC's private designs and their pictures (the owner's own; none elsewhere). */
+  designPack: DesignPack;
   soundsDir: string;
   fetchImpl: typeof fetch;
   memory: MemoryStore;
@@ -234,6 +237,10 @@ export async function registerPanel(app: FastifyInstance, ctx: PanelContext): Pr
 
   if (ctx.panelDir && existsSync(join(ctx.panelDir, "index.html"))) {
     await app.register(fastifyStatic, { root: ctx.panelDir, prefix: "/", index: ["index.html"], wildcard: true });
+  }
+  // The pictures of this PC's private designs (src/overlays/designPack.ts), for the overlay pages.
+  if (ctx.designPack.dir) {
+    void app.register(fastifyStatic, { root: ctx.designPack.dir, prefix: "/design-pack/", decorateReply: false, index: false, allowedPath: (path) => /^\/(overlay-art|scene-art)\//.test(path) });
   }
 
   wireHub(ctx);
@@ -365,7 +372,7 @@ export async function registerPanel(app: FastifyInstance, ctx: PanelContext): Pr
 
   registerObs(app, ctx);
   registerAiUsage(app, { db: ctx.db, settings: ctx.settings, secrets: ctx.secrets, now: ctx.now, providers: ctx.aiProviders });
-  registerOverlays(app, { port: ctx.port, hub: ctx.overlayHub, alerts: ctx.alerts, chatLog: ctx.chatLog, settings: ctx.settings, obs: ctx.obs, activity: ctx.activity, events: ctx.events, soundsDir: ctx.soundsDir, songState: () => ctx.songs.state(), goalState: () => ctx.goal.state(), sceneState: () => ctx.scenes.state(), restartScenes: (kind) => ctx.sceneSwitch?.restart(kind), elevenKey: () => ctx.secrets.get("elevenLabsApiKey") ?? null, holdSongs: (on) => ctx.songs.hold(on), fetchImpl: ctx.fetchImpl });
+  registerOverlays(app, { port: ctx.port, hub: ctx.overlayHub, alerts: ctx.alerts, chatLog: ctx.chatLog, settings: ctx.settings, obs: ctx.obs, activity: ctx.activity, events: ctx.events, soundsDir: ctx.soundsDir, songState: () => ctx.songs.state(), goalState: () => ctx.goal.state(), sceneState: () => ctx.scenes.state(), restartScenes: (kind) => ctx.sceneSwitch?.restart(kind), elevenKey: () => ctx.secrets.get("elevenLabsApiKey") ?? null, holdSongs: (on) => ctx.songs.hold(on), pack: ctx.designPack, fetchImpl: ctx.fetchImpl });
   registerEvents(app, {
     events: ctx.events,
     alerts: ctx.alerts,
@@ -414,7 +421,7 @@ export async function registerPanel(app: FastifyInstance, ctx: PanelContext): Pr
   });
   registerObsSetup(app, { config: ctx.obsConfig, bitrate: ctx.liveBitrate, scripts: ctx.obsScripts, helpers: ctx.obsHelpers });
   registerDiscord(app, ctx.discord);
-  registerLines(app, { lines: ctx.lines, settings: ctx.settings, translate: (lang) => ctx.translateLines(lang), changed: () => ctx.overlayHub.send("settings", overlayConfig(ctx.settings)) });
+  registerLines(app, { lines: ctx.lines, settings: ctx.settings, translate: (lang) => ctx.translateLines(lang), changed: () => ctx.overlayHub.send("settings", overlayConfig(ctx.settings, ctx.designPack)) });
   registerSongs(app, { songs: ctx.songs, playlists: ctx.playlists, settings: ctx.settings, obs: ctx.obs, activity: ctx.activity, overlayHub: ctx.overlayHub, port: ctx.port, patron: () => ctx.patron() });
   registerModeration(app, { db: ctx.db, api: ctx.api, moderator: ctx.moderator, settings: ctx.settings, activity: ctx.activity, homeId: ctx.homeId, now: ctx.now, banSync: ctx.banSync });
   registerPeople(app, { db: ctx.db, memory: ctx.memory, chatLog: ctx.chatLog, settings: ctx.settings, activity: ctx.activity, homeId: ctx.homeId, now: ctx.now, banSync: ctx.banSync });
