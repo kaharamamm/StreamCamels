@@ -1513,7 +1513,7 @@ from ten mockups (round 1) and commented on round 2. Design boards live outside 
 - **The crown is for big moments only** (owner's pick): tier 3 subs, big donations and the Ending scene. Round 4
   (owner): not on his head, "it looks weird"; it drops onto the card's top-right corner and swings there, and the
   raid has none.
-- **Kaharamamm wears his amber watch again** (owner, round 4): the octagonal brass watch with the amber face on his
+- **Kaharamamm wears his amber watch again** (owner, round 4; superseded 13 Dec 2026, see "No watch on the poster"): the octagonal brass watch with the amber face on his
   left wrist, as in Arcanomaly, instead of the plain black strap the studio look used, drawn in perspective on the back of the wrist (only
   the strap shows when the back of the wrist faces away). His headset stays black.
 - **Alerts:** no timer bar; every card and the camera frame have a thick black frame and a red shadow (owner,
@@ -1637,7 +1637,7 @@ and a built-in design, Kaharamamm, uses it.
 - **Names keep plain capitals:** the alert pages now take the chat language for capitals, and Kick names always use
   English capitals, so "miragemika" never becomes "MİRAGEMİKA".
 - **Pictures:** the poses, gift box, notes and coin are in `panel/public/overlay-art/kaharamamm/` (WebP, 800 px tall at
-  most). The poses still show the amber watch from round 4; whether it stays is the owner's call.
+  most). The poses no longer show the watch (13 Dec 2026, below).
 
 ## 2026-12-13: Scene music
 
@@ -1689,4 +1689,6 @@ example kick, test sub etc."
   swaps them.
 - **No watch on the poster** (owner: "remove the watch from the poster"): the Kaharamamm print in the room was redrawn
   with a bare wrist and pasted back into the three rooms the same way as before (the library's preview pictures too).
-  The alert poses are unchanged.
+  The eight alert poses followed (owner: "yes remove it from alerts as well"): each wrist was repainted by hand at 8×
+  (skin over strap and face, the face's part outside the arm made see-through, the arm's outline redrawn), checked at
+  zoom and in a test alert; the watch-free PNGs are kept in the poses' work folder (`nowatch/`).
