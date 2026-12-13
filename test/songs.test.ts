@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AiProvider, AiRequest } from "../src/ai/types.js";
 import { CamelBot } from "../src/app.js";
 import { silentLogger } from "../src/logger.js";
@@ -187,6 +187,43 @@ describe("song requests", () => {
     bot.songs.playerEvent({ event: "error", songId: bot.songs.current()!.id, code: 150 });
     expect(bot.songs.current()).toBeNull();
     expect(bot.songs.history().map((s) => `${s.title}:${s.status}`)).toEqual(["Sezen Aksu - Firuze:failed", "Tarkan - Kuzu Kuzu:played"]);
+  });
+
+  it("waits while a scene screen's music is on air and goes on after, from where it was", async () => {
+    const { bot, viewer } = harness();
+    bot.songs.playerEvent({ event: "ready" });
+    await viewer("!sr kuzu kuzu", "s1");
+    const playing = bot.songs.current()!.id;
+    const local = { "x-camelbot": "panel" };
+    const music = (kind: string, on: boolean) => bot.privateServer.inject({ method: "POST", url: "/api/overlay/scene-music", headers: local, payload: { kind, on } });
+    expect((await music("brb", true)).json()).toMatchObject({ held: true });
+    expect(bot.songs.state()).toMatchObject({ paused: true, current: { id: playing } });
+    // A song asked for meanwhile waits in the queue; nothing new starts.
+    await viewer("!sr https://youtu.be/BBBBBBBBBB2", "s2", 3003, "veli");
+    bot.songs.playerEvent({ event: "ended", songId: playing });
+    expect(bot.songs.current()).toBeNull();
+    expect(bot.songs.queue()).toHaveLength(1);
+    // Off air: after a moment (another screen may come on air first) the queue moves again.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await music("brb", false);
+      expect(bot.songs.current()).toBeNull();
+      vi.advanceTimersByTime(1600);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(bot.songs.current()?.title).toBe("Sezen Aksu - Firuze");
+    expect(bot.songs.state().paused).toBe(false);
+    // The song the music paused goes on; one the streamer paused stays paused.
+    await music("ending", true);
+    expect(bot.songs.state().paused).toBe(true);
+    bot.songs.hold(false);
+    expect(bot.songs.state().paused).toBe(false);
+    bot.songs.pause();
+    bot.songs.hold(true);
+    bot.songs.hold(false);
+    expect(bot.songs.state().paused).toBe(true);
+    expect((await music("game", true)).statusCode).toBe(400);
   });
 
   it("lets mods and the King control it: skip, pause, volume, remove, move, play now, clear", async () => {

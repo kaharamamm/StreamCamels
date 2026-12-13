@@ -545,7 +545,7 @@ export class CamelBot {
         if (on) this.songsDucked = this.songs.pause();
         else if (this.songsDucked) {
           this.songsDucked = false;
-          this.songs.resume();
+          this.songs.resume({ unlessHeld: true });
         }
       },
       onChange: () => this.changes.emit("sounds"),

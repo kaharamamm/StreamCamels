@@ -365,7 +365,7 @@ export async function registerPanel(app: FastifyInstance, ctx: PanelContext): Pr
 
   registerObs(app, ctx);
   registerAiUsage(app, { db: ctx.db, settings: ctx.settings, secrets: ctx.secrets, now: ctx.now, providers: ctx.aiProviders });
-  registerOverlays(app, { port: ctx.port, hub: ctx.overlayHub, alerts: ctx.alerts, chatLog: ctx.chatLog, settings: ctx.settings, obs: ctx.obs, activity: ctx.activity, events: ctx.events, soundsDir: ctx.soundsDir, songState: () => ctx.songs.state(), goalState: () => ctx.goal.state(), sceneState: () => ctx.scenes.state(), restartScenes: (kind) => ctx.sceneSwitch?.restart(kind), elevenKey: () => ctx.secrets.get("elevenLabsApiKey") ?? null, fetchImpl: ctx.fetchImpl });
+  registerOverlays(app, { port: ctx.port, hub: ctx.overlayHub, alerts: ctx.alerts, chatLog: ctx.chatLog, settings: ctx.settings, obs: ctx.obs, activity: ctx.activity, events: ctx.events, soundsDir: ctx.soundsDir, songState: () => ctx.songs.state(), goalState: () => ctx.goal.state(), sceneState: () => ctx.scenes.state(), restartScenes: (kind) => ctx.sceneSwitch?.restart(kind), elevenKey: () => ctx.secrets.get("elevenLabsApiKey") ?? null, holdSongs: (on) => ctx.songs.hold(on), fetchImpl: ctx.fetchImpl });
   registerEvents(app, {
     events: ctx.events,
     alerts: ctx.alerts,

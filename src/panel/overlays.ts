@@ -34,8 +34,16 @@ export interface OverlayDeps {
   restartScenes?: (kind: string | null) => void;
   /** The streamer's ElevenLabs key, for "Make with ElevenLabs" (null without one). */
   elevenKey?: () => string | null;
+  /** A scene screen's music is on air (true) or not: songs wait meanwhile. */
+  holdSongs?: (on: boolean) => void;
   fetchImpl?: typeof fetch;
+  now?: () => number;
 }
+
+/** A scene screen says every 30 s that its music is on air; one silent this long has closed (OBS quit, page gone). */
+const MUSIC_CLAIM_MS = 75_000;
+/** Going from one scene screen to another, the next one claims before songs come back. */
+const MUSIC_RELEASE_MS = 1500;
 
 /** The scene screens' music (scene_starting, scene_brb, scene_ending): kept and made like the alert sounds. */
 const MUSIC_KEYS: readonly string[] = ["scene_starting", "scene_brb", "scene_ending"];
@@ -228,6 +236,42 @@ export function registerOverlays(app: FastifyInstance, d: OverlayDeps): void {
     const type = SOUND_TYPES[extname(file).toLowerCase()];
     if (!(OWN_SOUND.test(file) || DRAFT.test(file)) || !type || !existsSync(join(d.soundsDir, file))) return reply.code(404).send();
     return reply.type(type).header("cache-control", "public, max-age=31536000, immutable").send(createReadStream(join(d.soundsDir, file)));
+  });
+
+  // Scene music on air: songs wait while any screen's music plays, and go on once none does.
+  const claims = new Map<string, number>();
+  const now = () => (d.now ?? Date.now)();
+  let release: NodeJS.Timeout | undefined;
+  let held = false;
+  const settle = () => {
+    for (const [kind, at] of claims) if (now() - at > MUSIC_CLAIM_MS) claims.delete(kind);
+    const want = claims.size > 0;
+    clearTimeout(release);
+    if (want && !held) {
+      held = true;
+      d.holdSongs?.(true);
+    } else if (!want && held) {
+      release = setTimeout(() => {
+        if (claims.size || !held) return;
+        held = false;
+        d.holdSongs?.(false);
+      }, MUSIC_RELEASE_MS);
+      release.unref();
+    }
+  };
+  const sweep = setInterval(settle, 15_000);
+  sweep.unref();
+  app.addHook("onClose", async () => {
+    clearInterval(sweep);
+    clearTimeout(release);
+  });
+  app.post<{ Body: { kind?: string; on?: boolean } }>("/api/overlay/scene-music", async (req, reply) => {
+    const kind = String(req.body?.kind ?? "");
+    if (!(kind in SCENE_SCREENS)) return reply.code(400).send({ error: "Unknown scene screen" });
+    if (req.body?.on) claims.set(kind, now());
+    else claims.delete(kind);
+    settle();
+    return { ok: true, held };
   });
 
   // A scene screen asks, when it loads in OBS, whether it is on air already (OBS only says when that changes).

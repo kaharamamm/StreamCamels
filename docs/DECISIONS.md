@@ -1642,20 +1642,27 @@ and a built-in design, Kaharamamm, uses it.
 ## 2026-12-13: Scene music
 
 The owner picked the music after listening to the nine mockups: "start 3, brb 1, end 3" (noir jazz trio, rain ambient,
-dark cinematic strings).
+dark cinematic strings). He then changed Starting soon to the relaxed lo-fi (start 1): "no for the start choose 1".
 
-- **Loops cut from the 30 s takes:** each is cut at the point whose sound matches the start best (noir jazz: exactly 8
-  bars at 90 BPM, 21.3 s; rain 25.7 s; strings 26.3 s), lined up within 25 ms and crossfaded into its start, so it
+- **Loops cut from the 30 s takes:** each is cut at the point whose sound matches the start best (lo-fi: exactly 8 bars
+  at 80 BPM, 24.0 s; rain 25.7 s; strings 26.3 s), lined up within 25 ms and crossfaded into its start, so it
   joins without a gap. Shipped as Ogg Opus (`panel/public/scene-music/`) and kept in the studio library
   (`Audio/Music/Stream-Scenes`, made on the paid ElevenLabs plan). Longer takes would repeat less often; making them
   costs credits, so that waits for the owner.
 - **Played with Web Audio, not an audio element:** a looped audio element leaves a small gap at the join. StreamCamels'
   loops are queued end to end; the streamer's own tracks are crossfaded into themselves over two seconds.
 - **Heard only on air:** the page plays only inside OBS and only while its scene is on air (OBS's "active" event; at
-  load it asks CamelBot, which reads the program scene's browser sources). It waits while a song plays (no two
-  musics at once) and fades out with the page before a scene switch. "Make the scene in OBS" now ticks "Control
+  load it asks CamelBot, which reads the program scene's browser sources). It loops until the scene goes off air
+  and fades out with the page before a scene switch. "Make the scene in OBS" now ticks "Control
   audio via OBS" on the screen's source, so the music is in the stream's mix only while that scene is on air.
   Scenes made earlier are left as they are; Help says how to tick it.
+- **Scene music comes first** (owner: "when that scene is on, that music (will stop whatever my song is playing) ... until
+  the scene change to my game ... stop this music and continue ours if we were playing a song"): while a screen's
+  music is on air, the song playing pauses and no song starts (requests wait in the queue); off air, the paused song
+  goes on from where it was. A song the streamer paused stays paused. The page tells CamelBot every 30 s (a closed
+  page lets go after 75 s) and the songs come back 1.5 s after the last screen goes off air, so going from one
+  screen to another does not start a song in between. A shared video that ends during scene music leaves the song
+  waiting for the music.
 - **Customizable like the alert sounds:** on/off per screen, one volume, Upload or Make with ElevenLabs (the music model,
   30 to 120 s, instrumental) and back to StreamCamels' own; kept in `overlays.sounds.scene_<screen>`.
 

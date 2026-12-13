@@ -48,21 +48,34 @@ function money(n: number): string {
 
 /*
  * Music (owner, 13 Dec 2026): only inside OBS and only while this scene is on air, so a scene waiting in the
- * background is never heard. It waits while a song plays and fades out with the page before a scene switch. The
- * panel's preview stays quiet.
+ * background is never heard. It loops until the scene goes off air. While it plays, songs wait: CamelBot pauses the
+ * song playing and starts none, and goes on with it after (this page tells it every 30 s, so a closed page lets go).
+ * It fades out with the page before a scene switch. The panel's preview stays quiet.
  */
 const music = new SceneMusic();
 const inObs = "obsstudio" in window;
 let onAir = false;
 let leaving = false;
+let claimed = false;
+function claim(on: boolean): void {
+  claimed = on;
+  void fetch("/api/overlay/scene-music", { method: "POST", keepalive: true, headers: { "content-type": "application/json", "x-camelbot": "panel" }, body: JSON.stringify({ kind, on }) }).catch(() => undefined);
+}
+setInterval(() => {
+  if (claimed) claim(true);
+}, 30_000);
+window.addEventListener("pagehide", () => {
+  if (claimed) claim(false);
+});
 function updateMusic(): void {
   const s = scene?.settings;
   if (!cfg || !s) return;
   const own = cfg.sounds[`scene_${kind}`];
   music.track(own ? `/overlay-sounds/${own}` : `/scene-music/${kind}.ogg`, !own);
   music.setVolume((s.musicVolume ?? 50) / 100);
-  const songOn = Boolean(song?.current && !song.paused);
-  music.play(inObs && onAir && !leaving && !songOn && s.music?.[kind] !== false);
+  const on = inObs && onAir && s.music?.[kind] !== false;
+  if (on !== claimed) claim(on);
+  music.play(on && !leaving);
 }
 if (inObs)
   void fetch(`/api/overlay/scene-on-air?s=${kind}`)
@@ -141,7 +154,8 @@ function draw(): void {
     label.textContent = w("scene.brb");
     lead.textContent = s.settings.brbText;
     leadSub.textContent = "";
-    const c = song?.current;
+    // A song paused for this screen's music is not "now playing".
+    const c = song?.paused ? null : song?.current;
     if (c) boxes.push(stat(w("scene.nowPlaying"), c.title, c.source === "playlist" ? c.username : w("song.by", { user: c.username })));
     else if (s.latestFollower) boxes.push(stat(w("scene.latestFollower"), s.latestFollower.who, ago(s.latestFollower.at)));
     if (s.startedAt) boxes.push(stat(w("scene.liveFor"), clock(Date.now() - s.startedAt), s.peak ? w("scene.peak", { n: num(s.peak) }) : "", ""));

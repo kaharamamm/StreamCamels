@@ -97,6 +97,10 @@ export class SongQueue {
   /** The background playlist, played when nobody requested a song. */
   background: BackgroundSource | undefined;
   private paused = false;
+  /** A scene screen's music is on air (owner, 13 Dec 2026): songs wait until it goes off air. */
+  private held = false;
+  /** The hold paused the song playing, so it goes on when the hold ends. */
+  private pausedForScene = false;
   private positionSec = 0;
   private playerSeenAt = 0;
   /** Notices the player page closing (it stops reporting), so the panel does not keep saying it is open. */
@@ -270,7 +274,7 @@ export class SongQueue {
 
   /** Starts the next song when nothing plays and the player is open in OBS: a request, else the background playlist. */
   private advance(): void {
-    if (this.current() || !this.playerConnected()) return;
+    if (this.held || this.current() || !this.playerConnected()) return;
     const next = this.queue()[0];
     if (!next) {
       const bg = this.background?.next();
@@ -350,11 +354,41 @@ export class SongQueue {
     return true;
   }
 
-  resume(): boolean {
+  /** unlessHeld: an automatic resume (after a shared video) that waits for a scene screen's music to end. */
+  resume(opts: { unlessHeld?: boolean } = {}): boolean {
     if (!this.paused) return false;
+    if (opts.unlessHeld && this.held) {
+      this.pausedForScene = true;
+      return false;
+    }
     this.paused = false;
+    this.pausedForScene = false;
     this.changed();
     return true;
+  }
+
+  isHeld(): boolean {
+    return this.held;
+  }
+
+  /**
+   * A scene screen's music came on air (on) or went off air: the song playing pauses and no new one starts; when the
+   * music ends, the song it paused goes on and the queue moves again. A song the streamer paused stays paused.
+   */
+  hold(on: boolean): void {
+    if (on === this.held) return;
+    this.held = on;
+    if (on) {
+      if (this.current() && !this.paused) {
+        this.paused = true;
+        this.pausedForScene = true;
+      }
+    } else {
+      if (this.pausedForScene) this.paused = false;
+      this.pausedForScene = false;
+      this.advance();
+    }
+    this.changed();
   }
 
   setVolume(volume: number): number {
