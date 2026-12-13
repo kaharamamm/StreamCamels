@@ -112,17 +112,22 @@ Each command also answers to its English name (`!saat` = `!time`); chat and the 
   supporters. A countdown starts when its scene comes on air (OBS tells the page) or from the panel. "Make the scene
   in OBS" builds each scene with its page at the bottom, filling the canvas. When the Starting soon or Be right back
   countdown ends, StreamCamels can switch OBS to a scene the streamer picks, after the page's short outro; it is off
-  until a scene is chosen.
+  until a scene is chosen. A design picks the screens' room: StreamCamels' plain layout, or the noir room (the owner's
+  painted streamer room at night, `panel/public/scene-art/noir/`): the title, countdown and line in the left column,
+  the live chat (on Ending the day's supporters) on the monitor, the stream's numbers on the second screen, twinkling
+  stars and a shooting star in the window, windows across the street switching off and on, PC lights cycling colour,
+  string lights, the song or the commands line at the bottom; it comes in from black and goes out before a switch.
   Each screen has its own music while its scene is on air (StreamCamels' own loops: lo-fi, rain ambient, film
   strings), looping until the scene goes off air; songs wait meanwhile (the one playing pauses and goes on after) and it fades out before a scene switch; on/off per screen, one volume, and the
   streamer's own file or one made with ElevenLabs. New scene sources send it through OBS ("Control audio via OBS").
 - **Designs:** every overlay page (alerts, chat box, song card, goal bar, scene screens, camera frame) is drawn in the
   design in use: its colours, fonts (nine bundled: Inter, Space Grotesk, JetBrains Mono, Montserrat, Poppins, Rubik,
-  Bebas Neue, Barlow, Barlow Semi Condensed), corners and outline, the alert card style (Control Room, or Kaharamamm:
-  the mascot in a pose for each alert beside a black plate with a red shadow, gift boxes for gifted subs, the Kick coin
+  Bebas Neue, Barlow, Barlow Semi Condensed), corners and outline, the style (Control Room, or Kaharamamm:
+  the mascot in a pose for each alert beside a black plate with a red shadow, and the chat lines, song card, goal bar
+  and camera frame as black boxes with the same hard shadow, gift boxes for gifted subs, the Kick coin
   for KICKs, three donation sizes with lira notes or gold coins falling), where alerts appear (seven places), their
   size and how they come in and leave (drop, pop, slide, fade, slam, shutter, slice, drop and clank, stamp, build),
-  label, icon or picture, effects and count-up on or off, and its own words in place of the chat-language ones.
+  label, icon or picture, effects and count-up on or off, the scene screens' room (plain or noir), and its own words in place of the chat-language ones.
   StreamCamels' own design is the default, and Kaharamamm is the second built-in one; the streamer copies either to
   make as many of their own as they like (up to 30) and picks one. While editing, the previews show the design before
   it is saved.

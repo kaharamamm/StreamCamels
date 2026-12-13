@@ -14,6 +14,8 @@ export interface Alert {
   /** Donations: the platform ("BynoGame") and whether it is past the bigger-alert amount. */
   source?: string | null;
   big?: boolean;
+  /** Played from the panel's Test button. */
+  test?: boolean;
 }
 
 export interface OverlayConfig {
@@ -39,6 +41,8 @@ export interface Design {
   name: string;
   /** How alert cards are built: Control Room or Kaharamamm. */
   look?: string;
+  /** The scene screens' room: plain or noir. */
+  scene?: string;
   colors: { accent: string; onAccent: string; money: string; onMoney: string; card: string; cardOpacity: number; text: string; muted: string; line: string };
   fonts: { text: string; numbers: string; labels: string };
   radius: number;

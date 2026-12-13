@@ -80,22 +80,30 @@ export class AlertCenter {
   }
 
   /** A believable sample of each kind, for the panel's Test buttons (in the chat language and the King's currency). */
-  static sample(type: AlertType, currency = "USD", title = t("owner.title")): Omit<Alert, "id" | "at" | "test"> {
+  /**
+   * What a test alert shows: plain example wording in the chat language (owner, 13 Dec 2026: "this is an example
+   * donation, example kick, test sub"), never a made-up viewer. A big test donation is worth the bigger-alert amount.
+   */
+  static sample(type: AlertType, currency = "USD", bigFrom = 0): Omit<Alert, "id" | "at" | "test"> {
+    const who = t("alerts.sample.who");
     switch (type) {
       case "follow":
-        return { type, who: "oyuncu_ali", amount: null, message: null, title: null };
+        return { type, who, amount: null, message: null, title: null };
       case "sub":
-        return { type, who: "kerem", amount: 3, message: null, title: null };
+        return { type, who, amount: 3, message: null, title: null };
       case "gift":
-        return { type, who: t("alerts.sample.giftWho"), amount: 5, message: null, title: null };
+        return { type, who, amount: 5, message: null, title: null };
       case "kicks":
-        return { type, who: t("alerts.sample.kicksWho"), amount: 250, message: t("alerts.sample.kicks"), title: null };
+        return { type, who, amount: 250, message: t("alerts.sample.kicks"), title: null };
       case "raid":
-        return { type, who: "arkadasYayinci", amount: 34, message: null, title: null };
+        return { type, who, amount: 34, message: null, title: null };
       case "reward":
-        return { type, who: "pudgeSever", amount: 500, message: t("alerts.sample.reward"), title: t("alerts.sample.rewardTitle") };
-      case "donation":
-        return { type, who: "kerem", amount: 5, message: t("alerts.sample.donation", { title }), title: money(5, currency), source: "Test", big: false };
+        return { type, who, amount: 500, message: t("alerts.sample.reward"), title: t("alerts.sample.rewardTitle") };
+      case "donation": {
+        const amount = bigFrom > 0 ? bigFrom : 5;
+        return { type, who, amount, message: t(bigFrom > 0 ? "alerts.sample.donationBig" : "alerts.sample.donation"), title: money(amount, currency), source: "Test", big: bigFrom > 0 };
+      }
     }
   }
+
 }

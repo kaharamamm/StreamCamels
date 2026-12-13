@@ -1610,3 +1610,60 @@ body {
     opacity: 0;
   }
 }
+
+/*
+ * ---- Kaharamamm look on the other pages (owner, round 4: "every card and the camera frame have a thick black frame and
+ * a red shadow"): each box in the card colour with a hard shadow in the main colour down and to the right. The boxes
+ * step in by the shadow's width so the edge of the OBS source never cuts it off.
+ */
+[data-look="kaharamamm"] #chat {
+  gap: 10px;
+  padding: 8px 14px 14px 8px;
+}
+[data-look="kaharamamm"] .line,
+[data-look="kaharamamm"] .line.bot {
+  border-radius: 0;
+  background: var(--sc-card);
+  box-shadow: 4px 4px 0 var(--sc-accent);
+}
+[data-look="kaharamamm"] .badge {
+  border-radius: 0;
+}
+[data-look="kaharamamm"] .np {
+  width: 474px;
+  bottom: 6px;
+  box-shadow: 6px 6px 0 var(--sc-accent);
+}
+[data-look="kaharamamm"] .np-title {
+  font-family: var(--sc-font-num);
+  font-size: 24px;
+  font-weight: 800;
+}
+[data-look="kaharamamm"] #goal {
+  right: 6px;
+  box-shadow: 6px 6px 0 var(--sc-accent);
+}
+[data-look="kaharamamm"] .goal-track,
+[data-look="kaharamamm"] .goal-fill {
+  border-radius: 0;
+}
+[data-look="kaharamamm"] #cam {
+  right: 7px;
+  bottom: 7px;
+}
+[data-look="kaharamamm"] .cam-frame {
+  border: 10px solid var(--sc-card);
+  box-shadow: 7px 7px 0 var(--sc-accent);
+  background: none;
+}
+[data-look="kaharamamm"] #cam.with-strip .cam-frame {
+  border-bottom-width: 0;
+}
+[data-look="kaharamamm"] .cam-strip {
+  box-shadow: 7px 7px 0 var(--sc-accent);
+}
+[data-look="kaharamamm"] .cam-line {
+  font-family: var(--sc-font-num);
+  font-size: 22px;
+  font-weight: 800;
+}

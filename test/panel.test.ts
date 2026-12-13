@@ -708,7 +708,7 @@ describe("People, Commands, Settings and Overlays pages", () => {
     // The built-in Kaharamamm design: his own alert cards, and what they need to size a donation and pick its notes.
     await bot.privateServer.inject({ method: "PATCH", url: "/api/settings/overlays", headers: local, payload: { design: "kaharamamm" } });
     const kh = sent.mock.calls.filter((c) => c[0] === "settings").at(-1)?.[1] as { design: { look: string; alerts: { motion: string; effects: boolean } }; bigFrom: number; currency: string };
-    expect(kh.design).toMatchObject({ look: "kaharamamm", alerts: { motion: "build", effects: true } });
+    expect(kh.design).toMatchObject({ look: "kaharamamm", scene: "noir", alerts: { motion: "build", effects: true } });
     expect(kh.bigFrom).toBeGreaterThan(0);
     expect(kh.currency).toBe(bot.settings.get().bot.currency);
     // Older own designs (saved before the look) keep the Control Room cards.

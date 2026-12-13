@@ -187,9 +187,10 @@ function kaharamamm(a: Alert): HTMLElement {
   card.style.setProperty("--fxd", `${motionMs().land + 350}ms`);
   const fx = el("div", "kh-fx");
   const plate = el("div", "kh-pl");
-  // Kick names are Latin letters, digits and _, so they take plain capitals whatever the chat language.
+  // Kick names are Latin letters, digits and _, so they take plain capitals whatever the chat language (a test
+  // alert's "Test izleyici" is words, so it keeps the chat language's).
   const name = el("span", "kh-n", a.who);
-  name.lang = "en";
+  if (!a.test) name.lang = "en";
   plate.append(el("span", "kh-k", size === "big" ? w("overlay.donation.big") : w(`overlay.${a.type}.label`)), name);
 
   // The value: a big number and its unit, or one line when there is no number (a follow, a first sub, a reward).

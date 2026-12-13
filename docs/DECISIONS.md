@@ -1666,3 +1666,21 @@ dark cinematic strings). He then changed Starting soon to the relaxed lo-fi (sta
 - **Customizable like the alert sounds:** on/off per screen, one volume, Upload or Make with ElevenLabs (the music model,
   30 to 120 s, instrumental) and back to StreamCamels' own; kept in `overlays.sounds.scene_<screen>`.
 
+## 2026-12-13: The noir room, the Kaharamamm style everywhere, plain test alerts
+
+Owner, after seeing the Kaharamamm design leave the scenes plain: "why did you not add all of them ? add them, fix
+them". And: "for the alerts texts's etc. write their texts a general stuff ... Like this is an example donation,
+example kick, test sub etc."
+
+- **The noir room is a design choice:** a design's `scene` is `plain` or `noir`; the Kaharamamm design uses noir, and
+  any design (a copy of StreamCamels' included) can. Under one Style row in the editor, beside the style of the boxes.
+- **Built from the approved board** (noir-scenes-work/mock4): the room pictures with the MCVC Games logo and the
+  Kaharamamm print in their frames (the library's `preview-*.jpg`), the sky, PC-light and lights-off layers, and the
+  positions from the room's camera. The texts are the board's sizes; the countdown words, the song line and the
+  numbers come from the stream like on the plain screens. The bottom line shows the song only while one plays (it is
+  paused during scene music), else the commands line, else the channel.
+- **The Kaharamamm style covers every box** (the board's rule, round 4): chat lines, the song card, the goal bar and
+  the camera frame are black with a hard shadow in the main colour; each box steps in by the shadow's width so the
+  OBS source's edge doesn't cut it. The style select now names all of them, not only the alert card.
+- **Test alerts say they are tests:** "Test viewer" (Turkish "Test izleyici") with "This is an example donation /
+  KICKs alert / reward"; a big test donation is worth the bigger-alert amount.

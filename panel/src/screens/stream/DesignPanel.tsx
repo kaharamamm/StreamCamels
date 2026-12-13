@@ -10,6 +10,7 @@ export interface Design {
   id: string;
   name: string;
   look?: string;
+  scene?: string;
   colors: { accent: string; onAccent: string; money: string; onMoney: string; card: string; cardOpacity: number; text: string; muted: string; line: string };
   fonts: { text: string; numbers: string; labels: string };
   radius: number;
@@ -34,6 +35,7 @@ export const KAHARAMAMM: Design = {
   id: "kaharamamm",
   name: "Kaharamamm",
   look: "kaharamamm",
+  scene: "noir",
   colors: { accent: "#e4322b", onAccent: "#f4f2ec", money: "#f2b73a", onMoney: "#0f0f0f", card: "#0f0f0f", cardOpacity: 1, text: "#f4f2ec", muted: "#a6a6a0", line: "#2c2c2c" },
   fonts: { text: "barlow", numbers: "barlow-semi-condensed", labels: "barlow-semi-condensed" },
   radius: 0,
@@ -45,6 +47,10 @@ const BUILTIN = [STREAMCAMELS, KAHARAMAMM];
 const LOOKS: Array<[string, string]> = [
   ["control-room", "Control Room"],
   ["kaharamamm", "Kaharamamm"],
+];
+const ROOMS: Array<[string, string]> = [
+  ["plain", "Plain"],
+  ["noir", "Noir room"],
 ];
 
 const FONTS: Array<[string, string]> = [
@@ -282,10 +288,10 @@ export function DesignPanel({ onTest }: { onTest: (which: string) => void }) {
           </fieldset>
 
           <fieldset className="design-group full">
-            <legend className="label">Alerts</legend>
-            <div className="row" style={{ flexWrap: "wrap", gap: 12 }}>
+            <legend className="label">Style</legend>
+            <div className="row" style={{ flexWrap: "wrap", gap: 18 }}>
               <label className="row" style={{ gap: 8 }}>
-                <span className="muted">Card</span>
+                <span className="muted">Alerts, chat, song, goal and camera</span>
                 <select className="field compact" value={edit.look ?? "control-room"} onChange={(e) => change((d) => void (d.look = e.target.value))}>
                   {LOOKS.map(([v, l]) => (
                     <option key={v} value={v}>
@@ -294,6 +300,22 @@ export function DesignPanel({ onTest }: { onTest: (which: string) => void }) {
                   ))}
                 </select>
               </label>
+              <label className="row" style={{ gap: 8 }}>
+                <span className="muted">Scene screens</span>
+                <select className="field compact" value={edit.scene ?? "plain"} onChange={(e) => change((d) => void (d.scene = e.target.value))}>
+                  {ROOMS.map(([v, l]) => (
+                    <option key={v} value={v}>
+                      {l}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset className="design-group full">
+            <legend className="label">Alerts</legend>
+            <div className="row" style={{ flexWrap: "wrap", gap: 12 }}>
               <label className="row" style={{ gap: 8 }}>
                 <span className="muted">Where</span>
                 <select className="field compact" value={edit.alerts.place} onChange={(e) => change((d) => void (d.alerts.place = e.target.value))}>

@@ -6,7 +6,7 @@ import type { ChatLog } from "../core/chatLog.js";
 import type { EventLog } from "../core/events.js";
 import type { ObsBridge } from "../obs/obs.js";
 import { EN } from "../i18n/en.js";
-import { chatLang, ownerWords, t, type LineKey } from "../i18n/i18n.js";
+import { chatLang, t, type LineKey } from "../i18n/i18n.js";
 import { ALERT_TYPES, AlertCenter, type AlertType } from "../overlays/alerts.js";
 import { activeDesign } from "../overlays/designs.js";
 import type { SettingsStore } from "../settings/settings.js";
@@ -117,8 +117,9 @@ export function registerOverlays(app: FastifyInstance, d: OverlayDeps): void {
   app.post<{ Body: { type?: string; big?: boolean } }>("/api/overlay/test", async (req, reply) => {
     const type = req.body?.type as AlertType;
     if (!ALERT_TYPES.includes(type)) return reply.code(400).send({ error: "Unknown alert type" });
-    const sample = AlertCenter.sample(type, d.settings.get().bot.currency, ownerWords(d.settings.get().bot).title);
-    const a = d.alerts.push({ ...sample, ...(type === "donation" && req.body?.big ? { big: true } : {}), test: true });
+    const s = d.settings.get();
+    const sample = AlertCenter.sample(type, s.bot.currency, type === "donation" && req.body?.big ? Math.max(1, s.donations.bigFrom) : 0);
+    const a = d.alerts.push({ ...sample, test: true });
     return a ? { ok: true } : reply.code(409).send({ error: "That alert is switched off." });
   });
 

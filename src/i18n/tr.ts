@@ -421,12 +421,12 @@ export const TR: Readonly<Record<LineKey, Line>> = {
   "donations.voice.queued": "@{user} ses sırada: yaklaşık {minutes} dk sonra {voice}.",
 
   // The panel's Test alerts (sample names and messages)
-  "alerts.sample.giftWho": "cömert",
-  "alerts.sample.kicksWho": "zengin",
-  "alerts.sample.kicks": "Immortal olmadan yatmak yok kralım",
-  "alerts.sample.rewardTitle": "Hero seç",
-  "alerts.sample.reward": "Pudge oyna",
-  "alerts.sample.donation": "{title} bu maç rampage gelir",
+  "alerts.sample.who": "Test izleyici",
+  "alerts.sample.kicks": "Bu örnek bir KICK uyarısı",
+  "alerts.sample.rewardTitle": "Örnek ödül",
+  "alerts.sample.reward": "Bu örnek bir ödül",
+  "alerts.sample.donation": "Bu örnek bir bağış",
+  "alerts.sample.donationBig": "Bu örnek bir büyük bağış",
 
   // Answers to the streamer's own orders ({address}: how CamelBot addresses him)
   "king.word.yes": "evet",
@@ -565,6 +565,7 @@ export const TR: Readonly<Record<LineKey, Line>> = {
   "overlay.scene.thanks": "İzlediğiniz için teşekkürler",
   "overlay.scene.soon": "Her an",
   "overlay.scene.next": "Sonraki yayın: {when}",
+  "overlay.scene.nextLabel": "Sonraki yayın · orada görüşürüz",
   "overlay.scene.latestFollower": "SON TAKİPÇİ",
   "overlay.scene.latestSub": "SON ABONE",
   "overlay.scene.goal": "HEDEF",

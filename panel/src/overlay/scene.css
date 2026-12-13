@@ -2,16 +2,25 @@
 #scene {
   position: fixed;
   inset: 0;
+  background: var(--sc-ground);
+  color: var(--sc-text);
+  font-family: var(--sc-font-text);
+  overflow: hidden;
+}
+.sc-plain {
+  position: absolute;
+  inset: 0;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   padding: 88px 96px 0;
-  background: var(--sc-ground);
-  color: var(--sc-text);
-  font-family: var(--sc-font-text);
+}
+.sc-plain[hidden],
+.nr[hidden] {
+  display: none;
 }
 /* CamelBot is switching away when the countdown ended (OUTRO_MS in src/overlays/sceneSwitch.ts): out to black. */
-#scene.sc-out {
+.sc-out .sc-plain {
   animation: sc-out 1.2s ease-in forwards;
 }
 @keyframes sc-out {
@@ -48,7 +57,7 @@
   letter-spacing: 0.14em;
   color: var(--sc-accent);
 }
-.sc-brb > .sc-main .sc-left > .sc-label {
+.sc-brb .sc-main .sc-left > .sc-label {
   color: var(--sc-money);
 }
 .sc-big {
@@ -242,4 +251,434 @@
     opacity: 0;
     transform: translateY(12px);
   }
+}
+
+/*
+ * ---- The noir room (panel/src/overlay/sceneRoom.ts): the owner's painted room at night, 1920×1080, scaled to the page.
+ * Sizes and timings are the approved board's (noir-scenes-work/mock4).
+ */
+.nr {
+  position: absolute;
+  inset: 0;
+  background: #000;
+}
+.nr-cv {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1920px;
+  height: 1080px;
+  transform-origin: 0 0;
+  overflow: hidden;
+}
+.nr-room {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 52%;
+}
+.nr-lay,
+.nr-room > img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1920px;
+  height: 1080px;
+}
+.nr-slot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  transform-origin: 0 0;
+  overflow: hidden;
+}
+/* The PC's light: the painting tinted by the light colour, added where the PC shines. */
+.nr-pcl {
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  mix-blend-mode: plus-lighter;
+  opacity: 0.95;
+}
+.nr-pcl img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.nr-pcl i,
+.nr-pct {
+  position: absolute;
+  inset: 0;
+  mix-blend-mode: multiply;
+  animation: nr-rgb 14s linear infinite;
+}
+.nr-pct {
+  opacity: 0.55;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
+@keyframes nr-rgb {
+  0%,
+  100% {
+    background: #ff2a1a;
+  }
+  16% {
+    background: #ff1f8e;
+  }
+  33% {
+    background: #7a3cff;
+  }
+  50% {
+    background: #1f8bff;
+  }
+  66% {
+    background: #16e0c0;
+  }
+  83% {
+    background: #ffb21a;
+  }
+}
+/* The sky: only seen through the window. */
+.nr-sky {
+  position: absolute;
+  inset: 0;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
+.nr-st {
+  position: absolute;
+  width: var(--s);
+  height: var(--s);
+  margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2);
+  mix-blend-mode: screen;
+  animation: nr-tw var(--t) var(--d) ease-in-out infinite;
+  opacity: 0;
+}
+.nr-st b {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 250, 236, 0.95), rgba(255, 246, 226, 0.25) 45%, rgba(255, 246, 226, 0));
+}
+.nr-st.big::before,
+.nr-st.big::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+.nr-st.big::before {
+  width: 260%;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(255, 248, 230, 0), rgba(255, 248, 230, 0.9), rgba(255, 248, 230, 0));
+}
+.nr-st.big::after {
+  width: 1px;
+  height: 260%;
+  background: linear-gradient(rgba(255, 248, 230, 0), rgba(255, 248, 230, 0.9), rgba(255, 248, 230, 0));
+}
+@keyframes nr-tw {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.75);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+.nr-shoot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 170px;
+  height: 2px;
+  margin-top: -1px;
+  border-radius: 2px;
+  opacity: 0;
+}
+/* Windows across the street switching their lights off and on. */
+.nr-wl {
+  position: absolute;
+  opacity: 0;
+  animation: nr-wl var(--t) var(--d) linear infinite;
+}
+@keyframes nr-wl {
+  0%,
+  55% {
+    opacity: 0;
+  }
+  56.5%,
+  95% {
+    opacity: 0.97;
+  }
+  96.5%,
+  100% {
+    opacity: 0;
+  }
+}
+/* String lights. */
+.nr-bl {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 196, 120, 0.55), rgba(255, 196, 120, 0));
+  mix-blend-mode: screen;
+  animation: nr-fl var(--t) var(--d) ease-in-out infinite;
+}
+@keyframes nr-fl {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+/* The screens: lit panels in a dark room, a little soft, a touch of glass and bezel shade. */
+.nr-scrs .nr-slot {
+  filter: blur(0.35px) saturate(0.85) brightness(0.93);
+  background: #0d1017;
+  color: #e9e7e1;
+  font-family: var(--sc-font-text);
+}
+.nr-scrs .nr-slot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(118deg, rgba(220, 232, 255, 0.09), rgba(220, 232, 255, 0) 38%), linear-gradient(0deg, rgba(120, 150, 255, 0.05), rgba(120, 150, 255, 0.05));
+  box-shadow: inset 0 0 16px 2px rgba(0, 0, 0, 0.75);
+}
+.nr-offs {
+  opacity: 0;
+}
+.nr-offs .nr-slot {
+  background: #08080b;
+}
+.nr-chat {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 5px;
+}
+.nr-msg {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  animation: nr-in 0.35s ease-out both;
+}
+.nr-msg .emote {
+  height: 1.3em;
+}
+.nr-who {
+  font-family: var(--sc-font-label);
+  font-weight: 800;
+  margin-right: 6px;
+}
+.nr-msg.bot .nr-who {
+  color: var(--sc-accent);
+}
+@keyframes nr-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.nr-glow {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(160, 190, 255, 0.14), rgba(160, 190, 255, 0));
+  mix-blend-mode: screen;
+}
+.nr-glow.flash {
+  animation: nr-flash 0.6s ease-out;
+}
+@keyframes nr-flash {
+  0% {
+    opacity: 2;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+.nr-stats {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.nr-k {
+  font-family: var(--sc-font-label);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #8d8c86;
+}
+.nr-v {
+  font-family: var(--sc-font-num);
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: #f4f2ec;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nr-v.amber {
+  color: var(--sc-money);
+}
+.nr-v.green {
+  color: #53fc18;
+}
+.nr-sup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.nr-sup .nr-k {
+  margin-bottom: 2px;
+}
+.nr-p {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.nr-p b {
+  font-family: var(--sc-font-label);
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nr-p span {
+  white-space: nowrap;
+}
+.nr-a {
+  color: var(--sc-money);
+}
+/* The words, in the left column. */
+.nr-txt > * {
+  position: absolute;
+  left: 96px;
+  color: var(--sc-text);
+}
+.nr-title {
+  top: 574px;
+  max-width: 560px;
+  font-family: var(--sc-font-num);
+  font-size: 112px;
+  font-weight: 800;
+  line-height: 0.9;
+  text-transform: uppercase;
+  text-shadow: 5px 5px 0 color-mix(in srgb, var(--sc-accent) 78%, #000);
+}
+.nr-count {
+  top: 792px;
+  font-family: var(--sc-font-num);
+  font-size: 96px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 4px 4px 0 color-mix(in srgb, var(--sc-accent) 78%, #000);
+  white-space: nowrap;
+}
+.nr-count.soon,
+.nr-ending .nr-count {
+  top: 806px;
+  font-size: 76px;
+  text-transform: uppercase;
+}
+.nr-count.soon {
+  animation: nr-soon 1.6s ease-in-out infinite;
+}
+@keyframes nr-soon {
+  50% {
+    opacity: 0.55;
+  }
+}
+.nr-count .sc-amber {
+  color: var(--sc-money);
+}
+.nr-sub {
+  top: 904px;
+  max-width: 520px;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--sc-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.nr-np {
+  bottom: 44px;
+  max-width: 560px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--sc-font-label);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.nr-np em {
+  font-style: normal;
+  color: var(--sc-muted);
+}
+.nr-np .nr-song {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nr-eq {
+  display: flex;
+  gap: 4px;
+  align-items: flex-end;
+  height: 20px;
+  flex-shrink: 0;
+}
+.nr-eq i {
+  width: 5px;
+  background: currentColor;
+  animation: nr-eq 0.9s ease-in-out infinite;
+}
+.nr-eq i:nth-child(2) {
+  animation-delay: -0.3s;
+}
+.nr-eq i:nth-child(3) {
+  animation-delay: -0.6s;
+}
+@keyframes nr-eq {
+  0%,
+  100% {
+    height: 30%;
+  }
+  50% {
+    height: 100%;
+  }
+}
+.nr-txt > [hidden] {
+  display: none;
+}
+.nr-blk {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
 }

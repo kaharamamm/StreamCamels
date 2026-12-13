@@ -1,8 +1,9 @@
 import "./fonts";
 import "./overlay.css";
 import "./scene.css";
-import { connect, el, messageNodes, say, type ChatLine, type GoalState, type OverlayConfig, type SceneState, type SceneSupporter, type SongsState } from "./common";
+import { connect, design, el, messageNodes, say, type ChatLine, type GoalState, type OverlayConfig, type SceneState, type SceneSupporter, type SongsState } from "./common";
 import { SceneMusic } from "./sceneMusic";
+import { NoirRoom, type RoomStat } from "./sceneRoom";
 
 /**
  * The scene screens (owner, 12 Dec 2026): Starting soon, Be right back and Ending, full-screen pages for their own OBS
@@ -91,6 +92,7 @@ function restart(): void {
   const s = scene?.settings;
   if (!s || kind === "ending") return;
   root.classList.remove("sc-out");
+  if (leaving) room.reset();
   leaving = false;
   updateMusic();
   totalMs = (kind === "starting" ? s.startMinutes : s.brbMinutes) * 60_000;
@@ -109,6 +111,19 @@ const side = el("div", "sc-side-list");
 const channel = el("span", "sc-channel");
 const footer = el("span", "sc-footer");
 const fill = el("div", "sc-fill");
+const plain = el("div", "sc-plain");
+// The design's room (owner, 13 Dec 2026): the plain layout above, or the painted noir room.
+const room = new NoirRoom(kind);
+let roomOn: boolean | null = null;
+/** Shows the room the design asks for; the noir room comes in with its intro when it appears. */
+function applyRoom(): void {
+  const on = design()?.scene === "noir";
+  if (on === roomOn) return;
+  roomOn = on;
+  plain.hidden = on;
+  room.show(on);
+  if (on) room.intro();
+}
 
 function build(): void {
   const left = el("div", "sc-left");
@@ -125,11 +140,15 @@ function build(): void {
   foot.append(ch, footer);
   const bar = el("div", "sc-bar");
   bar.append(fill);
-  root.append(main, foot, bar);
+  plain.append(main, foot, bar);
+  root.append(plain, room.node);
   root.classList.add(`sc-${kind}`);
 }
 
-function stat(name: string, value: string, sub: string, tone: "" | "amber" | "green" = ""): HTMLElement {
+// What the room's second screen shows, gathered while draw() builds the boxes.
+let roomStats: RoomStat[] = [];
+function stat(name: string, value: string, sub: string, tone: "" | "amber" | "green" = "", live = false): HTMLElement {
+  roomStats.push({ name, value, tone, live });
   const box = el("div", "sc-stat");
   box.append(el("span", "sc-label sc-stat-name", name), el("span", `sc-stat-value${tone ? ` ${tone}` : ""}`, value), el("span", "sc-stat-sub", sub));
   return box;
@@ -140,8 +159,10 @@ function draw(): void {
   const s = scene;
   if (!s || !cfg) return;
   root.hidden = false;
+  applyRoom();
   channel.textContent = s.channel.toUpperCase();
   footer.textContent = s.settings.footer;
+  roomStats = [];
   const boxes: HTMLElement[] = [];
   if (kind === "starting") {
     label.textContent = w("scene.starting");
@@ -158,7 +179,7 @@ function draw(): void {
     const c = song?.paused ? null : song?.current;
     if (c) boxes.push(stat(w("scene.nowPlaying"), c.title, c.source === "playlist" ? c.username : w("song.by", { user: c.username })));
     else if (s.latestFollower) boxes.push(stat(w("scene.latestFollower"), s.latestFollower.who, ago(s.latestFollower.at)));
-    if (s.startedAt) boxes.push(stat(w("scene.liveFor"), clock(Date.now() - s.startedAt), s.peak ? w("scene.peak", { n: num(s.peak) }) : "", ""));
+    if (s.startedAt) boxes.push(stat(w("scene.liveFor"), clock(Date.now() - s.startedAt), s.peak ? w("scene.peak", { n: num(s.peak) }) : "", "", true));
   } else {
     label.textContent = w("scene.ending");
     big.textContent = w("scene.thanks");
@@ -174,8 +195,29 @@ function draw(): void {
   stats.style.setProperty("--cols", String(Math.max(1, kind === "ending" ? boxes.length : 3)));
   lead.hidden = !lead.textContent;
   leadSub.hidden = !leadSub.textContent;
+  drawRoom(s);
   drawSide();
   tick();
+}
+
+/** The noir room's words and second screen (the countdown is tick()'s). */
+function drawRoom(s: SceneState): void {
+  room.title.textContent = kind === "starting" ? w("scene.starting") : kind === "brb" ? w("scene.brb") : w("scene.thanks");
+  room.sub.textContent = kind === "starting" ? s.title : kind === "brb" ? s.settings.brbText : s.settings.nextStream ? w("scene.nextLabel") : "";
+  room.sub.hidden = !room.sub.textContent;
+  if (kind === "ending") {
+    room.count.textContent = s.settings.nextStream;
+    room.count.hidden = !s.settings.nextStream;
+  }
+  // The bottom line: the song while one plays (not one paused for this screen's music), else the commands line, else the channel.
+  const c = song?.paused ? null : song?.current;
+  if (c && kind !== "ending") {
+    const eq = el("span", "nr-eq");
+    eq.append(el("i"), el("i"), el("i"));
+    room.bottom.replaceChildren(eq, el("em", "", w("scene.nowPlaying")), el("span", "nr-song", `${c.title} · ${c.username}`));
+  } else room.bottom.replaceChildren(el("em", "", s.settings.footer || s.channel));
+  // The Ending screen's numbers: the three that matter most (the top gifter is on the supporters list).
+  room.setStats(roomStats.filter((x) => kind !== "ending" || x.name !== w("scene.topGifter")));
 }
 
 function supporterText(p: SceneSupporter): string {
@@ -197,6 +239,8 @@ function supporterText(p: SceneSupporter): string {
 /** The right column: chat, or on the Ending screen the day's supporters (chat when nobody supported yet). */
 function drawSide(): void {
   const people = scene?.stream.supporters ?? [];
+  if (kind === "ending" && people.length) room.setSupporters(w("scene.supporters"), people.map((p) => ({ who: p.who, what: supporterText(p), money: p.type === "gift" || p.type === "donation" || p.type === "kicks" })));
+  else room.setChat(lines);
   if (kind === "ending" && people.length) {
     sideTitle.textContent = w("scene.supporters");
     side.className = "sc-side-list sc-people";
@@ -231,19 +275,23 @@ function tick(): void {
   }
   const left = endsAt - Date.now();
   const done = totalMs <= 0 || left <= 0;
-  if (kind === "starting") big.textContent = done ? w("scene.soon") : clock(left);
-  else {
-    big.replaceChildren();
-    if (done) big.textContent = w("scene.soon");
-    else big.append(`${w("scene.backIn")} `, el("span", "sc-amber", clock(left)));
+  for (const t of [big, room.count]) {
+    if (kind === "starting") t.textContent = done ? w("scene.soon") : clock(left);
+    else {
+      t.replaceChildren();
+      if (done) t.textContent = w("scene.soon");
+      else t.append(`${w("scene.backIn")} `, el("span", "sc-amber", clock(left)));
+    }
   }
   big.classList.toggle("sc-soon", done);
+  room.count.classList.toggle("soon", done);
   fill.style.width = totalMs > 0 ? `${Math.min(100, Math.max(0, (1 - left / totalMs) * 100))}%` : "100%";
   // The live-for clock on Be right back.
   if (kind === "brb" && scene.startedAt) {
     const v = stats.querySelectorAll<HTMLElement>(".sc-stat-value");
     const live = v[v.length - 1];
     if (live) live.textContent = clock(Date.now() - scene.startedAt);
+    room.setLive(clock(Date.now() - scene.startedAt));
   }
 }
 setInterval(tick, 1000);
@@ -258,6 +306,7 @@ window.addEventListener("obsSourceActiveChanged", (e) => {
   leaving = false;
   restart();
   updateMusic();
+  if (roomOn) room.intro();
 });
 
 build();
@@ -295,12 +344,14 @@ connect({
   sceneOutro: (t) => {
     if (t.kind !== kind) return;
     root.classList.add("sc-out");
+    if (roomOn) room.outro();
     leaving = true;
     updateMusic();
     // The switch can fail (OBS busy, the scene deleted): then the page comes back instead of staying on air empty. When
     // it did switch, the page is off air by now, so coming back shows nothing.
     setTimeout(() => {
       root.classList.remove("sc-out");
+      room.reset();
       leaving = false;
       updateMusic();
     }, 6000);
@@ -311,7 +362,7 @@ connect({
   },
   songs: (s) => {
     song = s;
-    if (kind === "brb") draw();
+    draw();
     updateMusic();
   },
   chat: ({ change, entry }) => {

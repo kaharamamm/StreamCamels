@@ -426,12 +426,12 @@ export const EN = {
   "donations.voice.queued": "@{user} voice change in line: {voice} in about {minutes} min.",
 
   // The panel's Test alerts (sample names and messages)
-  "alerts.sample.giftWho": "generous",
-  "alerts.sample.kicksWho": "bigspender",
-  "alerts.sample.kicks": "No sleep until Immortal, boss",
-  "alerts.sample.rewardTitle": "Pick a hero",
-  "alerts.sample.reward": "Play Pudge",
-  "alerts.sample.donation": "{title} gets a rampage this game",
+  "alerts.sample.who": "Test viewer",
+  "alerts.sample.kicks": "This is an example KICKs alert",
+  "alerts.sample.rewardTitle": "Example reward",
+  "alerts.sample.reward": "This is an example reward",
+  "alerts.sample.donation": "This is an example donation",
+  "alerts.sample.donationBig": "This is an example big donation",
 
   // Answers to the streamer's own orders ({address}: how CamelBot addresses him)
   "king.word.yes": "yes",
@@ -570,6 +570,7 @@ export const EN = {
   "overlay.scene.thanks": "Thanks for watching",
   "overlay.scene.soon": "Any moment now",
   "overlay.scene.next": "Next stream: {when}",
+  "overlay.scene.nextLabel": "Next stream · see you there",
   "overlay.scene.latestFollower": "LATEST FOLLOWER",
   "overlay.scene.latestSub": "LATEST SUB",
   "overlay.scene.goal": "GOAL",
