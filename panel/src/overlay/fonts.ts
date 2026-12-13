@@ -19,6 +19,11 @@ import "@fontsource/rubik/500.css";
 import "@fontsource/rubik/600.css";
 import "@fontsource/rubik/700.css";
 import "@fontsource/bebas-neue/400.css";
+import "@fontsource/barlow/500.css";
+import "@fontsource/barlow/600.css";
+import "@fontsource/barlow/700.css";
+import "@fontsource/barlow-semi-condensed/700.css";
+import "@fontsource/barlow-semi-condensed/800.css";
 
 /** The CSS font stack for each font id. */
 export const FONT_STACKS: Record<string, string> = {
@@ -29,4 +34,6 @@ export const FONT_STACKS: Record<string, string> = {
   poppins: "Poppins, Inter, sans-serif",
   rubik: "Rubik, Inter, sans-serif",
   "bebas-neue": '"Bebas Neue", Inter, sans-serif',
+  barlow: 'Barlow, Inter, sans-serif',
+  "barlow-semi-condensed": '"Barlow Semi Condensed", Barlow, Inter, sans-serif',
 };

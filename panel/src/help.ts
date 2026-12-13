@@ -829,6 +829,7 @@ export const PANEL_HELP: Record<string, HelpEntry> = {
     body: [
       "A design is how every overlay looks: its colours, fonts, corners and outline, where alerts appear, how big they are, how they come in and leave (ten motions, from a plain drop to Build, which puts the card together piece by piece), and its own words on stream. StreamCamels' own design is the default; Copy it (or New design) to make your own, and Use picks the one on stream.",
       "While you edit, the previews on this tab show the design before you save; Test an alert plays one in it. Words left empty stay in the chat language.",
+      "Card picks how alerts look. Kaharamamm shows the camel in a pose for each alert: gift boxes fall for gifted subs, the Kick coin spins for KICKs, and donations grow with the amount (bigger from a quarter of your bigger-alert amount, the biggest from that amount), with lira notes for a lira channel and gold coins otherwise. Picture hides him; Gift boxes, notes and coins turns the falling things off.",
     ],
   },
   cameraFrame: {

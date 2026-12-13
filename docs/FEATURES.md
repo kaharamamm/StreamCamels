@@ -114,11 +114,15 @@ Each command also answers to its English name (`!saat` = `!time`); chat and the 
   countdown ends, StreamCamels can switch OBS to a scene the streamer picks, after the page's short outro; it is off
   until a scene is chosen.
 - **Designs:** every overlay page (alerts, chat box, song card, goal bar, scene screens, camera frame) is drawn in the
-  design in use: its colours, fonts (seven bundled: Inter, Space Grotesk, JetBrains Mono, Montserrat, Poppins, Rubik,
-  Bebas Neue), corners and outline, where alerts appear (seven places), their size and how they come in and leave (drop,
-  pop, slide, fade, slam, shutter, slice, drop and clank, stamp, build), label, icon and count-up on or off, and its own words in place of the chat-language ones. StreamCamels'
-  own design is the default; the streamer copies it to make as many of their own as they like (up to 30) and picks
-  one. While editing, the previews show the design before it is saved.
+  design in use: its colours, fonts (nine bundled: Inter, Space Grotesk, JetBrains Mono, Montserrat, Poppins, Rubik,
+  Bebas Neue, Barlow, Barlow Semi Condensed), corners and outline, the alert card style (Control Room, or Kaharamamm:
+  the mascot in a pose for each alert beside a black plate with a red shadow, gift boxes for gifted subs, the Kick coin
+  for KICKs, three donation sizes with lira notes or gold coins falling), where alerts appear (seven places), their
+  size and how they come in and leave (drop, pop, slide, fade, slam, shutter, slice, drop and clank, stamp, build),
+  label, icon or picture, effects and count-up on or off, and its own words in place of the chat-language ones.
+  StreamCamels' own design is the default, and Kaharamamm is the second built-in one; the streamer copies either to
+  make as many of their own as they like (up to 30) and picks one. While editing, the previews show the design before
+  it is saved.
 - **Camera frame:** `/overlay/camera.html`, a frame with accent corners the camera shows through, alone or with a
   strip under it that shows, in turn, what the streamer switches on: the song playing (alone while one plays, if
   wanted), the latest follower and sub, the goal, the channel, or a line of their own. "Put it over my camera" adds

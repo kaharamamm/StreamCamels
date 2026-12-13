@@ -968,3 +968,645 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/*
+ * Kaharamamm look (the owner's Iron logo design, 12-13 Dec 2026; panel/src/overlay/alerts.ts kaharamamm()). The page
+ * keeps room above the plate for him and around it for the rain. Sizes are the board's, at 1920x1080.
+ */
+.alert.kh {
+  padding: 190px 60px 40px 40px;
+  color: var(--sc-text);
+  --sh: 7px;
+}
+.kh-card {
+  position: relative;
+  z-index: 0;
+}
+.kh-sh {
+  position: absolute;
+  inset: 0;
+  transform: translate(var(--sh), var(--sh));
+  background: var(--sc-accent);
+  border-radius: var(--sc-radius);
+}
+.kh-pl {
+  position: relative;
+  min-width: 620px;
+  max-width: 1000px;
+  min-height: 200px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 38px 52px 40px 292px;
+  background: var(--sc-card);
+  border: var(--sc-border) solid var(--sc-line);
+  border-radius: var(--sc-radius);
+}
+.alert.kh.no-art .kh-pl {
+  padding-left: 52px;
+}
+.kh-k {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font: 800 20px var(--sc-font-label);
+  letter-spacing: 0.32em;
+  white-space: nowrap;
+}
+.kh-k::before,
+.kh-k::after {
+  content: "";
+  width: 30px;
+  height: 3px;
+  background: var(--sc-accent);
+}
+.no-label .kh-k {
+  display: none;
+}
+.kh-n {
+  max-width: 640px;
+  margin-top: 6px;
+  overflow: hidden;
+  font: 800 40px/1.05 var(--sc-font-num);
+  letter-spacing: 0.01em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.alert.kh.donation .kh-n {
+  font-size: 30px;
+}
+.kh-v {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  margin-top: 10px;
+}
+.kh-big {
+  font: 800 104px/0.86 var(--sc-font-num);
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.kh-big.l1 {
+  font-size: 92px;
+}
+.kh-big.l2 {
+  font-size: 80px;
+}
+.kh-big.l3 {
+  font-size: 68px;
+}
+.alert.kh.money .kh-big {
+  color: var(--sc-money);
+}
+/* KICKs are Kick's own: the number in Kick green, like the coin. */
+.alert.kh.kicks .kh-big {
+  color: #53fc18;
+}
+.kh-unit {
+  padding-bottom: 6px;
+  font: 800 30px/1 var(--sc-font-num);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.kh-line {
+  max-width: 640px;
+  font: 800 38px/1.1 var(--sc-font-num);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+.kh-msg {
+  max-width: 680px;
+  margin-top: 16px;
+  padding: 12px 18px;
+  background: color-mix(in srgb, var(--sc-ground) 88%, #fff);
+  font: 600 28px/1.25 var(--sc-font-text);
+  overflow-wrap: anywhere;
+}
+.kh-msg.long {
+  font-size: 23px;
+}
+.kh-art {
+  position: absolute;
+  left: -10px;
+  bottom: 0;
+  z-index: 1;
+  width: 290px;
+  height: 400px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: none;
+}
+.alert.kh.don-small .kh-art,
+.alert.kh.don-medium .kh-art {
+  left: -40px;
+  width: 330px;
+  height: 300px;
+}
+.alert.kh.don-medium .kh-art {
+  left: -110px;
+}
+.alert.kh.raid .kh-art {
+  left: -170px;
+  width: 380px;
+}
+.kh-fig {
+  position: relative;
+  height: 100%;
+}
+.kh-fig > img {
+  display: block;
+  height: 100%;
+  width: auto;
+}
+.kh-fig > .kh-ghost {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  filter: brightness(0.3) sepia(1) saturate(6) hue-rotate(-28deg);
+  translate: calc(var(--i) * -54px) 0;
+  animation: khGhost 0.4s calc(0.5s + var(--i) * 0.07s) both, khDash 1.1s calc(var(--i) * -0.12s) ease-in-out infinite;
+}
+.alert.kh.raid .kh-fig > img:not(.kh-ghost) {
+  animation: khDash 1.1s ease-in-out infinite;
+}
+.kh-fig > .kh-coin {
+  position: absolute;
+  left: -7.4%;
+  top: 7.4%;
+  width: 20%;
+  height: auto;
+  opacity: 0;
+  animation: khCoinIn 0.5s var(--fxd) cubic-bezier(0.3, 1.5, 0.5, 1) both, khCoinFlip 1.6s calc(var(--fxd) + 0.5s) ease-in-out infinite;
+}
+@keyframes khGhost {
+  from {
+    opacity: 0;
+    translate: 0 0;
+  }
+  to {
+    opacity: var(--o);
+    translate: calc(var(--i) * -54px) 0;
+  }
+}
+@keyframes khDash {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(14px);
+  }
+}
+@keyframes khCoinIn {
+  from {
+    transform: translateY(60px) scale(0.4);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes khCoinFlip {
+  0% {
+    transform: translateY(0) rotateY(0);
+    opacity: 1;
+  }
+  45% {
+    transform: translateY(-18px) rotateY(360deg);
+    opacity: 1;
+  }
+  70%,
+  100% {
+    transform: translateY(0) rotateY(360deg);
+    opacity: 1;
+  }
+}
+/* The rain: behind the card, from just above it, once the card is built. */
+.kh-fx {
+  position: absolute;
+  inset: -200px -200px -40px -200px;
+  z-index: -1;
+  pointer-events: none;
+}
+.kh-drop {
+  position: absolute;
+  opacity: 0;
+  animation: khFall var(--dur) calc(var(--d) + var(--fxd)) linear infinite;
+}
+.kh-drop.note {
+  width: 130px;
+  height: auto;
+}
+.kh-drop.box {
+  width: 64px;
+  height: auto;
+}
+.kh-drop.gold {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 35%, #ffe08a 0 25%, #f2b73a 26% 64%, #c4891d 66%);
+  box-shadow: 0 0 0 3px #7a5310 inset;
+}
+@keyframes khFall {
+  0% {
+    transform: translateY(-80px) rotate(0) rotateX(0);
+    opacity: 0;
+  }
+  8%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(var(--fallh, 560px)) rotate(var(--rot, 320deg)) rotateX(var(--flip, 0deg));
+    opacity: 0;
+  }
+}
+.alert.kh.out .kh-fx {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+/* Coming in and leaving, Kaharamamm look: the card moves inside its place, so its place and size stay. */
+.kh-card {
+  animation: khDrop 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.alert.kh.out .kh-card {
+  animation: khOut 0.4s ease-in both;
+}
+:root[data-motion="pop"] .kh-card {
+  animation: khPop 0.5s cubic-bezier(0.3, 1.45, 0.5, 1) both;
+}
+:root[data-motion="slide"] .kh-card {
+  animation: khSlide 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+:root[data-motion="fade"] .kh-card {
+  animation: khFade 0.4s ease-out both;
+}
+@keyframes khDrop {
+  from {
+    transform: translateY(-24px);
+    opacity: 0;
+  }
+}
+@keyframes khPop {
+  from {
+    transform: scale(0.7);
+    opacity: 0;
+  }
+}
+@keyframes khSlide {
+  from {
+    transform: translateX(-96px);
+    opacity: 0;
+  }
+}
+@keyframes khFade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes khOut {
+  to {
+    transform: translateY(-14px);
+    opacity: 0;
+  }
+}
+@keyframes khGone {
+  to {
+    transform: scale(0.85);
+    opacity: 0;
+  }
+}
+@keyframes khUp {
+  from {
+    transform: translateY(60px);
+    opacity: 0;
+  }
+}
+@keyframes khText {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+@keyframes khShadowIn {
+  from {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+}
+/* Slam: hits hard and settles; shrinks away. */
+:root[data-motion="slam"] .kh-card {
+  animation: none;
+}
+:root[data-motion="slam"] .alert.kh:not(.out) :is(.kh-pl, .kh-art) {
+  animation: khSlam 0.5s cubic-bezier(0.2, 1.7, 0.4, 1) both;
+}
+:root[data-motion="slam"] .alert.kh:not(.out) .kh-art {
+  animation-delay: 0.08s;
+}
+:root[data-motion="slam"] .alert.kh:not(.out) .kh-sh {
+  animation: khSlamShadow 0.5s cubic-bezier(0.2, 1.7, 0.4, 1) both;
+}
+:root[data-motion="slam"] .alert.kh.out .kh-card {
+  animation: khGone 0.35s ease-in both;
+}
+@keyframes khSlam {
+  0% {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes khSlamShadow {
+  0% {
+    transform: translate(var(--sh), var(--sh)) scale(1.5);
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+/* Shutter: opens from a red line in the middle; closes back into it. */
+:root[data-motion="shutter"] .kh-card {
+  animation: none;
+}
+:root[data-motion="shutter"] .alert.kh:not(.out) .kh-pl {
+  animation: khOpen 0.45s cubic-bezier(0.7, 0, 0.2, 1) both;
+}
+:root[data-motion="shutter"] .alert.kh:not(.out) .kh-sh {
+  animation: khShadowIn 0.3s 0.35s ease-out both;
+}
+:root[data-motion="shutter"] .alert.kh:not(.out) .kh-art {
+  animation: khUp 0.5s 0.3s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+:root[data-motion="shutter"] .alert.kh:not(.out) :is(.kh-k, .kh-n, .kh-v, .kh-msg) {
+  animation: khText 0.4s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+:root[data-motion="shutter"] .alert.kh:not(.out) .kh-k {
+  animation-delay: 0.3s;
+}
+:root[data-motion="shutter"] .alert.kh:not(.out) .kh-n {
+  animation-delay: 0.38s;
+}
+:root[data-motion="shutter"] .alert.kh:not(.out) .kh-v {
+  animation-delay: 0.46s;
+}
+:root[data-motion="shutter"] .alert.kh:not(.out) .kh-msg {
+  animation-delay: 0.54s;
+}
+:root[data-motion="shutter"] .alert.kh.out .kh-pl {
+  animation: khClose 0.4s cubic-bezier(0.7, 0, 0.3, 1) both;
+}
+:root[data-motion="shutter"] .alert.kh.out :is(.kh-sh, .kh-art) {
+  animation: khGone 0.2s ease-in both;
+}
+@keyframes khOpen {
+  0% {
+    clip-path: inset(48% 0 48% 0);
+    background: var(--sc-accent);
+  }
+  40% {
+    clip-path: inset(48% 0 48% 0);
+  }
+  100% {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes khClose {
+  0% {
+    clip-path: inset(0 0 0 0);
+  }
+  60% {
+    clip-path: inset(48% 0 48% 0);
+    background: var(--sc-accent);
+  }
+  100% {
+    clip-path: inset(48% 50% 48% 50%);
+    background: var(--sc-accent);
+  }
+}
+/* Slice: a bar in the main colour sweeps across and leaves the card behind; sweeps again to take it. */
+:root[data-motion="slice"] .kh-card {
+  animation: none;
+}
+:root[data-motion="slice"] .kh-card::after {
+  content: "";
+  position: absolute;
+  inset: -6px -6px calc(-1 * var(--sh)) -6px;
+  z-index: 3;
+  background: var(--sc-accent);
+  transform: scaleX(0);
+  animation: khWipe 0.6s cubic-bezier(0.7, 0, 0.2, 1) both;
+}
+:root[data-motion="slice"] .alert.kh.out .kh-card::after {
+  animation: khWipe2 0.6s cubic-bezier(0.7, 0, 0.2, 1) both;
+}
+:root[data-motion="slice"] .alert.kh:not(.out) :is(.kh-pl, .kh-sh, .kh-art) {
+  animation: khShow 0.6s steps(1) both;
+}
+:root[data-motion="slice"] .alert.kh.out :is(.kh-pl, .kh-sh, .kh-art) {
+  animation: khHide 0.6s steps(1) both;
+}
+@keyframes khWipe {
+  0% {
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  45% {
+    transform: scaleX(1);
+    transform-origin: left;
+  }
+  55% {
+    transform: scaleX(1);
+    transform-origin: right;
+  }
+  100% {
+    transform: scaleX(0);
+    transform-origin: right;
+  }
+}
+@keyframes khWipe2 {
+  0% {
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  45% {
+    transform: scaleX(1);
+    transform-origin: left;
+  }
+  55% {
+    transform: scaleX(1);
+    transform-origin: right;
+  }
+  100% {
+    transform: scaleX(0);
+    transform-origin: right;
+  }
+}
+@keyframes khShow {
+  0% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes khHide {
+  0% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+/* Drop and clank: falls in, bounces and rattles like iron; yanked back up and gone. */
+:root[data-motion="clank"] .kh-card {
+  animation: khClank 0.75s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+:root[data-motion="clank"] .alert.kh.out .kh-card {
+  animation: khYank 0.4s cubic-bezier(0.6, 0, 0.9, 0.4) both;
+}
+@keyframes khClank {
+  0% {
+    transform: translateY(-420px);
+  }
+  50% {
+    transform: translateY(10px);
+  }
+  62% {
+    transform: translate(-6px, -3px);
+  }
+  74% {
+    transform: translate(5px, 2px);
+  }
+  86% {
+    transform: translate(-2px, 0);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes khYank {
+  0% {
+    transform: none;
+  }
+  25% {
+    transform: translateY(12px);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-480px);
+    opacity: 0;
+  }
+}
+/* Stamp: pressed down like a stamp while Kaharamamm slides in; leaves fast to the right. */
+:root[data-motion="stamp"] .kh-card {
+  animation: none;
+}
+:root[data-motion="stamp"] .alert.kh:not(.out) .kh-pl {
+  animation: khStamp 0.4s cubic-bezier(0.3, 1.3, 0.5, 1) both;
+}
+:root[data-motion="stamp"] .alert.kh:not(.out) .kh-sh {
+  animation: khShadowIn 0.25s 0.35s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+:root[data-motion="stamp"] .alert.kh:not(.out) .kh-art {
+  animation: khStampArt 0.45s 0.2s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+:root[data-motion="stamp"] .alert.kh.out .kh-card {
+  animation: khAway 0.35s cubic-bezier(0.6, 0, 0.9, 0.5) both;
+}
+@keyframes khStamp {
+  0% {
+    transform: scale(2.2) rotate(-6deg);
+    opacity: 0;
+  }
+  70% {
+    opacity: 1;
+  }
+}
+@keyframes khStampArt {
+  from {
+    transform: translateX(-120px) rotate(-12deg);
+    opacity: 0;
+  }
+}
+@keyframes khAway {
+  to {
+    transform: translateX(1500px) skewX(-18deg);
+  }
+}
+/* Build: the shadow, the plate, Kaharamamm, then each line arrive in turn; leaves in reverse. */
+:root[data-motion="build"] .kh-card {
+  animation: none;
+}
+:root[data-motion="build"] .alert.kh:not(.out) .kh-sh {
+  animation: khReveal 0.3s cubic-bezier(0.2, 1, 0.3, 1) both;
+}
+:root[data-motion="build"] .alert.kh:not(.out) .kh-pl {
+  animation: khReveal 0.35s 0.15s cubic-bezier(0.2, 1, 0.3, 1) both;
+}
+:root[data-motion="build"] .alert.kh:not(.out) .kh-art {
+  animation: khArt 0.45s 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+:root[data-motion="build"] .alert.kh:not(.out) :is(.kh-k, .kh-n, .kh-v, .kh-msg) {
+  animation: khLine 0.3s both;
+}
+:root[data-motion="build"] .alert.kh:not(.out) .kh-k {
+  animation-delay: 0.5s;
+}
+:root[data-motion="build"] .alert.kh:not(.out) .kh-n {
+  animation-delay: 0.6s;
+}
+:root[data-motion="build"] .alert.kh:not(.out) .kh-v {
+  animation: khLine 0.35s 0.72s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+:root[data-motion="build"] .alert.kh:not(.out) .kh-msg {
+  animation-delay: 0.84s;
+}
+:root[data-motion="build"] .alert.kh.out :is(.kh-k, .kh-n, .kh-v, .kh-msg, .kh-art) {
+  animation: khGone 0.2s ease-in both;
+}
+:root[data-motion="build"] .alert.kh.out .kh-pl {
+  animation: khUnreveal 0.3s 0.15s ease-in both;
+}
+:root[data-motion="build"] .alert.kh.out .kh-sh {
+  animation: khUnreveal 0.3s 0.3s ease-in both;
+}
+@keyframes khReveal {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes khUnreveal {
+  from {
+    clip-path: inset(0 0 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 100%);
+  }
+}
+@keyframes khArt {
+  from {
+    transform: translateY(80px) scale(0.6);
+    opacity: 0;
+  }
+}
+@keyframes khLine {
+  from {
+    transform: translateX(-30px);
+    opacity: 0;
+  }
+}

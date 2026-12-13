@@ -8,7 +8,10 @@ import { z } from "zod";
  */
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, "A colour like #53fc18");
 
-export const FONTS = ["inter", "space-grotesk", "jetbrains-mono", "montserrat", "poppins", "rubik", "bebas-neue"] as const;
+export const FONTS = ["inter", "space-grotesk", "jetbrains-mono", "montserrat", "poppins", "rubik", "bebas-neue", "barlow", "barlow-semi-condensed"] as const;
+/** How an alert card is built: Control Room (an icon tile and lines) or Kaharamamm (the mascot in a pose for each alert,
+ *  the value big, a hard shadow in the main colour; the owner's Iron logo design, 12-13 Dec 2026). */
+export const LOOKS = ["control-room", "kaharamamm"] as const;
 export const ALERT_PLACES = ["top", "top-left", "top-right", "center", "bottom", "bottom-left", "bottom-right"] as const;
 /** How an alert comes in and leaves; the last six came with the owner's Iron logo designs (12 Dec 2026). */
 export const ALERT_MOTIONS = ["drop", "pop", "slide", "fade", "slam", "shutter", "slice", "clank", "stamp", "build"] as const;
@@ -16,6 +19,7 @@ export const ALERT_MOTIONS = ["drop", "pop", "slide", "fade", "slam", "shutter",
 export const designSchema = z.object({
   id: z.string().regex(/^[a-z0-9-]{1,40}$/),
   name: z.string().trim().min(1).max(40),
+  look: z.enum(LOOKS).default("control-room"),
   colors: z
     .object({
       /** Live, new, done: tiles, labels, bars (Kick green). */
@@ -55,6 +59,8 @@ export const designSchema = z.object({
       label: z.boolean().default(true),
       icon: z.boolean().default(true),
       countUp: z.boolean().default(true),
+      /** Kaharamamm look: gift boxes, lira notes and the Kick coin around the card. */
+      effects: z.boolean().default(true),
     })
     .prefault({}),
   /** Overlay words that replace the chat-language ones (overlay.* keys, {n} and the like kept). */
@@ -65,8 +71,20 @@ export type Design = z.infer<typeof designSchema>;
 /** StreamCamels' own design: the approved Control Room look (12 Dec 2026). */
 export const DEFAULT_DESIGN: Design = designSchema.parse({ id: "streamcamels", name: "StreamCamels" });
 
+/** The owner's own design (Iron logo, 12-13 Dec 2026): Kaharamamm alerts in the studio's colours, built in. */
+export const KAHARAMAMM_DESIGN: Design = designSchema.parse({
+  id: "kaharamamm",
+  name: "Kaharamamm",
+  look: "kaharamamm",
+  colors: { accent: "#e4322b", onAccent: "#f4f2ec", money: "#f2b73a", onMoney: "#0f0f0f", card: "#0f0f0f", cardOpacity: 1, text: "#f4f2ec", muted: "#a6a6a0", line: "#2c2c2c" },
+  fonts: { text: "barlow", numbers: "barlow-semi-condensed", labels: "barlow-semi-condensed" },
+  radius: 0,
+  border: 0,
+  alerts: { motion: "build" },
+});
+
 /** The designs that come with StreamCamels; they cannot be changed, only copied. */
-export const BUILTIN_DESIGNS: readonly Design[] = [DEFAULT_DESIGN];
+export const BUILTIN_DESIGNS: readonly Design[] = [DEFAULT_DESIGN, KAHARAMAMM_DESIGN];
 
 /** The design in use: the one picked, else StreamCamels' own. */
 export function activeDesign(pick: string, own: readonly Design[]): Design {

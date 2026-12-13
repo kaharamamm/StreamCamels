@@ -28,17 +28,22 @@ export interface OverlayConfig {
   lines: Record<string, string>;
   /** The design in use (src/overlays/designs.ts). */
   design?: Design;
+  /** Donations: the bigger alert from this much (in the King's currency), and that currency. */
+  bigFrom?: number;
+  currency?: string;
 }
 
 /** A design: colours, fonts, shapes, how alerts appear, and words that replace the chat-language ones. */
 export interface Design {
   id: string;
   name: string;
+  /** How alert cards are built: Control Room or Kaharamamm. */
+  look?: string;
   colors: { accent: string; onAccent: string; money: string; onMoney: string; card: string; cardOpacity: number; text: string; muted: string; line: string };
   fonts: { text: string; numbers: string; labels: string };
   radius: number;
   border: number;
-  alerts: { place: string; size: number; motion: string; label: boolean; icon: boolean; countUp: boolean };
+  alerts: { place: string; size: number; motion: string; label: boolean; icon: boolean; countUp: boolean; effects?: boolean };
   words: Record<string, string>;
 }
 
@@ -77,6 +82,7 @@ export function applyDesign(d: Design | null | undefined): void {
   set("--sc-font-label", FONT_STACKS[d.fonts.labels] ?? FONT_STACKS["jetbrains-mono"]!);
   r.dataset.place = d.alerts.place;
   r.dataset.motion = d.alerts.motion;
+  r.dataset.look = d.look ?? "control-room";
   r.classList.toggle("no-label", !d.alerts.label);
   r.classList.toggle("no-icon", !d.alerts.icon);
 }
@@ -220,6 +226,8 @@ export function connect(handlers: {
   let draft = false;
   on("settings", (c: OverlayConfig) => {
     cfg = c;
+    // Capitals follow the chat language (an English stream must not get Turkish dotted İ in its labels).
+    if (c.lang) document.documentElement.lang = c.lang;
     if (!draft) applyDesign(c.design);
     handlers.settings?.(c);
   });

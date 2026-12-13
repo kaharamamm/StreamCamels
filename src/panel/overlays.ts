@@ -59,7 +59,7 @@ const OVERLAY_KEYS = (Object.keys(EN) as LineKey[]).filter((k) => k.startsWith("
 export function overlayConfig(settings: SettingsStore) {
   const s = settings.get();
   const { designs, ...rest } = s.overlays;
-  return { ...rest, design: activeDesign(s.overlays.design, designs), botName: s.bot.name, lang: chatLang(), lines: Object.fromEntries(OVERLAY_KEYS.map((k) => [k, t(k)])) };
+  return { ...rest, design: activeDesign(s.overlays.design, designs), bigFrom: s.donations.bigFrom, currency: s.bot.currency, botName: s.bot.name, lang: chatLang(), lines: Object.fromEntries(OVERLAY_KEYS.map((k) => [k, t(k)])) };
 }
 
 /**

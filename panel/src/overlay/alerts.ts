@@ -1,6 +1,6 @@
 import "./fonts";
 import "./overlay.css";
-import { design, connect, el, icon, loadYouTube, playSound, reportSound, say, YT_ENDED, YT_PLAYING, type Alert, type OverlayConfig, type SoundCue, type YtPlayer } from "./common";
+import { design, connect, el, icon, loadYouTube, playSound, reportSound, say, YT_ENDED, YT_PLAYING, type Alert, type AlertType, type OverlayConfig, type SoundCue, type YtPlayer } from "./common";
 
 /** In the chat language (the server sends the words): the viewers read it. */
 function words(a: Alert): { verb: string; amount: string; sub: string } {
@@ -68,6 +68,18 @@ function countUp(node: HTMLElement, text: string): void {
 /** How long the design's motion takes to land the card and to take it away, in ms. */
 function motionMs(): { land: number; out: number } {
   const m = design()?.alerts.motion;
+  if (design()?.look === "kaharamamm") {
+    // The Kaharamamm card arrives in parts (shadow, plate, Kaharamamm, each line), so it lands later and leaves in parts.
+    const KH: Record<string, { land: number; out: number }> = {
+      slam: { land: 450, out: 350 },
+      shutter: { land: 700, out: 400 },
+      slice: { land: 500, out: 600 },
+      clank: { land: 500, out: 400 },
+      stamp: { land: 550, out: 350 },
+      build: { land: 800, out: 650 },
+    };
+    return (m && KH[m]) || { land: 450, out: 400 };
+  }
   const MS: Record<string, { land: number; out: number }> = {
     slam: { land: 300, out: 300 },
     shutter: { land: 400, out: 450 },
@@ -112,6 +124,148 @@ function controlRoom(a: Alert, seconds: number): HTMLElement {
   return card;
 }
 
+/*
+ * Kaharamamm (the owner's Iron logo design, 12-13 Dec 2026): the mascot in a pose for each alert beside a plate with a
+ * hard shadow in the design's main colour; the label between two short bars, the name, and the value made big.
+ * Gifted subs rain gift boxes, KICKs get the Kick coin, donations change pose and rain with the amount (lira notes for
+ * a streamer in lira, gold coins otherwise). The pictures are in panel/public/overlay-art/kaharamamm.
+ */
+const ART = "/overlay-art/kaharamamm/";
+const POSE: Record<AlertType, string> = { follow: "pose-follow", sub: "pose-sub", gift: "pose-gift", kicks: "pose-kicks", raid: "pose-raid", reward: "pose-kicks", donation: "pose-don1" };
+const NOTES = ["lira-200", "lira-100", "lira-50", "lira-20"];
+
+function picture(name: string, className = ""): HTMLImageElement {
+  const img = el("img", className);
+  img.src = ART + (name.includes(".") ? name : `${name}.webp`);
+  img.alt = "";
+  img.decoding = "async";
+  return img;
+}
+
+/** A donation's size: big past the bigger-alert amount, medium from a quarter of it, small below that. */
+function donationSize(a: Alert): "small" | "medium" | "big" {
+  if (a.big) return "big";
+  const from = cfg?.bigFrom ?? 0;
+  return from > 0 && (a.amount ?? 0) >= from / 4 ? "medium" : "small";
+}
+
+interface Rain {
+  x0?: number;
+  span?: number;
+  dur?: number;
+  spread?: number;
+  rot?: number;
+  noflip?: boolean;
+  fall?: number;
+}
+/** Things falling behind the card, from just above it, once it is built (the board's numbers, per piece). */
+function rain(box: HTMLElement, count: number, make: (i: number) => HTMLElement, o: Rain = {}): void {
+  for (let i = 0; i < count; i++) {
+    const d = make(i);
+    d.classList.add("kh-drop");
+    d.style.left = `${(o.x0 ?? 120) + ((i * 157) % (o.span ?? 1100))}px`;
+    d.style.top = `${-60 - (i % 5) * 46}px`;
+    d.style.setProperty("--dur", `${(o.dur ?? 2.2) + (i % 4) * 0.35}s`);
+    d.style.setProperty("--d", `${((i * 0.21) % (o.spread ?? 1.8)).toFixed(2)}s`);
+    d.style.setProperty("--rot", `${(i % 2 ? 1 : -1) * (o.rot ?? 90 + ((i * 37) % 220))}deg`);
+    d.style.setProperty("--flip", `${o.noflip ? 0 : (i % 3) * 160}deg`);
+    d.style.setProperty("--fallh", `${o.fall ?? 560}px`);
+    box.append(d);
+  }
+}
+
+function kaharamamm(a: Alert): HTMLElement {
+  const n = a.amount ?? 0;
+  const d = design();
+  const w = (key: string, vars?: Record<string, string | number>) => say(cfg, key, vars);
+  const num = (x: number) => x.toLocaleString(cfg?.lang);
+  const size = a.type === "donation" ? donationSize(a) : null;
+  const effects = d?.alerts.effects !== false;
+  const art = d?.alerts.icon !== false;
+  const wrap = el("div", `alert kh ${a.type}${MONEY.has(a.type) ? " money" : ""}${size ? ` don-${size}` : ""}${art ? "" : " no-art"}`);
+  const card = el("div", "kh-card");
+  card.style.setProperty("--fxd", `${motionMs().land + 350}ms`);
+  const fx = el("div", "kh-fx");
+  const plate = el("div", "kh-pl");
+  // Kick names are Latin letters, digits and _, so they take plain capitals whatever the chat language.
+  const name = el("span", "kh-n", a.who);
+  name.lang = "en";
+  plate.append(el("span", "kh-k", size === "big" ? w("overlay.donation.big") : w(`overlay.${a.type}.label`)), name);
+
+  // The value: a big number and its unit, or one line when there is no number (a follow, a first sub, a reward).
+  let big = "";
+  let unit = "";
+  switch (a.type) {
+    case "follow":
+      unit = w("overlay.follow.sub");
+      break;
+    case "sub":
+      if (n > 1) [big, unit] = [num(n), w("overlay.sub.unit")];
+      else unit = w("overlay.sub.joined");
+      break;
+    case "gift":
+      [big, unit] = [num(n), w(n === 1 ? "overlay.gift.unit1" : "overlay.gift.unit")];
+      break;
+    case "kicks":
+      [big, unit] = [num(n), w("overlay.kicks.unit")];
+      break;
+    case "raid":
+      if (n > 0) [big, unit] = [num(n), w(n === 1 ? "overlay.raid.unit1" : "overlay.raid.unit")];
+      else unit = w("overlay.raid.sub");
+      break;
+    case "reward":
+      unit = a.title ?? "";
+      break;
+    case "donation":
+      big = a.title ?? num(n);
+      break;
+  }
+  if (big || unit) {
+    const v = el("div", "kh-v");
+    if (big) {
+      const b = el("span", `kh-big${big.length > 10 ? " l3" : big.length > 8 ? " l2" : big.length > 6 ? " l1" : ""}`);
+      if (d?.alerts.countUp !== false) countUp(b, big);
+      else b.textContent = big;
+      v.append(b);
+    }
+    if (unit) v.append(el("span", big ? "kh-unit" : "kh-line", unit));
+    plate.append(v);
+  }
+  const msg = a.message ?? (a.type === "donation" && a.source ? w("overlay.donation.via", { source: a.source }) : "");
+  if (msg) plate.append(el("div", `kh-msg${msg.length > 70 ? " long" : ""}`, a.message ? `“${msg}”` : msg));
+  card.append(fx, el("div", "kh-sh"), plate);
+
+  if (art) {
+    const pose = size === "big" ? "pose-don3" : size === "medium" ? "pose-don2" : POSE[a.type];
+    const box = el("div", "kh-art");
+    const fig = el("div", "kh-fig");
+    if (a.type === "raid") {
+      // Three red copies running behind him: the caravan he brings.
+      for (const i of [3, 2, 1]) {
+        const g = picture(pose, "kh-ghost");
+        g.style.setProperty("--i", String(i));
+        g.style.setProperty("--o", (0.62 - i * 0.15).toFixed(2));
+        fig.append(g);
+      }
+    }
+    fig.append(picture(pose));
+    if (a.type === "kicks" && effects) fig.append(picture("kick-coin.svg", "kh-coin"));
+    box.append(fig);
+    card.append(box);
+  }
+  if (effects) {
+    if (a.type === "gift") rain(fx, Math.min(14, Math.max(4, n)), () => picture("giftbox", "box"), { x0: 330, span: 620, noflip: true, rot: 24 });
+    if (size === "medium" || size === "big") {
+      const lira = (cfg?.currency ?? "") === "TRY";
+      const make = (i: number) => (lira ? picture(NOTES[i % 4]!, "note") : el("span", "gold"));
+      if (size === "medium") rain(fx, 6, make, { spread: 2.4 });
+      else rain(fx, 34, make, { x0: -120, span: 1500, spread: 2.6, fall: 640 });
+    }
+  }
+  wrap.append(card);
+  return wrap;
+}
+
 let cfg: OverlayConfig | undefined;
 const queue: Alert[] = [];
 let current: { el: HTMLElement; timer: ReturnType<typeof setTimeout> } | undefined;
@@ -122,7 +276,7 @@ function next(): void {
   const a = queue.shift() as Alert;
   // A big donation stays a little longer.
   const seconds = cfg.alertSeconds + (a.big ? 3 : 0);
-  const card = controlRoom(a, seconds);
+  const card = design()?.look === "kaharamamm" ? kaharamamm(a) : controlRoom(a, seconds);
   stage.append(card);
   playSound(a.type, cfg, a.big);
   current = { el: card, timer: setTimeout(finish, seconds * 1000) };

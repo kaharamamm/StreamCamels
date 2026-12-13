@@ -9,11 +9,12 @@ import { showDraft } from "./Scaled";
 export interface Design {
   id: string;
   name: string;
+  look?: string;
   colors: { accent: string; onAccent: string; money: string; onMoney: string; card: string; cardOpacity: number; text: string; muted: string; line: string };
   fonts: { text: string; numbers: string; labels: string };
   radius: number;
   border: number;
-  alerts: { place: string; size: number; motion: string; label: boolean; icon: boolean; countUp: boolean };
+  alerts: { place: string; size: number; motion: string; label: boolean; icon: boolean; countUp: boolean; effects?: boolean };
   words: Record<string, string>;
 }
 
@@ -28,7 +29,23 @@ export const STREAMCAMELS: Design = {
   alerts: { place: "top", size: 1, motion: "drop", label: true, icon: true, countUp: true },
   words: {},
 };
-const BUILTIN = [STREAMCAMELS];
+/** The owner's own design (src/overlays/designs.ts KAHARAMAMM_DESIGN): Kaharamamm alerts in the studio's colours. */
+export const KAHARAMAMM: Design = {
+  id: "kaharamamm",
+  name: "Kaharamamm",
+  look: "kaharamamm",
+  colors: { accent: "#e4322b", onAccent: "#f4f2ec", money: "#f2b73a", onMoney: "#0f0f0f", card: "#0f0f0f", cardOpacity: 1, text: "#f4f2ec", muted: "#a6a6a0", line: "#2c2c2c" },
+  fonts: { text: "barlow", numbers: "barlow-semi-condensed", labels: "barlow-semi-condensed" },
+  radius: 0,
+  border: 0,
+  alerts: { place: "top", size: 1, motion: "build", label: true, icon: true, countUp: true, effects: true },
+  words: {},
+};
+const BUILTIN = [STREAMCAMELS, KAHARAMAMM];
+const LOOKS: Array<[string, string]> = [
+  ["control-room", "Control Room"],
+  ["kaharamamm", "Kaharamamm"],
+];
 
 const FONTS: Array<[string, string]> = [
   ["inter", "Inter"],
@@ -38,6 +55,8 @@ const FONTS: Array<[string, string]> = [
   ["poppins", "Poppins"],
   ["rubik", "Rubik"],
   ["bebas-neue", "Bebas Neue"],
+  ["barlow", "Barlow"],
+  ["barlow-semi-condensed", "Barlow Semi Condensed"],
 ];
 const PLACES: Array<[string, string]> = [
   ["top", "Top"],
@@ -252,6 +271,16 @@ export function DesignPanel({ onTest }: { onTest: () => void }) {
             <legend className="label">Alerts</legend>
             <div className="row" style={{ flexWrap: "wrap", gap: 12 }}>
               <label className="row" style={{ gap: 8 }}>
+                <span className="muted">Card</span>
+                <select className="field compact" value={edit.look ?? "control-room"} onChange={(e) => change((d) => void (d.look = e.target.value))}>
+                  {LOOKS.map(([v, l]) => (
+                    <option key={v} value={v}>
+                      {l}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="row" style={{ gap: 8 }}>
                 <span className="muted">Where</span>
                 <select className="field compact" value={edit.alerts.place} onChange={(e) => change((d) => void (d.alerts.place = e.target.value))}>
                   {PLACES.map(([v, l]) => (
@@ -284,8 +313,14 @@ export function DesignPanel({ onTest }: { onTest: () => void }) {
               </span>
               <span className="row" style={{ gap: 8 }}>
                 <Toggle checked={edit.alerts.icon} onChange={(v) => change((d) => void (d.alerts.icon = v))} label="" />
-                <span>Icon</span>
+                <span>{edit.look === "kaharamamm" ? "Picture" : "Icon"}</span>
               </span>
+              {edit.look === "kaharamamm" ? (
+                <span className="row" style={{ gap: 8 }}>
+                  <Toggle checked={edit.alerts.effects !== false} onChange={(v) => change((d) => void (d.alerts.effects = v))} label="" />
+                  <span>Gift boxes, notes and coins</span>
+                </span>
+              ) : null}
               <span className="row" style={{ gap: 8 }}>
                 <Toggle checked={edit.alerts.countUp} onChange={(v) => change((d) => void (d.alerts.countUp = v))} label="" />
                 <span>Amounts count up</span>

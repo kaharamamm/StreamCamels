@@ -158,7 +158,9 @@ src/
   stats/              the Statistics screen's numbers and Kick's verified and partner steps
   stream/             thanks for follows, subs and KICKs, the end-of-stream recap, stream markers (markers.ts)
   overlays/           what the alert, goal-bar and scene-screen pages show (alerts.ts, goal.ts, scenes.ts), the
-                      overlay designs (designs.ts) and the optional scene switch when a countdown ends (sceneSwitch.ts)
+                      overlay designs (designs.ts; a design's `look` picks the alert card: Control Room or
+                      Kaharamamm, drawn by panel/src/overlay/alerts.ts with pictures from
+                      panel/public/overlay-art/kaharamamm) and the optional scene switch (sceneSwitch.ts)
   obs/                the OBS bridge (obs.ts), setup and launching, layout math, scene orders and reward effects
                       (effects.ts), the automatic bitrate
   core/               event bus, roles, commands/plugins, Turkish text folding, live state, recent chat, viewer lookup

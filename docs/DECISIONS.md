@@ -1497,7 +1497,7 @@ The studio changed its logo again on 12 Dec 2026 (the owner picked style 2b; the
   1228×472). The footer in About keeps its 14 px height; the image's size attributes follow the new 2.6:1 shape.
 - **Not changed:** the app icon (Kaharamamm) and everything else in the 8 Dec entry.
 
-## 2026-12-12: The owner's Iron logo design (in progress)
+## 2026-12-12: The owner's Iron logo design (alerts built in on 13 Dec)
 
 The owner asked for his own overlay design in the MCVC Games style with Kaharamamm. He picked the "Iron logo" look
 from ten mockups (round 1) and commented on round 2. Design boards live outside the repo until he approves them.
@@ -1617,3 +1617,25 @@ The owner's order for the day: bugs and speed, then the design pass, then commit
 - **README pictures** come from a demo CamelBot (in-memory database, fake Kick and AI, made-up names, OBS shown as
   connected only in the picture with StreamCamels' own Be right back scene), never from a real channel's data:
   `docs/images/panel-*.png` and `alerts.gif`.
+
+## 2026-12-13: The Kaharamamm alerts built in
+
+The owner: "first add all the alerts". His Iron logo alerts (round 5 board) are now a card style any design can use,
+and a built-in design, Kaharamamm, uses it.
+
+- **A card style per design (`look`):** Control Room (the existing cards) or Kaharamamm. Designs saved before keep
+  Control Room. The built-in Kaharamamm design: red, gold and black, Barlow and Barlow Semi Condensed, square
+  corners, Build. The streamer picks it with Use; it is not switched on for anyone.
+- **What each alert shows:** follow, sub (months only past the first), gifted subs, KICKs (Kick-green number and the
+  Kick coin), raid (three red copies running behind him), reward (the reward's name) and donations, each with its own
+  pose from the board. Donations come in three sizes: big from the "bigger alert from" amount, medium from a quarter
+  of it (notes falling), small below (no rain). The rain is the stylized lira notes when the King's currency is lira,
+  gold coins otherwise. Gifted subs rain gift boxes. No crown anywhere (owner).
+- **Switches:** the Picture switch hides Kaharamamm, "Gift boxes, notes and coins" turns the rain and the coin off, and
+  Label and count-up work as on the other cards. All ten motions are drawn for the new card, each moving its parts
+  (shadow, plate, picture, lines) like the board.
+- **Names keep plain capitals:** the alert pages now take the chat language for capitals, and Kick names always use
+  English capitals, so "miragemika" never becomes "MİRAGEMİKA".
+- **Pictures:** the poses, gift box, notes and coin are in `panel/public/overlay-art/kaharamamm/` (WebP, 800 px tall at
+  most). The poses still show the amber watch from round 4; whether it stays is the owner's call.
+
