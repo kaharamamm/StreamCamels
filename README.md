@@ -16,7 +16,7 @@
   <a href="LICENSE"><img alt="Licence: MCVC Games License 1.1" src="https://img.shields.io/badge/licence-MCVC%20Games%201.1-53FC18?labelColor=14171C"></a>
 </p>
 
-![The Earnings screen with sample data](docs/images/earnings.png)
+![The StreamCamels dashboard: live stats, the program preview, now playing, recent events and live chat (sample data)](docs/images/panel-overview.png)
 
 StreamCamels runs on your PC next to OBS. CamelBot joins your Kick chat with its own character: it answers viewers,
 welcomes newcomers, thanks supporters, keeps chat clean and does what you tell it in plain words. The app around it
@@ -29,6 +29,8 @@ everything stays on your PC.
 
 The Linux version is a test build: it has been tried on only one Linux PC so far, so parts of it may not work. Tell us
 what breaks in an [issue](https://github.com/kaharamamm/StreamCamels/issues).
+
+<p align="center"><img src="docs/images/alerts.gif" width="720" alt="On-stream alerts: a follow, 500 KICKs and 5 gifted subs"></p>
 
 ## What it does
 
@@ -60,9 +62,20 @@ what breaks in an [issue](https://github.com/kaharamamm/StreamCamels/issues).
 Every setting has a "?" with an explanation and examples. The whole list is in [docs/FEATURES.md](docs/FEATURES.md).
 
 <p align="center">
-  <img src="docs/images/commands.png" width="49%" alt="The Commands screen">
-  <img src="docs/images/setup.png" width="34%" alt="The setup screen, step 2: your Kick app">
+  <img src="docs/images/panel-chat.png" width="49%" alt="Chat, with CamelBot's answers and thanks">
+  <img src="docs/images/panel-commands.png" width="49%" alt="Own commands, timed messages, built-in commands and a running giveaway">
 </p>
+<p align="center">
+  <img src="docs/images/panel-events.png" width="49%" alt="Follows, subs, gifted subs and KICKs, with Thank and Replay">
+  <img src="docs/images/panel-overlays.png" width="49%" alt="Stream overlays, with a raid alert firing and the chat box preview">
+</p>
+<p align="center">
+  <img src="docs/images/earnings.png" width="53%" alt="The Earnings screen">
+  <img src="docs/images/setup.png" width="21%" alt="The setup screen, step 2: your Kick app">
+  <img src="docs/images/panel-phone.png" width="14%" alt="The dashboard on a phone">
+</p>
+
+All pictures use sample data.
 
 ## What you need
 
