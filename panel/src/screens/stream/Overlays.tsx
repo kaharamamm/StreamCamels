@@ -41,6 +41,15 @@ export function Overlays({ obs }: { obs: ObsSnapshot | null }) {
   }, []);
   useEffect(load, [load]);
 
+  // The design's Test: one alert, or every one in turn (they queue on the alerts page; switched-off ones are skipped).
+  const testAlerts = async (which: string) => {
+    const list = which === "all" ? ["follow", "sub", "gift", "kicks", "raid", "reward", "donation", "donation_big"] : [which];
+    for (const t of list) {
+      const body = t === "donation_big" ? { type: "donation", big: true } : { type: t };
+      if (list.length === 1) await post("/api/overlay/test", body);
+      else await api("/api/overlay/test", { method: "POST", body }).catch(() => undefined);
+    }
+  };
   const post = async (path: string, body: unknown, done?: string) => {
     try {
       await api(path, { method: "POST", body });
@@ -105,7 +114,7 @@ export function Overlays({ obs }: { obs: ObsSnapshot | null }) {
           </div>
         </section>
 
-        <DesignPanel onTest={() => void post("/api/overlay/test", { type: "kicks" })} />
+        <DesignPanel onTest={(which) => void testAlerts(which)} />
 
         <section className="panel" aria-label="Alerts">
           <div className="table-head" style={cols("minmax(0,1.2fr) 70px minmax(0,1.4fr) auto", "minmax(0,1fr) 56px auto")}>

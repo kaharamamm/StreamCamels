@@ -111,7 +111,21 @@ function Swatches({ d }: { d: Design }) {
 }
 
 /** Stream → Overlays: pick the design the overlays are drawn in, copy one to make your own, and change everything in it. */
-export function DesignPanel({ onTest }: { onTest: () => void }) {
+/** What "Test" plays while editing: one alert, or every one in turn to see the whole set in the design. */
+export const TEST_ALERTS: Array<[string, string]> = [
+  ["all", "All alerts"],
+  ["follow", "Follow"],
+  ["sub", "Sub"],
+  ["gift", "Gifted subs"],
+  ["kicks", "KICKs"],
+  ["raid", "Raid"],
+  ["reward", "Reward"],
+  ["donation", "Donation"],
+  ["donation_big", "Big donation"],
+];
+
+export function DesignPanel({ onTest }: { onTest: (which: string) => void }) {
+  const [testing, setTesting] = useState("all");
   const { settings, notify } = useLive();
   const o = settings?.overlays;
   const own = o?.designs ?? [];
@@ -326,8 +340,15 @@ export function DesignPanel({ onTest }: { onTest: () => void }) {
                 <span>Amounts count up</span>
               </span>
               <span className="spacer" />
-              <button type="button" className="btn small" onClick={onTest}>
-                Test an alert
+              <select className="field compact" value={testing} onChange={(e) => setTesting(e.target.value)} aria-label="Alert to test">
+                {TEST_ALERTS.map(([v, l]) => (
+                  <option key={v} value={v}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+              <button type="button" className="btn small" onClick={() => onTest(testing)}>
+                Test
               </button>
             </div>
           </fieldset>
