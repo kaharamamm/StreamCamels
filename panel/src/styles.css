@@ -3909,6 +3909,10 @@ a.via:hover {
 .about-logo {
   height: auto;
 }
+/* The studio card is taller than its logo and text: both sit in its middle (owner), also on a phone. */
+.about-card.studio {
+  align-items: center;
+}
 .about-makers {
   display: flex;
   flex-wrap: wrap;

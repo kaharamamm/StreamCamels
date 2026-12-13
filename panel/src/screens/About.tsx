@@ -123,7 +123,7 @@ export function AboutPart() {
           </div>
         </div>
 
-        <div className="about-card">
+        <div className="about-card studio">
           {/* The studio's logo (the same file as on mcvcgames.com) spells its name. */}
           <img className="about-logo" src="/brand/mcvc-games.svg" alt="MCVC Games" width={122} height={47} />
           {/* The studio and its maker side by side (owner); on a narrow card the maker goes below. */}
