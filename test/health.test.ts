@@ -275,4 +275,22 @@ describe("the health check in the app", () => {
     expect(state(fixed.report, "events")).toBe("ok");
     expect(bot.health.summary().problems).toEqual([]);
   });
+
+  it("tests CamelBot's own Kick account with what its sign-in allows", async () => {
+    // Kick refuses a user:read + chat:write token on /channels (it needs channel:read) but answers /users.
+    const fake = new FakeFetch()
+      .on("GET", `${API}/channels`, (call) => (call.headers.get("authorization") === "Bearer BOT" ? new Response(JSON.stringify({ data: {}, message: "Unauthorized" }), { status: 401 }) : json({ data: [{ broadcaster_user_id: 1001, slug: "yayinci", stream_title: "t", stream: { is_live: false, viewer_count: 0 } }] })))
+      .on("GET", `${API}/users`, () => json({ data: [{ user_id: 2002, name: "DeveBot" }] }))
+      .on("GET", `${API}/events/subscriptions`, () => json({ data: [] }))
+      .on("POST", "https://id.kick.com/oauth/token", () => json({ access_token: "BOT", refresh_token: "RT2", expires_in: 3600, scope: "user:read chat:write", token_type: "Bearer" }));
+    const bot = new CamelBot(testConfig(), { log: silentLogger(), fetchImpl: fake.fetch, dbFile: ":memory:", aiProviders: [], chatGapMs: 0, obs: false });
+    bots.push(bot);
+    bot.tokens.save({ account: "streamer", userId: 1001, username: "Yayinci", accessToken: "KING", refreshToken: "RT", expiresAt: 9e15, scope: "" });
+    bot.tokens.save({ account: "bot", userId: 2002, username: "DeveBot", accessToken: "BOT", refreshToken: "RT", expiresAt: 9e15, scope: "user:read chat:write" });
+    const report = (await bot.privateServer.inject({ method: "GET", url: "/api/health", headers: { host: "localhost:3000", "x-camelbot": "panel" } })).json() as { checks: Check[] };
+    const check = report.checks.find((c) => c.id === "bot");
+    expect(check?.state).not.toBe("problem");
+    expect(check?.detail ?? "").not.toMatch(/refused/);
+    expect(fake.callsTo("GET", `${API}/users`).some((c) => c.headers.get("authorization") === "Bearer BOT")).toBe(true);
+  });
 });

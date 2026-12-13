@@ -1035,7 +1035,9 @@ export class CamelBot {
       username: (a) => this.tokens.get(a)?.username ?? null,
       tryToken: async (a) => {
         if (a === "streamer") await this.api.listSubscriptions();
-        else await this.api.channelsBySlugs("bot", [this.channelSlug()]);
+        // CamelBot's account signs in with user:read and chat:write only (src/kick/oauth.ts BOT_SCOPES); Kick answers
+        // 401 to its token on /channels, which needs channel:read, so "who am I" is the test.
+        else await this.api.currentUser("bot");
       },
       missingEvents: async () => {
         const have = new Set((await this.api.listSubscriptions()).filter((s) => s.method === "webhook").map((s) => s.event));

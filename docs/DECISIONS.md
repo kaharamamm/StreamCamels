@@ -1722,3 +1722,12 @@ the default ones, or create their own, we created this feature for them anyway."
   owner's private design. The owner's StreamCamels went from 0.3.5 to 0.3.6 by installing the release's installer
   over it (checked against latest.yml's sha512): every table kept its row count, CamelBot started signed in with OBS
   and the donations connected, and his design pack loads (`/api/overlay/pack` lists Kaharamamm).
+
+## 2026-12-13: Health check: CamelBot's own Kick account
+
+The owner, after 0.3.6: "its keep saying this ? Kick refused CamelBot's sign-in (Kick API /channels failed with HTTP
+401 ...)". The check tested CamelBot's account with `GET /channels`, which needs `channel:read`; that account signs in
+with `user:read` and `chat:write` only, so Kick refused every time although the sign-in was fine. It now asks Kick
+who the token belongs to (`GET /users`, allowed by `user:read`). Test: `test/health.test.ts`. The bot keeps its two
+scopes; asking for more would mean signing CamelBot in again.
+
