@@ -1,17 +1,43 @@
-/* CamelBot on-stream overlays. Transparent pages for OBS browser sources, two looks from the design canvas. */
+/* StreamCamels' on-stream overlays. Transparent pages for OBS browser sources, drawn in the active design. */
+/*
+ * The design's tokens (src/overlays/designs.ts). These are StreamCamels' own; common.ts sets the active design's
+ * values on the page, so every overlay follows the design picked on Stream → Overlays.
+ */
+:root {
+  --sc-accent: #53fc18;
+  --sc-on-accent: #061a02;
+  --sc-money: #f5b53d;
+  --sc-on-money: #241703;
+  --sc-ground: #0d0f12;
+  --sc-card: rgba(13, 15, 18, 0.94);
+  --sc-raised: color-mix(in srgb, var(--sc-ground) 88%, var(--sc-text));
+  --sc-track: color-mix(in srgb, var(--sc-ground) 85%, var(--sc-text));
+  --sc-text: #e6eaf0;
+  --sc-muted: #97a1ae;
+  --sc-soft: color-mix(in srgb, var(--sc-text) 60%, var(--sc-muted));
+  --sc-line: #2f3540;
+  --sc-radius: 12px;
+  --sc-border: 1px;
+  --sc-scale: 1;
+  --sc-font-text: Inter, "Segoe UI", sans-serif;
+  --sc-font-num: "Space Grotesk", Inter, sans-serif;
+  --sc-font-label: "JetBrains Mono", monospace;
+}
 html,
 body {
   margin: 0;
   background: transparent;
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
+  /* A font with one weight (Bebas Neue) keeps it instead of a smeared fake bold. */
+  font-synthesis-weight: none;
 }
 
 /* ---- Alerts (1920×1080 page) ---- */
 #stage {
   position: fixed;
   inset: 0;
-  font-family: Inter, "Segoe UI", sans-serif;
+  font-family: var(--sc-font-text);
 }
 /* CamelBot's videos: full screen under the alerts; a clip of another shape keeps it and shows the stream around it. */
 .clip-video {
@@ -41,42 +67,382 @@ body {
   height: 100%;
   border: 0;
 }
+/*
+ * Where an alert appears and how it moves come from the design (html[data-place], html[data-motion]): a point on the
+ * page (--al-x, --al-y), how far the card sits from it (--al-tx, --al-ty) and where it comes from (--al-dx, --al-dy).
+ */
+:root {
+  --al-x: 50%;
+  --al-y: 48px;
+  --al-tx: -50%;
+  --al-ty: 0%;
+  --al-dx: 0px;
+  --al-dy: -24px;
+  --al-sy: -48px;
+  --al-origin: top center;
+}
+:root[data-place="top-left"] {
+  --al-x: 48px;
+  --al-tx: 0%;
+  --al-dx: -48px;
+  --al-sy: 0px;
+  --al-origin: top left;
+}
+:root[data-place="top-right"] {
+  --al-x: calc(100% - 48px);
+  --al-tx: -100%;
+  --al-dx: 48px;
+  --al-sy: 0px;
+  --al-origin: top right;
+}
+:root[data-place="center"] {
+  --al-y: 50%;
+  --al-ty: -50%;
+  --al-origin: center;
+}
+:root[data-place^="bottom"] {
+  --al-y: calc(100% - 48px);
+  --al-ty: -100%;
+  --al-dy: 24px;
+  --al-sy: 48px;
+  --al-origin: bottom center;
+}
+:root[data-place="bottom-left"] {
+  --al-x: 48px;
+  --al-tx: 0%;
+  --al-dx: -48px;
+  --al-sy: 0px;
+  --al-origin: bottom left;
+}
+:root[data-place="bottom-right"] {
+  --al-x: calc(100% - 48px);
+  --al-tx: -100%;
+  --al-dx: 48px;
+  --al-sy: 0px;
+  --al-origin: bottom right;
+}
 .alert {
   position: absolute;
-  left: 50%;
-  top: 48px;
-  transform: translateX(-50%);
+  left: var(--al-x);
+  top: var(--al-y);
+  transform: translate(var(--al-tx), var(--al-ty)) scale(var(--sc-scale));
+  transform-origin: var(--al-origin);
+}
+.no-label .cr-label,
+.no-icon .cr-icon {
+  display: none;
 }
 
-/* Look 1: Control Room — graphite card, Kick-green tile, amber amounts; slides down, lifts away. */
+/* Control Room: graphite card, Kick-green tile, amber amounts; slides down, lifts away. */
 .alert.cr {
   min-width: 560px;
   max-width: 900px;
   display: flex;
   flex-direction: column;
-  background: rgba(13, 15, 18, 0.94);
-  border: 1px solid #2f3540;
-  border-radius: 12px;
+  background: var(--sc-card);
+  border: var(--sc-border) solid var(--sc-line);
+  border-radius: var(--sc-radius);
   overflow: hidden;
-  color: #e6eaf0;
-  animation: crIn 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  color: var(--sc-text);
+  animation: alInDrop 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 .alert.cr.out {
-  animation: crOut 0.45s ease-in both;
+  animation: alOut 0.45s ease-in both;
 }
-@keyframes crIn {
+:root[data-motion="pop"] .alert.cr {
+  animation: alInPop 0.5s cubic-bezier(0.3, 1.45, 0.5, 1) both;
+}
+:root[data-motion="slide"] .alert.cr {
+  animation: alInSlide 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+:root[data-motion="fade"] .alert.cr {
+  animation: alInFade 0.4s ease-out both;
+}
+:root .alert.cr.out {
+  animation: alOut 0.45s ease-in both;
+}
+@keyframes alInDrop {
   from {
-    transform: translate(-50%, -24px) scale(0.96);
+    transform: translate(var(--al-tx), calc(var(--al-ty) + var(--al-dy))) scale(calc(var(--sc-scale) * 0.96));
     opacity: 0;
   }
+}
+@keyframes alInPop {
+  from {
+    transform: translate(var(--al-tx), var(--al-ty)) scale(calc(var(--sc-scale) * 0.7));
+    opacity: 0;
+  }
+}
+@keyframes alInSlide {
+  from {
+    transform: translate(calc(var(--al-tx) + var(--al-dx) * 4), calc(var(--al-ty) + var(--al-sy))) scale(var(--sc-scale));
+    opacity: 0;
+  }
+}
+@keyframes alInFade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes alOut {
   to {
-    transform: translate(-50%, 0) scale(1);
+    transform: translate(var(--al-tx), calc(var(--al-ty) + var(--al-dy) * 0.6)) scale(var(--sc-scale));
+    opacity: 0;
+  }
+}
+/*
+ * The Iron logo motions (owner's designs, 12 Dec 2026). Each one says how the card comes in and how it leaves; the
+ * card's own place and size stay part of every frame.
+ */
+:root[data-motion="slam"] .alert.cr {
+  animation: alSlam 0.5s cubic-bezier(0.2, 1.7, 0.4, 1) both;
+}
+:root[data-motion="slam"] .alert.cr.out {
+  animation: alShrink 0.3s ease-in both;
+}
+@keyframes alSlam {
+  0% {
+    transform: translate(var(--al-tx), var(--al-ty)) scale(calc(var(--sc-scale) * 1.5));
+    opacity: 0;
+  }
+  50% {
     opacity: 1;
   }
 }
-@keyframes crOut {
+@keyframes alShrink {
   to {
-    transform: translate(-50%, -14px);
+    transform: translate(var(--al-tx), var(--al-ty)) scale(calc(var(--sc-scale) * 0.85));
+    opacity: 0;
+  }
+}
+:root[data-motion="shutter"] .alert.cr {
+  animation: alShutter 0.45s cubic-bezier(0.7, 0, 0.2, 1) both;
+}
+:root[data-motion="shutter"] .alert.cr.out {
+  animation: alShutterOut 0.45s cubic-bezier(0.7, 0, 0.3, 1) both;
+}
+@keyframes alShutter {
+  0% {
+    clip-path: inset(48% 0 48% 0);
+    background: var(--sc-accent);
+  }
+  40% {
+    clip-path: inset(48% 0 48% 0);
+  }
+  100% {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes alShutterOut {
+  60% {
+    clip-path: inset(48% 0 48% 0);
+    background: var(--sc-accent);
+  }
+  100% {
+    clip-path: inset(48% 50% 48% 50%);
+    background: var(--sc-accent);
+  }
+}
+:root[data-motion="slice"] .alert.cr {
+  animation: alSliceIn 0.6s cubic-bezier(0.7, 0, 0.3, 1) both;
+}
+:root[data-motion="slice"] .alert.cr::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--sc-accent);
+  transform: scaleX(0);
+  animation: alSliceBar 0.6s cubic-bezier(0.7, 0, 0.3, 1) both;
+  pointer-events: none;
+}
+:root[data-motion="slice"] .alert.cr.out {
+  animation: alSliceOut 0.6s cubic-bezier(0.7, 0, 0.3, 1) both;
+}
+:root[data-motion="slice"] .alert.cr.out::after {
+  animation-name: alSliceBarOut;
+}
+@keyframes alSliceIn {
+  0% {
+    clip-path: inset(0 100% 0 0);
+  }
+  45%,
+  100% {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes alSliceOut {
+  0%,
+  50% {
+    clip-path: inset(0 0 0 0);
+  }
+  100% {
+    clip-path: inset(0 0 0 100%);
+  }
+}
+@keyframes alSliceBar {
+  0% {
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  45% {
+    transform: scaleX(1);
+    transform-origin: left;
+  }
+  55% {
+    transform: scaleX(1);
+    transform-origin: right;
+  }
+  100% {
+    transform: scaleX(0);
+    transform-origin: right;
+  }
+}
+@keyframes alSliceBarOut {
+  0% {
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  45% {
+    transform: scaleX(1);
+    transform-origin: left;
+  }
+  55% {
+    transform: scaleX(1);
+    transform-origin: right;
+  }
+  100% {
+    transform: scaleX(0);
+    transform-origin: right;
+  }
+}
+:root[data-motion="clank"] .alert.cr {
+  animation: alClank 0.75s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+:root[data-motion="clank"] .alert.cr.out {
+  animation: alYank 0.45s cubic-bezier(0.6, 0, 0.9, 0.4) both;
+}
+@keyframes alClank {
+  0% {
+    transform: translate(var(--al-tx), calc(var(--al-ty) - 420px)) scale(var(--sc-scale));
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  50% {
+    transform: translate(var(--al-tx), calc(var(--al-ty) + 10px)) scale(var(--sc-scale));
+  }
+  62% {
+    transform: translate(calc(var(--al-tx) - 6px), calc(var(--al-ty) - 3px)) scale(var(--sc-scale));
+  }
+  74% {
+    transform: translate(calc(var(--al-tx) + 5px), calc(var(--al-ty) + 2px)) scale(var(--sc-scale));
+  }
+  86% {
+    transform: translate(calc(var(--al-tx) - 2px), var(--al-ty)) scale(var(--sc-scale));
+  }
+}
+@keyframes alYank {
+  25% {
+    transform: translate(var(--al-tx), calc(var(--al-ty) + 12px)) scale(var(--sc-scale));
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--al-tx), calc(var(--al-ty) - 480px)) scale(var(--sc-scale));
+    opacity: 0;
+  }
+}
+:root[data-motion="stamp"] .alert.cr {
+  animation: alStamp 0.4s cubic-bezier(0.3, 1.3, 0.5, 1) both;
+}
+:root[data-motion="stamp"] .alert.cr .cr-icon {
+  animation: alStampIcon 0.45s 0.2s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+:root[data-motion="stamp"] .alert.cr.out {
+  animation: alStampOut 0.4s cubic-bezier(0.6, 0, 0.9, 0.5) both;
+}
+@keyframes alStamp {
+  0% {
+    transform: translate(var(--al-tx), var(--al-ty)) scale(calc(var(--sc-scale) * 2.2)) rotate(-6deg);
+    opacity: 0;
+  }
+  70% {
+    opacity: 1;
+  }
+}
+@keyframes alStampIcon {
+  from {
+    transform: translateX(-60px) rotate(-12deg);
+    opacity: 0;
+  }
+}
+@keyframes alStampOut {
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(calc(var(--al-tx) + 1500px), var(--al-ty)) scale(var(--sc-scale)) skewX(-18deg);
+    opacity: 0;
+  }
+}
+:root[data-motion="build"] .alert.cr {
+  animation: alBuild 0.35s cubic-bezier(0.2, 1, 0.3, 1) both;
+}
+:root[data-motion="build"] .alert.cr .cr-icon {
+  animation: alBuildIcon 0.45s 0.3s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+:root[data-motion="build"] .alert.cr :is(.cr-label, .cr-line, .cr-big-amt, .cr-sub) {
+  animation: alBuildLine 0.3s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+:root[data-motion="build"] .alert.cr .cr-label {
+  animation-delay: 0.4s;
+}
+:root[data-motion="build"] .alert.cr .cr-line {
+  animation-delay: 0.5s;
+}
+:root[data-motion="build"] .alert.cr .cr-big-amt {
+  animation-delay: 0.6s;
+}
+:root[data-motion="build"] .alert.cr .cr-sub {
+  animation-delay: 0.7s;
+}
+:root[data-motion="build"] .alert.cr.out {
+  animation: alBuildOut 0.3s 0.2s ease-in both;
+}
+:root[data-motion="build"] .alert.cr.out :is(.cr-icon, .cr-label, .cr-line, .cr-big-amt, .cr-sub) {
+  animation: alBuildGone 0.2s ease-in both;
+}
+@keyframes alBuild {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes alBuildIcon {
+  from {
+    transform: translateY(30px) scale(0.6);
+    opacity: 0;
+  }
+}
+@keyframes alBuildLine {
+  from {
+    transform: translateX(-30px);
+    opacity: 0;
+  }
+}
+@keyframes alBuildOut {
+  from {
+    clip-path: inset(0 0 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 100%);
+  }
+}
+@keyframes alBuildGone {
+  to {
+    transform: scale(0.85);
     opacity: 0;
   }
 }
@@ -93,15 +459,31 @@ body {
   width: 64px;
   height: 64px;
   flex-shrink: 0;
-  border-radius: 10px;
-  background: #53fc18;
-  color: #061a02;
+  border-radius: max(0px, calc(var(--sc-radius) - 2px));
+  background: var(--sc-accent);
+  color: var(--sc-on-accent);
 }
 .cr-text {
   display: flex;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+}
+.cr-label {
+  font-family: var(--sc-font-label);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--sc-accent);
+}
+.alert.cr .cr-icon {
+  animation: tileIn 0.5s 0.12s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+@keyframes tileIn {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
 }
 .cr-line {
   font-size: 34px;
@@ -111,29 +493,28 @@ body {
 }
 .cr-line .verb {
   font-weight: 500;
-  color: #c9d1db;
+  color: var(--sc-soft);
 }
 .cr-line .amt {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: #f5b53d;
+  color: var(--sc-money);
 }
 .cr-sub {
   font-size: 22px;
   font-weight: 500;
-  color: #97a1ae;
+  color: var(--sc-muted);
   overflow-wrap: anywhere;
 }
 .cr-sub.quote {
-  color: #c9d1db;
+  color: var(--sc-soft);
   font-size: 24px;
 }
 .cr-bar {
   height: 4px;
-  background: #1a1d22;
+  background: var(--sc-track);
 }
-.cr-bar > span,
-.sb-bar > span {
+.cr-bar > span {
   display: block;
   height: 100%;
   width: 100%;
@@ -142,7 +523,7 @@ body {
   animation-fill-mode: both;
 }
 .cr-bar > span {
-  background: #53fc18;
+  background: var(--sc-accent);
 }
 @keyframes countdown {
   from {
@@ -151,88 +532,6 @@ body {
   to {
     width: 0%;
   }
-}
-
-/* Look 2: Sand Banner — sand and dark ink, wipes in from the left. */
-.alert.sb {
-  top: 40px;
-  width: 800px;
-  display: flex;
-  flex-direction: column;
-  border-radius: 6px;
-  overflow: hidden;
-  animation: sbIn 0.55s cubic-bezier(0.7, 0, 0.2, 1) both;
-}
-.alert.sb.out {
-  animation: sbOut 0.45s cubic-bezier(0.7, 0, 0.2, 1) both;
-}
-@keyframes sbIn {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-  to {
-    clip-path: inset(0 0 0 0);
-  }
-}
-@keyframes sbOut {
-  from {
-    clip-path: inset(0 0 0 0);
-  }
-  to {
-    clip-path: inset(0 0 0 100%);
-  }
-}
-.sb-top {
-  display: flex;
-  align-items: stretch;
-  background: #e9c27c;
-  color: #1c1408;
-}
-.sb-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 96px;
-  flex-shrink: 0;
-  background: #1c1408;
-  color: #e9c27c;
-}
-.sb-text {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 18px 26px;
-  min-width: 0;
-}
-.sb-event {
-  font-family: "Space Grotesk", sans-serif;
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  opacity: 0.75;
-}
-.sb-line {
-  font-family: "Space Grotesk", sans-serif;
-  font-size: 44px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.05;
-  overflow-wrap: anywhere;
-}
-.sb-msg {
-  padding: 14px 26px 16px 122px;
-  background: #1c1408;
-  color: #f3e6cc;
-  font-size: 24px;
-  overflow-wrap: anywhere;
-}
-.sb-bar {
-  height: 5px;
-  background: #3a2a10;
-}
-.sb-bar > span {
-  background: #e9c27c;
 }
 
 /* ---- Chat box (480×820 page) ---- */
@@ -246,10 +545,10 @@ body {
   justify-content: flex-end;
   gap: 6px;
   padding: 8px;
-  font-family: Inter, "Segoe UI", sans-serif;
+  font-family: var(--sc-font-text);
   font-size: 20px;
   line-height: 1.35;
-  color: #e6eaf0;
+  color: var(--sc-text);
   max-height: 100vh;
   box-sizing: border-box;
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 80px);
@@ -258,12 +557,12 @@ body {
 .line {
   padding: 8px 12px;
   border-radius: 8px;
-  background: rgba(13, 15, 18, 0.72);
+  background: color-mix(in srgb, var(--sc-ground) 72%, transparent);
   overflow-wrap: anywhere;
   animation: lineIn 0.3s ease-out both;
 }
 .line.bot {
-  background: rgba(26, 29, 34, 0.92);
+  background: color-mix(in srgb, var(--sc-raised) 92%, transparent);
 }
 .line.out {
   animation: lineOut 0.4s ease-in both;
@@ -283,7 +582,7 @@ body {
   font-weight: 700;
 }
 .line.bot .who {
-  color: #f5b53d;
+  color: var(--sc-money);
 }
 .badge {
   display: inline-block;
@@ -295,8 +594,8 @@ body {
   vertical-align: 2px;
 }
 .b-patron {
-  background: #1b2a17;
-  color: #53fc18;
+  background: color-mix(in srgb, var(--sc-accent) 16%, var(--sc-ground));
+  color: var(--sc-accent);
 }
 .b-moderator {
   background: #1c2433;
@@ -308,45 +607,13 @@ body {
 }
 .b-subscriber,
 .b-og {
-  background: #2a2213;
-  color: #f5b53d;
+  background: color-mix(in srgb, var(--sc-money) 16%, var(--sc-ground));
+  color: var(--sc-money);
 }
 .emote {
   height: 1.6em;
   vertical-align: middle;
   margin: -0.2em 0.1em;
-}
-
-/* Sand look for the chat box. */
-body.sand #chat {
-  gap: 0;
-  -webkit-mask-image: none;
-  mask-image: none;
-}
-body.sand .line {
-  border-radius: 0;
-  background: rgba(28, 20, 8, 0.84);
-  border-bottom: 1px solid rgba(233, 194, 124, 0.14);
-  color: #f3e6cc;
-}
-body.sand .line:first-child {
-  border-radius: 6px 6px 0 0;
-}
-body.sand .line:last-child {
-  border-radius: 0 0 6px 6px;
-}
-body.sand .who {
-  font-family: "Space Grotesk", sans-serif;
-  color: #e9c27c;
-}
-body.sand .line.bot .who {
-  padding: 0 6px;
-  border-radius: 3px;
-  background: #e9c27c;
-  color: #1c1408;
-}
-body.sand .badge {
-  display: none;
 }
 
 /*
@@ -361,12 +628,12 @@ body.sand .badge {
   width: 480px;
   display: flex;
   flex-direction: column;
-  background: rgba(13, 15, 18, 0.94);
-  border: 1px solid #2f3540;
-  border-radius: 12px;
+  background: var(--sc-card);
+  border: var(--sc-border) solid var(--sc-line);
+  border-radius: var(--sc-radius);
   overflow: hidden;
-  color: #e6eaf0;
-  font-family: Inter, "Segoe UI", sans-serif;
+  color: var(--sc-text);
+  font-family: var(--sc-font-text);
   transition: opacity 0.3s ease;
 }
 .np.hidden {
@@ -400,9 +667,10 @@ body.sand .badge {
 }
 .np-label {
   font-size: 12px;
-  font-weight: 700;
+  font-family: var(--sc-font-label);
+  font-weight: 600;
   letter-spacing: 0.12em;
-  color: #53fc18;
+  color: var(--sc-accent);
 }
 .np-title {
   font-size: 20px;
@@ -413,51 +681,290 @@ body.sand .badge {
 }
 .np-who {
   font-size: 15px;
-  color: #f5b53d;
+  color: var(--sc-muted);
 }
 .np-bar {
   height: 4px;
-  background: #1c2027;
+  background: var(--sc-track);
 }
 .np-bar span {
   display: block;
   height: 100%;
   width: 0;
-  background: #53fc18;
+  background: var(--sc-accent);
   transition: width 4s linear;
 }
 
-/* Donations: amber instead of Kick green (the money did not come through Kick); a big one is larger and stays longer. */
-.alert.cr.donation .cr-icon,
-.alert.cr.donation .cr-bar > span {
-  background: #f5b53d;
-  color: #241703;
+/* Money (KICKs, donations): amber tile, label and bar; a big donation is larger, stays longer and has its amount in big type. */
+.alert.cr.money .cr-icon,
+.alert.cr.money .cr-bar > span {
+  background: var(--sc-money);
+  color: var(--sc-on-money);
+}
+.alert.cr.money .cr-label {
+  color: var(--sc-money);
 }
 .alert.cr.big {
-  min-width: 720px;
+  min-width: 760px;
   max-width: 1080px;
-  border-color: #f5b53d;
+  border-radius: calc(var(--sc-radius) + 2px);
+}
+/* A green line sweeps across the top once. */
+.cr-top {
+  height: 3px;
+  background: var(--sc-accent);
+  transform-origin: left;
+  animation: sweep 0.7s 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes sweep {
+  from {
+    transform: scaleX(0);
+  }
 }
 .alert.cr.big .cr-body {
-  padding: 28px 32px;
-  gap: 24px;
+  padding: 28px 34px;
+  gap: 28px;
 }
 .alert.cr.big .cr-icon {
-  width: 84px;
-  height: 84px;
+  width: 96px;
+  height: 96px;
+  border-radius: calc(var(--sc-radius) + 2px);
+}
+.alert.cr.big .cr-label {
+  font-size: 14px;
 }
 .alert.cr.big .cr-line {
-  font-size: 46px;
+  font-size: 38px;
+}
+.cr-big-amt {
+  font-family: var(--sc-font-num);
+  font-size: 72px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--sc-money);
 }
 .alert.cr.big .cr-sub {
-  font-size: 28px;
+  font-size: 24px;
 }
-.alert.sb.big {
-  width: 1000px;
+
+/* ---- Goal bar (640×96 page): graphite card, Kick-green fill, amber count ---- */
+#goal {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 18px 16px;
+  background: var(--sc-card);
+  border: var(--sc-border) solid var(--sc-line);
+  border-radius: var(--sc-radius);
+  font-family: var(--sc-font-text);
+  color: var(--sc-text);
 }
-.alert.sb.big .sb-line {
-  font-size: 58px;
+.goal-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
 }
-.alert.sb.big .sb-msg {
-  font-size: 30px;
+.goal-names {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.goal-label {
+  font-family: var(--sc-font-label);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--sc-accent);
+}
+.goal-foot {
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--sc-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#goal.compact .goal-label,
+#goal.compact .goal-foot {
+  display: none;
+}
+#goal:not(.compact) .goal-title {
+  font-size: 26px;
+}
+#goal:not(.compact) .goal-count {
+  font-family: var(--sc-font-num);
+  font-size: 40px;
+  letter-spacing: -0.02em;
+}
+#goal:not(.compact) .goal-need {
+  font-size: 24px;
+}
+#goal:not(.compact) .goal-done {
+  font-family: var(--sc-font-text);
+  letter-spacing: 0;
+}
+#goal:not(.compact) .goal-track {
+  height: 14px;
+  border-radius: 7px;
+}
+#goal.flash .goal-fill {
+  animation: goalFlash 1.2s ease-out;
+}
+@keyframes goalFlash {
+  0%,
+  100% {
+    background: var(--sc-accent);
+  }
+  30% {
+    background: color-mix(in srgb, var(--sc-accent) 40%, #fff);
+  }
+}
+.goal-title {
+  font-size: 22px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.goal-count {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.goal-have {
+  font-weight: 700;
+  color: var(--sc-money);
+}
+.goal-need {
+  font-weight: 500;
+  color: var(--sc-muted);
+}
+.goal-done {
+  margin-left: 10px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--sc-accent);
+  color: var(--sc-on-accent);
+  font-size: 15px;
+  font-weight: 700;
+}
+.goal-track {
+  height: 12px;
+  border-radius: 6px;
+  background: var(--sc-track);
+  overflow: hidden;
+}
+.goal-fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: 6px;
+  background: var(--sc-accent);
+  transition: width 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+#goal:not(.compact) .goal-head {
+  align-items: flex-end;
+}
+
+/*
+ * ---- Camera frame (/overlay/camera.html, the camera's size + 64 px for the strip) ----
+ * A graphite frame with accent corners the camera shows through; the strip under it shows one item at a time.
+ */
+#cam {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  font-family: var(--sc-font-text);
+  color: var(--sc-text);
+}
+.cam-frame {
+  position: relative;
+  flex: 1 1 auto;
+  border: 6px solid var(--sc-ground);
+  border-radius: var(--sc-radius);
+  box-shadow: inset 0 0 0 var(--sc-border) var(--sc-line);
+  background:
+    linear-gradient(var(--sc-accent), var(--sc-accent)) top left / 36px 4px,
+    linear-gradient(var(--sc-accent), var(--sc-accent)) top left / 4px 36px,
+    linear-gradient(var(--sc-accent), var(--sc-accent)) top right / 36px 4px,
+    linear-gradient(var(--sc-accent), var(--sc-accent)) top right / 4px 36px,
+    linear-gradient(var(--sc-accent), var(--sc-accent)) bottom left / 36px 4px,
+    linear-gradient(var(--sc-accent), var(--sc-accent)) bottom left / 4px 36px,
+    linear-gradient(var(--sc-accent), var(--sc-accent)) bottom right / 36px 4px,
+    linear-gradient(var(--sc-accent), var(--sc-accent)) bottom right / 4px 36px;
+  background-repeat: no-repeat;
+}
+.cam-strip {
+  display: none;
+  flex: 0 0 64px;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 14px;
+  padding: 0 18px;
+  background: var(--sc-card);
+  border: var(--sc-border) solid var(--sc-line);
+  border-top: 0;
+  border-radius: 0 0 var(--sc-radius) var(--sc-radius);
+  overflow: hidden;
+}
+#cam.with-strip .cam-frame {
+  border-bottom-width: 0;
+  border-radius: var(--sc-radius) var(--sc-radius) 0 0;
+}
+#cam.with-strip .cam-strip {
+  display: flex;
+}
+.cam-tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: max(0px, calc(var(--sc-radius) - 4px));
+  background: var(--sc-accent);
+  color: var(--sc-on-accent);
+}
+.cam-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+.cam-strip.swap .cam-text,
+.cam-strip.swap .cam-tile {
+  opacity: 0;
+  transform: translateY(6px);
+}
+.cam-tile {
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+.cam-label {
+  font-family: var(--sc-font-label);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--sc-accent);
+}
+.cam-line {
+  font-size: 20px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

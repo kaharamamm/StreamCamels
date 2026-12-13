@@ -88,6 +88,11 @@ export class ChannelInfo {
     if (this.timer) clearInterval(this.timer);
   }
 
+  /** Active subs (own and gifted) as Kick last gave them. */
+  activeSubs(): number | null {
+    return this.channel?.active_subscribers_count ?? null;
+  }
+
   /** True when a message is about the channel, the stream or the King. */
   wants(message: string): boolean {
     const text = ` ${foldTr(message).replace(/[^\p{L}\p{N}]+/gu, " ")} `;

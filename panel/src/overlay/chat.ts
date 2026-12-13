@@ -1,6 +1,4 @@
-import "@fontsource/inter/500.css";
-import "@fontsource/inter/700.css";
-import "@fontsource/space-grotesk/700.css";
+import "./fonts";
 import "./overlay.css";
 import { connect, el, messageNodes, type ChatLine, type OverlayConfig } from "./common";
 
@@ -35,15 +33,10 @@ function add(line: ChatLine): void {
   if (cfg.chatSeconds > 0) timers.set(line.id, setTimeout(() => remove(line.id), cfg.chatSeconds * 1000));
 }
 
-function applyTheme(): void {
-  document.body.classList.toggle("sand", cfg?.theme === "sand-banner");
-}
-
 connect({
   settings: (c) => {
     const first = !cfg;
     cfg = c;
-    applyTheme();
     if (first) {
       void fetch(`/api/overlay/chat?limit=${c.chatLines}`)
         .then((r) => r.json() as Promise<ChatLine[]>)

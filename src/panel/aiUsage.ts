@@ -22,7 +22,7 @@ interface Row {
 
 export type UsageRange = "today" | "7d" | "14d" | "month";
 
-/** Everything the AI & usage screen shows, for one range. */
+/** Everything the AI Usage screen shows, for one range. */
 export function aiUsage(db: Database, now: number, timeZone: string, range: UsageRange) {
   const today = startOfDay(now, timeZone);
   const days = range === "today" ? 1 : range === "7d" ? 7 : range === "14d" ? 14 : 0;

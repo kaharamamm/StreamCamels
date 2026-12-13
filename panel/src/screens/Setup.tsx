@@ -15,7 +15,8 @@ export interface SetupState {
   redirectUri: string;
   webhookUrl: string | null;
   kick: { clientId: Source; clientSecret: Source };
-  accounts: { streamer: string | null; bot: string | null; channel: string };
+  /** botModerator: null until CamelBot has written in chat once (its badge tells). */
+  accounts: { streamer: string | null; bot: string | null; channel: string; botModerator: boolean | null };
   keys: { anthropicApiKey: Source; elevenLabsApiKey: Source };
   obs: { installed: boolean };
   done: boolean;
@@ -567,10 +568,16 @@ export function Setup({ onClose }: { onClose: () => void }) {
           <span className="grow stack" style={{ gap: 0 }}>
             <strong>CamelBot's own Kick account</strong>
             <span className="muted" style={{ fontSize: 12 }}>
-              {s?.accounts.bot ? `Signed in as ${s.accounts.bot}. Make it a moderator in your channel.` : "Optional. Without one, CamelBot writes as you."}
+              {!s?.accounts.bot
+                ? "Optional. Without one, CamelBot writes as you."
+                : s.accounts.botModerator
+                  ? `Signed in as ${s.accounts.bot} · moderator in your channel`
+                  : s.accounts.botModerator === false
+                    ? `Signed in as ${s.accounts.bot}. Make it a moderator in your channel.`
+                    : `Signed in as ${s.accounts.bot}. It needs to be a moderator in your channel; this updates once it writes in chat.`}
             </span>
           </span>
-          {s?.accounts.bot ? <GuideButton id="mod" label="Make it a mod" /> : null}
+          {s?.accounts.bot && !s.accounts.botModerator ? <GuideButton id="mod" label="Make it a mod" /> : null}
           <SignIn account="bot" ready={step2} primary={false} label={s?.accounts.bot ? "Sign in again" : "Sign in"} />
         </div>
         <OtherChannels />

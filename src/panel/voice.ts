@@ -20,7 +20,7 @@ export interface VoiceRoutesDeps {
   samples: SampleStore;
 }
 
-/** The Voice screen: CamelBot's voice, the menu, designing voices, skipping speech. */
+/** The Bot Voice screen: CamelBot's voice, the menu, designing voices, skipping speech. */
 export function registerVoice(app: FastifyInstance, d: VoiceRoutesDeps): void {
   app.get("/api/voice", async () => ({
     current: d.voices.current(),
@@ -38,7 +38,7 @@ export function registerVoice(app: FastifyInstance, d: VoiceRoutesDeps): void {
     ),
   }));
 
-  /** A kept sample's audio (the Voice screen's players). */
+  /** A kept sample's audio (the Bot Voice screen's players). */
   app.get<{ Params: { id: string } }>("/api/voice/sample/:id", async (req, reply) => {
     const id = req.params.id.replace(/\.mp3$/, "");
     const file = id.startsWith("voice-") ? d.samples.voiceFile(id.slice(6)) : d.samples.file(id);

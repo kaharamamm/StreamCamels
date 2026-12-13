@@ -19,32 +19,37 @@ import { Voice } from "./screens/Voice";
 import { Sounds } from "./screens/Sounds";
 import { Videos } from "./screens/Videos";
 import { Earnings } from "./screens/Earnings";
+import { Statistics } from "./screens/Statistics";
+import { Footer } from "./screens/About";
+import { Health } from "./screens/Health";
 import { Setup, SETUP_SKIPPED, type SetupState } from "./screens/Setup";
 import { api } from "./api";
 import { ChatRailContext, LiveProvider } from "./store";
 import { GuideProvider } from "./guides";
 
-/** Screens in menu order. */
-const SCREENS: Array<Screen & { render: () => JSX.Element; chat: boolean }> = [
+/** Screens in menu order; `menu: false` ones open from links (the notice, Settings, Help, the tray). */
+const SCREENS: Array<Screen & { render: () => JSX.Element; chat: boolean; menu?: false }> = [
   { id: "overview", label: "Overview", icon: "overview", render: () => <Overview />, chat: true },
   { id: "stream", label: "Stream", icon: "stream", render: () => <Stream />, chat: false },
   { id: "events", label: "Events", icon: "events", render: () => <Events />, chat: false },
   { id: "chat", label: "Chat", icon: "chat", render: () => <Chat />, chat: false },
-  { id: "ai", label: "AI", icon: "ai", render: () => <AiUsage />, chat: false },
+  { id: "ai", label: "AI Usage", icon: "ai", render: () => <AiUsage />, chat: false },
   { id: "moderation", label: "Mod", icon: "mod", render: () => <Moderation />, chat: false },
   { id: "people", label: "People", icon: "people", render: () => <People />, chat: false },
-  { id: "commands", label: "Commands", icon: "commands", render: () => <Commands />, chat: false },
+  { id: "commands", label: "Bot Commands", icon: "commands", render: () => <Commands />, chat: false },
   { id: "points", label: "Points", icon: "points", render: () => <Points />, chat: false },
   { id: "donations", label: "Donations", icon: "donations", render: () => <Donations />, chat: false },
   { id: "earnings", label: "Earnings", icon: "earnings", render: () => <Earnings />, chat: false },
+  { id: "stats", label: "Stats", icon: "stats", render: () => <Statistics />, chat: false },
   { id: "songs", label: "Songs", icon: "songs", render: () => <Songs />, chat: false },
   { id: "sounds", label: "Sounds", icon: "sounds", render: () => <Sounds />, chat: false },
   { id: "videos", label: "Videos", icon: "videos", render: () => <Videos />, chat: false },
-  { id: "voice", label: "Voice", icon: "voice", render: () => <Voice />, chat: false },
+  { id: "voice", label: "Bot Voice", icon: "voice", render: () => <Voice />, chat: false },
   { id: "discord", label: "Discord", icon: "discord", render: () => <Discord />, chat: false },
   { id: "activity", label: "Activity", icon: "activity", render: () => <Activity />, chat: false },
   { id: "settings", label: "Settings", icon: "settings", render: () => <Settings />, chat: false },
   { id: "help", label: "Help", icon: "help", render: () => <Help />, chat: false },
+  { id: "health", label: "Health check", icon: "settings", render: () => <Health />, chat: false, menu: false },
 ];
 
 function useRoute(): string {
@@ -100,9 +105,14 @@ export function App() {
       <ChatRailContext.Provider value={{ open: chatOpen, setOpen: setChat }}>
         <GuideProvider>
           <div className="shell">
-            <Rail screens={SCREENS} active={screen.id} />
-            {screen.render()}
-            {screen.chat && chatOpen ? <ChatRail onHide={() => setChat(false)} /> : null}
+            <Rail screens={SCREENS.filter((s) => s.menu !== false)} active={screen.id === "health" ? "settings" : screen.id} />
+            <div className="page">
+              <div className="page-body">
+                {screen.render()}
+                {screen.chat && chatOpen ? <ChatRail onHide={() => setChat(false)} /> : null}
+              </div>
+              <Footer />
+            </div>
           </div>
         </GuideProvider>
       </ChatRailContext.Provider>

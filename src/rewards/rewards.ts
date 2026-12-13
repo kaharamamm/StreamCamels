@@ -95,6 +95,9 @@ export class Rewards {
       speak: (text: string, username: string) => Promise<void>;
       /** True when the text contains a banned word (Moderation screen). */
       banned: (text: string) => boolean;
+      /** Starts a reward's OBS effect; returns why it cannot run (the points go back), else null. */
+      /** Plays a reward's stream effect: null once it shows on stream, else why it could not (the points go back). */
+      effect?: (e: CustomReward["effect"], username: string) => Promise<string | null>;
       onChange?: () => void;
     },
   ) {}
@@ -189,8 +192,8 @@ export class Rewards {
   /** Why a built-in reward cannot be on Kick yet, or null. */
   blocked(kind: RewardKind): string | null {
     const hasVoice = Boolean(this.d.voices.defaultVoice());
-    if (kind === "tts" && !hasVoice) return "Needs CamelBot's voice (Voice screen)";
-    if (kind === "voice" && (!hasVoice || this.d.settings.get().voice.menu.length === 0)) return "Needs voices in the menu (Voice screen)";
+    if (kind === "tts" && !hasVoice) return "Needs CamelBot's voice (Bot Voice screen)";
+    if (kind === "voice" && (!hasVoice || this.d.settings.get().voice.menu.length === 0)) return "Needs voices in the menu (Bot Voice screen)";
     if (kind === "sound" && !this.d.sounds.hasEnabled("sound")) return "Needs a sound in the library (Sounds screen)";
     if (kind === "video" && !this.d.sounds.hasEnabled("video")) return "Needs a video in the library (Videos screen)";
     return null;
@@ -481,6 +484,14 @@ export class Rewards {
       if (custom.action === "say" && custom.text) {
         await this.d.say(custom.text.replace(/\{user\}/g, `@${r.username}`).replace(/\{input\}/g, r.userInput.slice(0, 200)));
         await this.accept(r.id);
+      }
+      if (custom.action === "effect") {
+        const problem = this.d.effect ? await this.d.effect(custom.effect, r.username) : "no OBS";
+        if (problem) {
+          this.d.activity.add("kick", `Reward ${custom.title} for ${r.username}: points given back (${problem})`);
+          await this.reject(r.id);
+          await this.d.say(t("rewards.refund", { who: `@${r.username}`, why: t("rewards.effect.off") }));
+        } else await this.accept(r.id);
       }
       // "manual": it waits on the Channel points screen until the King marks it done or gives the points back.
       return true;

@@ -1237,8 +1237,8 @@ English, and approved the built design ("Yes, build it", 8 Dec 2026).
 
 The owner: "Also update our Made by MCVC Games part, we changed the logo and such."
 
-- **The logo:** About's Made by card shows the studio's new logo, the same `mcvc-games-logo.svg` as on mcvcgames.com
-  (off-white MCVC over a yellow GAMES plate), in place of the old painted one (`panel/public/brand/mcvc-games.png`,
+- **The logo** (superseded on 12 Dec 2026, see "The studio's final logo"): About's Made by card shows the studio's
+  new logo, the same `mcvc-games-logo.svg` as on mcvcgames.com (off-white MCVC over a yellow GAMES plate), in place of the old painted one (`panel/public/brand/mcvc-games.png`,
   removed). The logo spells the studio's name, so the card no longer repeats "MCVC Games" in bold; the footer still
   says "© 2026 MCVC Games · Ahmet Kadir Zengin".
 - **The link:** mcvcgames.com now reaches the studio's site (its GitHub Pages has the domain since 8 Dec 2026), so
@@ -1303,3 +1303,260 @@ its loading or not".
   from 0.3.4 to 0.3.5 by installing the release's installer over it (29 seconds, the 9,900 loose files removed); his
   data folder was not touched (every table the same before and after) and CamelBot started signed in, with OBS and
   the donations connected.
+
+## 2026-12-12: Chat as yourself, Kick events that stop, Statistics
+
+- **Why CamelBot went quiet from 8 to 12 Dec:** the PC's public address (Tailscale Funnel) led to port 3201, a test
+  copy's webhook port, while the installed app listens on 3001. The test copy was closed, so every Kick event was
+  lost: no chat in the app, no commands, no answers. Settings and sign-ins were fine, and nothing on screen said so.
+  - `EventLink` (`src/kick/eventLink.ts`) now checks the address every 10 minutes (every minute while something looks
+    wrong). An address that leads to a port where nothing listens is taken back by itself; one another running program
+    uses is left alone and shown. A message posted in the home chat that brings no event within 90 seconds shows too.
+    The notice is on every screen, with Connect again, which also asks Kick for its events again.
+  - A copy with its own folder (`STREAMCAMELS_HOME`) or another webhook port never takes an address in use
+    (`turnOnFunnel`).
+  - Stream start and end are also read from the minute check, after two answers in a row, so a lost event no longer
+    loses the stream's recap and statistics.
+- **Writing in the app is the King (owner: "you send it as CamelBot not my stream account"):** the chat boxes send from
+  the streamer's account. CamelBot is a choice beside the box; it is not remembered, so a line never goes out as
+  CamelBot by accident. The line is logged at once and kept once, by message id, when Kick sends it back; that event
+  runs its commands. Talk to CamelBot → Also post the answer still posts as CamelBot, since the answer is its own.
+- **Moderator:** Kick's API does not say who moderates. CamelBot's own messages carry its badges, so setup and the guide
+  read the last one ("moderator in your channel") instead of always asking for it.
+- **Emotes** are pictures wherever the panel shows chat text (`panel/src/emotes.ts`, shared with the overlays).
+- **Statistics screen (owner's request):** viewers are stored once a minute while live (`viewer_samples`); Kick gives no
+  history, so averages start with the next stream. Streams and ranges are the Earnings screen's (`Earnings.window`).
+  Chat lines are kept 60 days; older streams use their saved recap.
+- **Kick's steps** (read on help.kick.com on 12 Dec 2026; Kick says they can change; `KICK_TIERS`): Streamer 5 hours in
+  all. Verified, last 30 days: 15 hours, 50 average viewers, 100 chatters, 10 active subs. Partner, last 30 days: 30
+  hours, 75 average viewers, 250 chatters, 25 active subs. Followers, VODs, 2-step sign-in and rule breaks are named
+  but not counted: Kick does not give them to apps. Not chosen: reading the Achievements page or the follower count
+  through kick.com's own site calls; the screen links Kick's page instead.
+
+## 2026-12-12: Health check with repairs
+
+- **Owner:** "for these kind of bugs, features, connection issues etc. we should have like auto detection and auto fix
+  button etc., like re-sync, redo etc. so that they can fix it in the app as well." Before, repairs were spread over
+  six screens (Find OBS, the sound player's fix, Sync rewards, Discord's Connect, the donation services, Turn on
+  Funnel) and nothing said which one was needed; a deaf Kick link went unnoticed for four days.
+- **One screen, not a menu item** (`#/health`, `panel/src/screens/Health.tsx`): the menu is full at 1080p. It opens from
+  the notice, Settings → System, Overview's Kick link tile and the tray. Only parts that are set up are shown.
+- **Checks** (`src/health/probes.ts`), each with its repair or the place to go: Kick sign-in (a real Kick request with
+  the token), Kick's event subscriptions, the public address, a test from outside (`src/health/reach.ts`: Tailscale's
+  public relay found through 1.1.1.1, since this PC's own DNS answers inside the tailnet and proves nothing), whether
+  Kick's messages arrive, CamelBot's account and moderator badge, the kick.com login, OBS, the alerts page, the Claude
+  key (Anthropic's free model list; only on the screen, not in the background), Discord, BynoGame, Streamlabs,
+  StreamElements, rewards Kick refused, SQLite's quick_check, and settings groups that could not be read (they used to
+  go back to their defaults without a word; `SettingsStore.unreadable`).
+- **What repairs itself:** the background check runs two minutes after the start and every ten minutes. Only Kick's
+  missing event subscriptions are repaired without asking (CamelBot asks for them at every start anyway), besides the
+  address that leads to a dead port (EventLink). Everything else waits for a button: closing OBS, reconnecting
+  Discord or setting rewards could surprise the streamer mid-stream. A problem shows in the notice only after two
+  background checks in a row, so a reconnect in progress is not reported.
+- **Not counted as problems:** OBS closed or not installed, a test from outside that could not be tried, Discord while
+  it connects. Not chosen: a separate "doctor" process, or restarting CamelBot by itself (Restart stays a button).
+
+## 2026-12-12: A shorter Help page, a footer, page names, one overlay look, a tidier OBS setup
+
+- **Owner:** "optimize the Help page as well, remove the all uncesseary thing from here now"; "To all the pages ... add
+  footer, with like our licencing, app name, version etc. ... make sure that that footer is not blocking anything";
+  Voice → Bot Voice, AI → AI Usage, Commands → Bot Commands; "make the Control Room default and remove this part"; the
+  OBS setup tab "with the latest of our changes and fix how that page looks, every panel is like scattered".
+- **Help** keeps what is not on any screen: the setup guides, how people talk to CamelBot, your orders, the chat
+  commands and problems. Gone: the copies of every screen's, section's and setting's "?" text (they stay on their
+  "?" buttons), the Dota part (its Settings "?" and the chat commands cover it), About (now the footer), and the
+  problems Health check finds and repairs (kick.com login, CamelBot not a moderator, no answers, no Kick events, empty
+  Stream screen) or that say the obvious (press F5).
+- **Footer** (`panel/src/screens/About.tsx`): one line after each page in its own flow, never fixed over it; the
+  licence and the open-source notices open in the same reading dialog as before.
+- **Overlay look:** only Control Room. The Sand Banner alert and chat styles, the `overlays.theme` setting and the
+  overlay words only Sand used are removed; a saved `theme` is dropped when settings are read (zod strips unknown keys).
+- **OBS setup:** a fixed two-column layout instead of an auto-fit grid (the tall Encoder panel left holes): what makes
+  the stream (encoder, video and audio side by side, network) on the left; the server and key, StreamCamels in OBS,
+  recording, profile/scenes/transition and stats on the right; one column under 1280 px. Set up OBS for Kick puts its
+  explanation beside the comparison. New "StreamCamels in OBS" panel: the alerts page and the bitrate script with
+  their repairs (the same ones as Health check and the Sounds screen), moved out of the network panel.
+
+## 2026-12-12: Giveaways, markers, the goal bar, scene orders, reward effects; no chat games; a speed check
+
+- **Owner:** "do the planned ones then: giveaways, stream markers, Goal bar on stream"; also scene switching on order and
+  reward effects on stream. Chat games: "Our bot is also a mod no ? maybe we can do it like that to give channel
+  points ? otherwise i do not want a bot currency"; then "Skip chat games". Then "check the app for optimizaiton, add
+  more stuff to the settings if they want to change".
+- **No chat games:** Kick's official API has no endpoint to give or take channel points, for a bot or any moderator
+  (only an unconfirmed old v2 route, which we do not use), and the owner does not want a bot currency. Phase 5 is
+  dropped.
+- **Giveaways** (`src/plugins/giveaways.ts`, table `giveaways`): one open at a time; `!katil`/`!join` enters silently
+  (no reply per entry, so chat is not flooded); weighted draw (subs/founders 1–5 tickets, Settings on Bot Commands);
+  today's winners (12 h) left out unless nobody else is left; Draw again excludes everyone already drawn. The prize is
+  free text because channel points cannot be given.
+- **Markers** (`src/stream/markers.ts`, table `stream_markers`): refused while neither live nor recording; the offset
+  comes from Kick's stream start (none while only recording); while recording, OBS's `CreateRecordChapter` adds a
+  chapter (Hybrid MP4 only; other formats ignore it). Copy as video chapters starts with "0:00 Start" because YouTube
+  needs a first chapter at 0:00.
+- **Goal bar** (`src/overlays/goal.ts`, `/overlay/goal.html`): counted from `stream_events` (no new table) every 5 s;
+  only changes are sent. Follower goals count new follows because Kick gives apps no follower total. The chat line
+  comes once per goal (kind, target, start) and survives a restart (kv `goal:announced`).
+- **Scene orders and reward effects** (`src/obs/effects.ts`): the scene name is matched loosely (exact, start,
+  part, a word), one waiting switch (up to 180 min), "back" is the scene before. A timed scene effect switches back
+  only if the scene is still the one it set. Effects are queued one at a time and always restore what they changed
+  (shake 14 px at 30 fps, zoom 1.25× around the item's centre). The design pass (alerts, sounds, scenes) comes later.
+- **Speed check:** the app measured about 2.5% of one core in total over 2 h (the panel window 1.7%), 490 MB in five
+  processes; the database is 450 KB. Changes: (1) the Stream screen asked OBS for a 960 px screenshot twice a second
+  and Overview once a second, work OBS does while it streams; now Settings → OBS → Live picture in the panel (twice a
+  second, once a second as the default, every 3 seconds, or only when the scene changes); (2) migration 20 adds
+  indexes for tables read by time or name that are never pruned (`ai_usage.at`, `mod_log.at` and `user_id`,
+  `viewers.first_seen`, `lower(viewers.username)`); (3) Bot Commands no longer redraws its whole table every second
+  for one countdown. Rejected: compressing or splitting the 780 KB panel bundle (the panel only listens on 127.0.0.1,
+  so it loads from this PC in milliseconds); splitting the panel's shared state so fewer parts redraw on each OBS
+  update (a large rewrite for under 1% of one core).
+- **Settings added:** the live picture rate above, and a wait between uses for every command: built-in commands keep
+  their own wait unless changed on Bot Commands (`commands.<name>.cooldown`); the streamer's own commands had no wait
+  at all (ten `!discord` gave ten answers) and now wait 5 s by default, changeable per command
+  (`custom_commands.cooldown`, migration 20). A chat edit (`!komut ekle`) keeps a command's wait. The streamer never
+  waits. Considered and left as they are: effect strength (part of the design pass), chat and activity history length
+  (60 and 30 days), the "regular" threshold on People.
+- **Bug check before the design pass** (an independent read of this round's server code, then fixed): an effect now
+  puts back exactly what was there (a source is shown and hidden again only where it was hidden; a filter already on
+  is refused); a reward is accepted only once its effect shows on stream and refunded when it cannot (source not in
+  the scene on air, scene already on air, OBS gone while it waited); a source inside a group can be shaken or zoomed;
+  closing StreamCamels mid-effect puts things back first and refunds effects still waiting; "Geri Sayım" or
+  "Background" are scenes, not "go back" (the whole target must be the word); Draw again keeps the today's-winners
+  rule; an active-subs goal waits for Kick's number after a start instead of showing 0 and then announcing. A subs goal
+  counts renewals too, as Kick's sub count does. Left as is: OBS crashing in the middle of an effect leaves that one
+  change in place (OBS reopens on its own last scene anyway).
+
+## 2026-12-12: The design pass: alerts, their sounds, the goal bar, the song card and three scene screens
+
+The owner's order: bugs and speed first, then "the designs for everything", then commit, push and release. Asked up
+front, he chose: add scene screens (Starting soon, Be right back, Ending) and redo the overlays; alert sounds made
+with ElevenLabs; no mascot, keep the Control Room look. Design page for approval (art direction, alerts, the widgets,
+the three scenes, made-up names): https://claude.ai/artifact/JXbrmS3nMLJfTarArxJeNr. Owner: "for the defaults
+loosk good go".
+- **Alerts:** a small label names the kind (NEW FOLLOWER, KICKS…, in the chat language); money (KICKs, donations) gets
+  an amber tile, label and bar, the rest stay Kick green; amounts count up from 0 as the card lands (only whole
+  numbers; "$5.50" shows as it is); the tile lands with a small bounce. A big donation: a larger card, a green line
+  that sweeps across the top once, the amount on its own line in Space Grotesk 72 px, its own sound.
+- **Sounds:** 8 sounds (one per alert kind and a big-donation sting), 3 takes each, from ElevenLabs' sound-effects
+  model, one family (warm synth tones with a soft wooden knock, no bass, under 2 s); 393 credits for all 24. Levelled
+  to about -15 LUFS with a 100 Hz high-pass and the silence trimmed. They ship in `panel/public/alert-sounds/`; an
+  uploaded sound still wins, and the old chime is only the last way out when a file cannot play. Listening page for
+  the owner's pick: https://claude.ai/artifact/SUXUrN6AYAQdrZC8npdePK. Rejected for now: background music loops for
+  the scene screens (about 1,800 credits; the song queue can play there).
+- **Goal bar:** the count in big amber numbers, a GOAL label, "Last: who · N to go" under the bar, a green flash once
+  when it fills. The OBS box is now 640×150; an older 96 px box gets the one-line bar (the page checks its height).
+- **Song card:** the time in the label ("SONG REQUEST · 1:12 / 3:54") and how many requests wait.
+- **Scene screens** (`/overlay/scene.html?s=starting|brb|ending`, `src/overlays/scenes.ts`): one page, three
+  layouts, laid out from the design page. The server sends the stream's title and game, the latest follower and sub,
+  this stream's numbers (or the last stream's while offline, from its `live` event) and one line per supporter
+  (gifts, then donations and KICKs, then raids, then subs, biggest first); only changes go out. The countdowns live in
+  the page: they start when the scene comes on air (OBS's `obsSourceActiveChanged` event), when the minutes change or
+  from the panel's "Start the countdowns again"; outside OBS, when the page opens. "Make the scene in OBS" creates the
+  scene (Starting soon / Be right back / Ending) with the page filling the canvas at the bottom, so a camera added
+  later sits on top; a scene that is there gets the page added. Settings: `overlays.scenes` (both countdowns, the Be
+  right back line, the next stream, the bottom line).
+- **One scene preview at a time:** with three more live pages the Overlays tab would hold 7 event streams to
+  StreamCamels, over the browser's 6 connections per site; the 7th page stayed empty and panel requests could stall.
+  A switch picks which scene the preview shows.
+- **Owner's sound picks (round 1):** follow take 1, sub 3, raid 2, reward 1; gifted subs keep take 1. KICKs, donation
+  and big donation were redone ("these are horrible, they do not sound like neither gift or coins"; "make cash sound,
+  cha-ching"; "BIG cha-ching"): 9 new ideas × 2 takes (coins, cash register, jackpot), 312 credits, on the same
+  listening page.
+- **Everything stays the streamer's to change** (owner: "we are just polishing the default ones"; "we are gonna let them
+  customize everything and gave them default designs + mine specific design + whatever they design"):
+  - **Designs** (`src/overlays/designs.ts`, `overlays.design` and `overlays.designs`): colours, fonts, corners,
+    outline, alert place, size and motion, label/icon/count-up, and words. The pages read CSS tokens (`--sc-*`) that
+    `common.ts` sets from the design the server sends with the settings; the panel's editor shows a draft by
+    postMessage to its previews (same site only). Built-in designs cannot be changed, only copied. Rejected: bringing
+    back the Sand Banner look (owner: "do not add the Sand Banner look, its up to them to create their own design").
+    The owner's own design comes from his description (asked 12 Dec 2026, not built yet).
+  - **Fonts:** seven, bundled from Fontsource (SIL Open Font License), so overlays never load fonts from the internet;
+    the browser downloads only those the design uses. Faked bold is off, so Bebas Neue (one weight) stays clean.
+  - **Make with ElevenLabs** on each alert sound, with the streamer's own key (already stored for CamelBot's voice):
+    a take waits as a draft (the last three kept) until "Use this"; the cost ElevenLabs reports is shown. The big
+    donation got its own sound slot; without one it uses the donation's own sound, else StreamCamels' big one.
+  - **Camera frame** (`/overlay/camera.html`): owner, "just make it with the frame then add another style with the
+    Song, else name etc. they can decide what they want to add (make sure that they can add the song, they might
+    want to show the last follower, last sub)". Frame only, or frame and strip; the strip's items are switched on
+    one by one and shown in turn. The OBS button finds the camera (a video capture source shown in the current scene)
+    and puts the frame over it at 1:1 in its box, 64 px taller for the strip; without one, at the top left.
+  - **Previews load only while on screen:** the camera frame made five overlay previews on the tab (plus the panel's
+    own stream), at the browser's six-connection limit; previews off screen now hold no connection.
+- **Owner's sound picks (round 2):** KICKs b2 (game coin pickup ding), donation a1 (cash register cha-ching), big
+  donation a1 (big cha-ching and a coin shower). All eight shipped sounds are now the owner's picks; Make with
+  ElevenLabs starts from the descriptions they were made from.
+
+## 2026-12-12: The studio's final logo
+
+The studio changed its logo again on 12 Dec 2026 (the owner picked style 2b; the studio's record is Game-Forge
+`docs/studio/STUDIO_IDENTITY.md`, "Logo"). It replaces the yellow-plate logo of the 8 Dec entry.
+
+- **The look:** off-white #F4F2EC letters (MCVC, and GAMES between two lines), each with a hard bright red #E4322B
+  shadow; no yellow plate. The same file as on mcvcgames.com and the Google Play developer page.
+- **In the app:** `panel/public/brand/mcvc-games.svg` is the studio's `mcvc-games-logo.svg` (for dark grounds,
+  1228×472). The footer in About keeps its 14 px height; the image's size attributes follow the new 2.6:1 shape.
+- **Not changed:** the app icon (Kaharamamm) and everything else in the 8 Dec entry.
+
+## 2026-12-12: The owner's Iron logo design (in progress)
+
+The owner asked for his own overlay design in the MCVC Games style with Kaharamamm. He picked the "Iron logo" look
+from ten mockups (round 1) and commented on round 2. Design boards live outside the repo until he approves them.
+
+- **Alert motions are a design choice for everyone:** owner, "add them all to our app as like customized selection,
+  so the users can select from these (for my selection its F)". The six from the board (slam, shutter, slice, drop
+  and clank, stamp, build) joined drop, pop, slide and fade; each one says how the card comes in and how it leaves,
+  and the alert waits for its own leaving time before the next one. His own design will use Build.
+- **Money rain uses stylized lira, not real banknotes:** the central bank's notice (Resmi Gazete 24 Feb 2004, no.
+  25383, under law 5083) counts any picture that looks like a banknote, in part or changed, as a copy, and allows
+  one on screen only at 72 dpi or less with an opaque diagonal "ÖRNEKTİR GEÇMEZ" or "SPECIMEN" band across 75% of
+  it. The owner picked flat cartoon notes in the lira colours with a ₺ and a crowned camel instead of a portrait.
+- **The crown is for big moments only** (owner's pick): tier 3 subs, big donations and the Ending scene. Round 4
+  (owner): not on his head, "it looks weird"; it drops onto the card's top-right corner and swings there, and the
+  raid has none.
+- **Kaharamamm wears his amber watch again** (owner, round 4): the octagonal brass watch with the amber face on his
+  left wrist, as in Arcanomaly, instead of the plain black strap the studio look used, drawn in perspective on the back of the wrist (only
+  the strap shows when the back of the wrist faces away). His headset stays black.
+- **Alerts:** no timer bar; every card and the camera frame have a thick black frame and a red shadow (owner,
+  round 4); a normal sub shows no tier (tier 2 says so, tier 3 is a black card like the rest and no alert has a crown (owner, round 5 and 6), the KICKs number is Kick green and the red shadow is thinner); rain falls behind the card and starts once the card is built; donation names are smaller and long
+  amounts and messages shrink to fit.
+- **Camera strip:** the song for 10 s, then the latest follow, sub, gift, donation and KICKs for 3 s each (raids
+  left out; one that hasn't happened is skipped).
+- **Scenes: the room is built in 3D first** (owner, round 6: the drawn rooms looked like AI slop; "first like draw
+  it perspective perfect, then place the models"). The empty room (desk, one monitor, chair, shelf with books and
+  string lights, window onto a night city) is modelled in Blender and rendered from one camera, so the perspective
+  is exact and the monitor and window corners come from the camera, not from guessing. Kaharamamm goes in only after
+  the owner picks a room and a light. Mood: dark, mysterious and cozy; three lights to choose from (desk lamp and
+  rain, neon night with a candle, pendant light). No red bar at the bottom: the song and the socials are plain text
+  in the left column. No crown in the scenes. The monitor shows the live chat; the PC lights cycle colour, the
+  string lights twinkle, rain runs down the window.
+
+## 2026-12-13: New app icon and wordmark, the scene switch, the noir scenes and the loading screen
+
+The owner's order for the day: bugs and speed, then the design pass, then commit and push, then a release.
+
+- **Switching scene when a countdown ends is the streamer's choice** (owner: auto-switch only as a setting, off by
+  default). `overlays.scenes.afterStart` and `afterBrb` name an OBS scene (empty = off). `src/overlays/sceneSwitch.ts`
+  keeps its own copy of the two countdowns, started the same way as the pages' (the scene comes on air, or Start the
+  countdowns again); at zero the page plays a short outro (`OUTRO_MS`, 1.4 s) and OBS switches, but only while the
+  scene is still on air. The Scenes panel has a picker for each.
+- **App icon "B"** (owner's pick from the logo board, then "make the edges curved like the ring one"): Kaharamamm's
+  face on a rounded black tile over a rounded red plate set off down-right, the same hard offset as the studio logo.
+  `scripts/make-icons.py` makes every size (installer, window, tray, panel and phone icons); the maskable icon's
+  ground is black.
+- **Wordmark "2"** (owner: "each word with its own shadow"): STREAMCAMELS in Barlow Semi Condensed 800 capitals,
+  Stream off-white with a red shadow, Camels Kick green with a deep green shadow. `desktop/wordmark.svg` has the
+  letters as outlines, so the loading screen needs no font for it.
+- **The noir scenes (approved, not in the app yet):** owner, round 6: drawn rooms looked like AI slop. The room is
+  laid out in Blender from one camera so the perspective is exact, then painted over in the noir style; each fix is
+  pasted back only where it changed, so approved parts stay as they were. Owner's fixes, in order: the city lights
+  switch off whole windows, the outlet sits next to the PC case, the monitors look like real screens and fill their
+  frames, the headset's left side and the chair leaning back. Owner: "they all look good now". They become
+  customizable built-in scenes in a later step; design boards stay outside the repo.
+- **Loading screen, in design:** of four new looks the owner picked "Poster": the wordmark huge and stacked, the MCVC
+  Games logo at the top left, Kaharamamm standing on his own on the right. Then, from four loading bars, the big
+  percentage that fills with green, with a slanted tick per start step. The tips are typed out in a speech bubble
+  from Kaharamamm, one after another, over a faint halftone that is brightest behind him. Not built into
+  `desktop/loading.html` yet.
+- **No watch in the loading screen picture** (owner, after asking for it to be turned and moved: "remove the watch").
+  The wrist is bare there; the alert poses are unchanged.
+

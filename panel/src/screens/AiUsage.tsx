@@ -76,7 +76,7 @@ export function AiUsage() {
 
   return (
     <main className="main">
-      <Header title="AI & usage" />
+      <Header title="AI Usage" />
       <div className="split">
         <div className="col-side" style={{ order: 0 }}>
           <section className="panel panel-pad stack" aria-label="Model">

@@ -42,6 +42,13 @@ import type { MemoryStore } from "../brain/memory.js";
 import type { CommandRegistry } from "../core/commands.js";
 import type { CustomCommands } from "../plugins/customCommands.js";
 import type { Polls } from "../plugins/polls.js";
+import type { Giveaways } from "../plugins/giveaways.js";
+import type { Markers } from "../stream/markers.js";
+import type { GoalBar } from "../overlays/goal.js";
+import type { SceneInfo } from "../overlays/scenes.js";
+import type { SceneSwitch } from "../overlays/sceneSwitch.js";
+import type { StreamEffects } from "../obs/effects.js";
+import { registerStreamTools } from "./streamTools.js";
 import type { TimerStore } from "../plugins/timers.js";
 import type { AlertCenter } from "../overlays/alerts.js";
 import type { Moderator } from "../moderation/moderator.js";
@@ -66,6 +73,11 @@ import { registerDonations } from "./donations.js";
 import { registerSounds } from "./sounds.js";
 import { registerEarnings } from "./earnings.js";
 import { Earnings } from "../earnings/earnings.js";
+import type { EventLink } from "../kick/eventLink.js";
+import type { Health } from "../health/health.js";
+import type { CommandResult } from "../kick/tunnel.js";
+import { Stats } from "../stats/stats.js";
+import { registerStats } from "./stats.js";
 import type { MediaShare } from "../sounds/share.js";
 import type { Sounds } from "../sounds/sounds.js";
 import type { SampleStore } from "../voice/samples.js";
@@ -126,6 +138,15 @@ export interface PanelContext {
   lines: ChatLines;
   translateLines(lang: string): boolean;
   say(text: string, replyToMessageId?: string): Promise<void>;
+  /** The King's own line, from his Kick account. */
+  sayAsStreamer(text: string, replyToMessageId?: string): Promise<void>;
+  /** Whether Kick's events reach this PC. */
+  eventLink: EventLink;
+  health: Health;
+  botModerator(): boolean | null;
+  tailscale: (args: string[]) => Promise<CommandResult>;
+  /** The real app, which owns the public address (not a test copy). */
+  ownsAddress: boolean;
   /** The streamer's Kick user id (= the channel). */
   homeId(): number | undefined;
   /** The patron, for private talk. */
@@ -143,11 +164,18 @@ export interface PanelContext {
   alerts: AlertCenter;
   overlayHub: PanelHub;
   soundsDir: string;
+  fetchImpl: typeof fetch;
   memory: MemoryStore;
   registry: CommandRegistry;
   customCommands: CustomCommands;
   timers: TimerStore;
   polls: Polls;
+  giveaways: Giveaways;
+  markers: Markers;
+  goal: GoalBar;
+  scenes: SceneInfo;
+  sceneSwitch?: SceneSwitch;
+  effects: StreamEffects;
   dataDir: string;
   sharedDir: string;
   projectRoot: string;
@@ -214,7 +242,7 @@ export async function registerPanel(app: FastifyInstance, ctx: PanelContext): Pr
     reply.hijack();
     ctx.hub.add(reply.raw);
     // system: the PC CamelBot runs on, so the panel names the right menus and folders (Windows or Linux).
-    const hello = { live: ctx.live.view(), obs: ctx.obs.snapshot(), settings: ctx.settings.get(), system: process.platform === "linux" ? "linux" : "windows" };
+    const hello = { live: ctx.live.view(), obs: ctx.obs.snapshot(), settings: ctx.settings.get(), link: ctx.eventLink.view(), health: ctx.health.summary(), system: process.platform === "linux" ? "linux" : "windows" };
     reply.raw.write(`event: hello\ndata: ${JSON.stringify(hello)}\n\n`);
     req.raw.on("close", () => reply.raw.end());
   });
@@ -264,11 +292,37 @@ export async function registerPanel(app: FastifyInstance, ctx: PanelContext): Pr
     }),
   );
 
-  app.post<{ Body: { text?: string; replyTo?: string } }>("/api/chat/say", async (req, reply) => {
+  // From the King's own account unless CamelBot is picked (owner, 12 Dec 2026).
+  app.post<{ Body: { text?: string; replyTo?: string; as?: "you" | "bot" } }>("/api/chat/say", async (req, reply) => {
     const text = (req.body?.text ?? "").trim();
     if (!text) return reply.code(400).send({ error: "Write something first." });
-    await ctx.say(text.slice(0, 500), req.body?.replyTo || undefined);
+    const post = req.body?.as === "bot" ? ctx.say : ctx.sayAsStreamer;
+    await post(text.slice(0, 500), req.body?.replyTo || undefined);
     return { ok: true };
+  });
+
+  // The health check: every part, its state and its repair (owner, 12 Dec 2026).
+  app.get("/api/health", async () => ctx.health.check());
+  app.post<{ Params: { id: string } }>("/api/health/fix/:id", async (req, reply) => {
+    try {
+      const r = await ctx.health.fix(req.params.id);
+      ctx.activity.add("system", `Health check: ${r.message}`);
+      return r;
+    } catch (err) {
+      return reply.code(409).send({ error: (err as Error).message, report: await ctx.health.report(true) });
+    }
+  });
+  app.post("/api/health/fix-all", async () => {
+    const r = await ctx.health.fixAll();
+    if (r.fixed.length || r.failed.length) ctx.activity.add("system", `Health check: ${r.fixed.length} repaired${r.failed.length ? `, ${r.failed.length} could not be` : ""}`);
+    return r;
+  });
+
+  app.post("/api/kick-link/fix", async (_req, reply) => {
+    const r = await ctx.eventLink.fix();
+    if (r.ok) return { ok: true };
+    const { ok: _ok, status, ...body } = r;
+    return reply.code(status).send(body);
   });
 
   registerChatActions(app, ctx);
@@ -311,7 +365,7 @@ export async function registerPanel(app: FastifyInstance, ctx: PanelContext): Pr
 
   registerObs(app, ctx);
   registerAiUsage(app, { db: ctx.db, settings: ctx.settings, secrets: ctx.secrets, now: ctx.now, providers: ctx.aiProviders });
-  registerOverlays(app, { port: ctx.port, hub: ctx.overlayHub, alerts: ctx.alerts, chatLog: ctx.chatLog, settings: ctx.settings, obs: ctx.obs, activity: ctx.activity, events: ctx.events, soundsDir: ctx.soundsDir, songState: () => ctx.songs.state() });
+  registerOverlays(app, { port: ctx.port, hub: ctx.overlayHub, alerts: ctx.alerts, chatLog: ctx.chatLog, settings: ctx.settings, obs: ctx.obs, activity: ctx.activity, events: ctx.events, soundsDir: ctx.soundsDir, songState: () => ctx.songs.state(), goalState: () => ctx.goal.state(), sceneState: () => ctx.scenes.state(), restartScenes: (kind) => ctx.sceneSwitch?.restart(kind), elevenKey: () => ctx.secrets.get("elevenLabsApiKey") ?? null, fetchImpl: ctx.fetchImpl });
   registerEvents(app, {
     events: ctx.events,
     alerts: ctx.alerts,
@@ -335,19 +389,18 @@ export async function registerPanel(app: FastifyInstance, ctx: PanelContext): Pr
     since: () => streamWindow(ctx),
     startOfToday: () => startOfDay(ctx.now(), ctx.settings.get().bot.timezone),
   });
-  registerEarnings(app, {
-    earnings: new Earnings({
-      db: ctx.db,
-      now: ctx.now,
-      timezone: () => ctx.settings.get().bot.timezone,
-      rates: () => ctx.settings.get().earnings,
-      currency: () => ctx.settings.get().bot.currency,
-      usdRate: () => ctx.rates.rate("USD", ctx.settings.get().bot.currency).catch(() => null),
-      liveSince: () => ctx.live.view().startedAt ?? null,
-      blerpRewards: () => ctx.settings.get().sounds.blerpRewards,
-    }),
-    ratesDate: () => ctx.rates.date(),
+  const earnings = new Earnings({
+    db: ctx.db,
+    now: ctx.now,
+    timezone: () => ctx.settings.get().bot.timezone,
+    rates: () => ctx.settings.get().earnings,
+    currency: () => ctx.settings.get().bot.currency,
+    usdRate: () => ctx.rates.rate("USD", ctx.settings.get().bot.currency).catch(() => null),
+    liveSince: () => ctx.live.view().startedAt ?? null,
+    blerpRewards: () => ctx.settings.get().sounds.blerpRewards,
   });
+  registerEarnings(app, { earnings, ratesDate: () => ctx.rates.date() });
+  registerStats(app, new Stats({ db: ctx.db, now: ctx.now, earnings, live: () => ctx.live.view(), activeSubs: () => ctx.channelInfo.activeSubs() }));
   registerSounds(app, {
     sounds: ctx.sounds,
     share: ctx.share,
@@ -366,6 +419,7 @@ export async function registerPanel(app: FastifyInstance, ctx: PanelContext): Pr
   registerModeration(app, { db: ctx.db, api: ctx.api, moderator: ctx.moderator, settings: ctx.settings, activity: ctx.activity, homeId: ctx.homeId, now: ctx.now, banSync: ctx.banSync });
   registerPeople(app, { db: ctx.db, memory: ctx.memory, chatLog: ctx.chatLog, settings: ctx.settings, activity: ctx.activity, homeId: ctx.homeId, now: ctx.now, banSync: ctx.banSync });
   registerCommands(app, { registry: ctx.registry, custom: ctx.customCommands, timers: ctx.timers, polls: ctx.polls, settings: ctx.settings, activity: ctx.activity });
+  registerStreamTools(app, { giveaways: ctx.giveaways, markers: ctx.markers, goal: ctx.goal, effects: ctx.effects, settings: ctx.settings, activity: ctx.activity });
   /** What CamelBot knows about the channel, exactly as the AI sees it (never contains the stream key). */
   app.get("/api/channel/info", async () => ({ text: ctx.channelInfo.text() }));
   app.get("/api/stream/recaps", async () => ctx.recap.list(5));
@@ -413,7 +467,17 @@ export async function registerPanel(app: FastifyInstance, ctx: PanelContext): Pr
     }
   });
   registerDota(app, { port: ctx.port, dota: ctx.dota, opendota: ctx.opendota, steam: ctx.steam, settings: ctx.settings, activity: ctx.activity, knowledge: ctx.knowledge, launchOption: ctx.launchOption, dotaSettings: ctx.dotaSettings });
-  registerSetup(app, { secrets: ctx.secrets, accounts: ctx.accounts, publicPort: ctx.publicPort, redirectUri: ctx.redirectUri, obsInstalled: ctx.obsInstalled });
+  registerSetup(app, {
+    secrets: ctx.secrets,
+    accounts: ctx.accounts,
+    botModerator: ctx.botModerator,
+    main: ctx.ownsAddress,
+    funnelOn: () => void ctx.eventLink.check(),
+    tailscale: ctx.tailscale,
+    publicPort: ctx.publicPort,
+    redirectUri: ctx.redirectUri,
+    obsInstalled: ctx.obsInstalled,
+  });
   registerAppRoutes(app, { link: ctx.appLink, hub: ctx.hub, signOut: ctx.signOut });
   registerSystem(app, {
     db: ctx.db,
@@ -646,6 +710,8 @@ function wireHub(ctx: PanelContext): void {
   ctx.activity.subscribe((e) => ctx.hub.send("activity", e));
   ctx.chatLog.subscribe((entry, change) => ctx.hub.send("chat", { change, entry }));
   ctx.live.subscribe((l) => ctx.hub.send("live", l.view()));
+  ctx.eventLink.subscribe((v) => ctx.hub.send("link", v));
+  ctx.health.subscribe((s) => ctx.hub.send("health", s));
   ctx.obs.subscribe((s) => ctx.hub.send("obs", s));
   ctx.settings.onChange((s) => ctx.hub.send("settings", s));
   ctx.changes.subscribe((topic) => ctx.hub.send("changed", { topic }));

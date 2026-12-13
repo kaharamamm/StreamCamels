@@ -1,3 +1,6 @@
+import type { CameraSettings } from "./screens/stream/CameraPanel";
+import type { Design } from "./screens/stream/DesignPanel";
+
 /** Shapes the CamelBot server sends (see src/panel/api.ts). */
 export interface LiveView {
   isLive: boolean;
@@ -6,6 +9,12 @@ export interface LiveView {
   startedAt: number | null;
   viewers: number;
   peak: number;
+}
+
+/** Whether Kick's events (chat, follows, subs) reach this PC, and when the last one came. */
+export interface LinkView {
+  problem: "off" | "elsewhere" | "silent" | null;
+  lastAt: number | null;
 }
 
 export interface ChatEntry {
@@ -131,10 +140,34 @@ export interface CustomReward {
   color: string;
   cost: number;
   input: boolean;
-  action: "manual" | "say";
+  action: "manual" | "say" | "effect";
   text: string;
+  /** "effect": what happens in OBS for a few seconds. */
+  effect: RewardEffect;
   enabled: boolean;
   paused: boolean;
+}
+
+export type EffectKind = "scene" | "source" | "filter" | "shake" | "zoom";
+export interface RewardEffect {
+  kind: EffectKind;
+  target: string;
+  filter: string;
+  seconds: number;
+}
+
+/** How often the live OBS picture in the panel refreshes; "scene" = only when the scene changes. */
+export type PreviewRate = "smooth" | "normal" | "slow" | "scene";
+
+export type GoalKind = "follows" | "subs" | "kicks" | "donations" | "activeSubs" | "manual";
+export interface GoalSettings {
+  kind: GoalKind;
+  title: string;
+  target: number;
+  from: "stream" | "set";
+  setAt: number;
+  manual: number;
+  announce: boolean;
 }
 
 export interface SoundSettings {
@@ -171,7 +204,7 @@ export interface Settings {
   };
   ai: { model: string; chatEffort: string; orderEffort: string; dailyLimitUsd: number | null; geminiModel: string; webSearch: boolean };
   bot: { name: string; language: string; ownerAddress: string; ownerTitle: string; pronoun: "he" | "she"; about: string; timezone: string; currency: string; weatherCity: string; characterNotes: string };
-  obs: { enabled: boolean; host: string; port: number; autoStart: boolean };
+  obs: { enabled: boolean; host: string; port: number; autoStart: boolean; preview: PreviewRate };
   dota: {
     enabled: boolean;
     accounts: Array<{ id: number; name: string }>;
@@ -243,14 +276,19 @@ export interface Settings {
     subGrantMinutes: number;
   };
   overlays: {
-    theme: "control-room" | "sand-banner";
     alertSeconds: number;
     volume: number;
     types: Record<"follow" | "sub" | "gift" | "kicks" | "raid" | "reward" | "donation", boolean>;
     sounds: Record<string, string>;
     chatLines: number;
     chatSeconds: number;
+    goal: GoalSettings;
+    scenes: { startMinutes: number; brbMinutes: number; brbText: string; nextStream: string; footer: string; afterStart: string; afterBrb: string };
+    design: string;
+    designs: Design[];
+    camera: CameraSettings;
   };
+  giveaway: { subTickets: number; skipRecentWinners: boolean };
   discord: {
     guildId: string;
     ownerId: string;
@@ -333,4 +371,23 @@ export interface Recap {
   id: number;
   stats: RecapStats;
   line: string;
+}
+
+/** The health check (GET /api/health). */
+export interface HealthCheck {
+  id: string;
+  group: "Kick" | "OBS" | "AI" | "Connections" | "StreamCamels";
+  title: string;
+  state: "ok" | "problem" | "off";
+  detail: string;
+  fix?: string;
+  open?: { label: string; href: string };
+}
+export interface HealthReport {
+  at: number;
+  checks: HealthCheck[];
+}
+export interface HealthSummary {
+  at: number | null;
+  problems: Array<{ id: string; title: string; fixable: boolean }>;
 }

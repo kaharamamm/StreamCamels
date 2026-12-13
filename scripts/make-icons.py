@@ -1,8 +1,10 @@
 """
 Makes every StreamCamels icon from the owner-approved picture of Kaharamamm's face (7 Dec 2026, option 2, flat colour).
 
-The picture was generated, so it is cleaned before use: the charcoal tile and the Kick-green ring are redrawn as exact
-shapes (crisp, even), the background around his head is made one flat colour, and the head's grain is smoothed.
+The picture was generated, so only his head is taken from it (the charcoal tile and Kick-green ring around it are
+dropped) and its grain is smoothed. The tile is drawn as exact shapes in the studio colours (owner's pick, 13 Dec 2026,
+option B): a rounded black tile on a rounded red plate set off to the lower right, like the red shadow on the
+MCVC Games letters, with the head inside the black tile.
 Writes build/icon-master.png (1024), build/icon.png and build/icon.ico (the installer and StreamCamels.exe), the
 panel's icons and the tray icons.
 
@@ -18,8 +20,10 @@ from PIL import Image, ImageDraw, ImageFilter
 
 SOURCE = Path(sys.argv[1] if len(sys.argv) > 1 else "D:/Claude-Assets/09-Generated/MCVC/streamcamels/icon/icon-source-kaharamamm-flat.png")
 ROOT = Path(__file__).resolve().parent.parent
-CHARCOAL = (17, 20, 24)  # #111418, the panel's darkest ground
-GREEN = (83, 252, 24)  # #53FC18, Kick green
+CHARCOAL = (17, 20, 24)  # #111418, the ground around the head in the source picture
+GREEN = (83, 252, 24)  # #53FC18, Kick green: the source picture's ring
+BLACK = (15, 15, 15)  # #0F0F0F, studio black: the tile
+RED = (228, 50, 43)  # #E4322B, studio red: the offset plate
 SIZE = 1024
 RADIUS = 0.2  # tile corner radius, share of the size
 SS = 4  # supersampling for the redrawn shapes
@@ -65,7 +69,9 @@ def head_layer(tile: Image.Image, inner_inset: float, inner_radius: float) -> Im
     a = np.asarray(flood)
     background = (a[..., 0] == 255) & (a[..., 1] == 0) & (a[..., 2] == 255)
     inside = np.asarray(rounded_mask(w, inner_inset, inner_radius)) > 127
-    alpha = Image.fromarray(((~background & inside) * 255).astype(np.uint8))
+    ring_left = (a[..., 1].astype(int) > a[..., 0].astype(int) + 20) & (a[..., 1] > 60)  # the old green ring's soft inner edge
+    alpha = Image.fromarray(((~background & ~ring_left & inside) * 255).astype(np.uint8))
+    alpha = alpha.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3))  # drops one-pixel lines left by the ring
     # Soften the cut by half a pixel so the outline meets the new ground smoothly.
     alpha = alpha.filter(ImageFilter.GaussianBlur(0.6))
     out = smooth.convert("RGBA")
@@ -89,13 +95,23 @@ def master() -> Image.Image:
 
     head = head_layer(tile, inner * side / SIZE, max(radius - inner, 4) * side / SIZE).resize((SIZE, SIZE), Image.LANCZOS)
 
-    img = Image.new("RGBA", (SIZE, SIZE), CHARCOAL + (255,))
-    img.alpha_composite(head)
-    ring = Image.new("RGBA", (SIZE, SIZE), GREEN + (255,))
-    ring_mask = np.asarray(rounded_mask(SIZE, ring_out, radius - ring_out)).astype(np.int16) - np.asarray(rounded_mask(SIZE, inner, max(radius - inner, 4))).astype(np.int16)
-    ring.putalpha(Image.fromarray(np.clip(ring_mask, 0, 255).astype(np.uint8)))
-    img.alpha_composite(ring)
-    img.putalpha(rounded_mask(SIZE, 0, radius))
+    def plate(colour: tuple[int, int, int], x: int, y: int, side: int) -> tuple[Image.Image, Image.Image]:
+        mask = Image.new("L", (SIZE, SIZE), 0)
+        mask.paste(rounded_mask(side, 0, RADIUS * side), (x, y))
+        layer = Image.new("RGBA", (SIZE, SIZE), colour + (255,))
+        layer.putalpha(mask)
+        return layer, mask
+
+    side = SIZE - 80  # both plates are this big; the red one sits 40 px lower right
+    red, _ = plate(RED, 60, 60, side)
+    tile, tile_mask = plate(BLACK, 20, 20, side)
+    small = head.resize((int(SIZE * 0.84),) * 2, Image.LANCZOS)
+    face = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
+    face.alpha_composite(small, ((SIZE - small.width) // 2 - 20, SIZE - small.height - 20))
+    face.putalpha(Image.fromarray(np.minimum(np.asarray(face)[..., 3], np.asarray(tile_mask))))
+    img = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
+    for layer in (red, tile, face):
+        img.alpha_composite(layer)
     return img
 
 
@@ -115,7 +131,7 @@ def main() -> None:
     for size in (192, 512):
         save(m, f"panel/public/icons/icon-{size}.png", size)
     # Maskable: Android and some launchers crop to a circle, so the tile sits in the safe zone on a full-bleed ground.
-    full = Image.new("RGBA", (SIZE, SIZE), CHARCOAL + (255,))
+    full = Image.new("RGBA", (SIZE, SIZE), BLACK + (255,))
     inner = m.resize((int(SIZE * 0.8),) * 2, Image.LANCZOS)
     full.alpha_composite(inner, (int(SIZE * 0.1),) * 2)
     save(full, "panel/public/icons/icon-maskable-512.png", 512)

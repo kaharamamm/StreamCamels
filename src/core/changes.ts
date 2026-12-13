@@ -2,7 +2,7 @@
  * "Something changed" signals for the panel, so open screens reload by themselves when chat, an order or kick.com
  * changes their data (the panel only re-reads; the data itself stays in each screen's own request).
  */
-export type ChangeTopic = "commands" | "people" | "moderation" | "songs" | "rewards" | "voice" | "donations" | "sounds" | "lines" | "discord" | "events";
+export type ChangeTopic = "commands" | "people" | "moderation" | "songs" | "rewards" | "voice" | "donations" | "sounds" | "lines" | "discord" | "events" | "stats" | "giveaway";
 
 export class Changes {
   private readonly listeners = new Set<(topic: ChangeTopic) => void>();

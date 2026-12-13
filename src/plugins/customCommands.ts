@@ -9,14 +9,20 @@ export interface CustomCommand {
   response: string;
   minRole: Role;
   uses: number;
+  /** Seconds between uses; the streamer never waits. */
+  cooldown: number;
 }
+
+/** A new command waits this long between uses unless the streamer picks another. */
+export const DEFAULT_COOLDOWN = 5;
 
 const NAME_RE = /^[a-z0-9_]{1,24}$/;
 
 /** Commands the patron and mods create from chat, e.g. !discord. Stored by folded name. */
 export class CustomCommands {
-  /** Called after any change (the panel's Commands page reloads). */
+  /** Called after any change (the panel's Bot Commands page reloads). */
   onChange: (() => void) | undefined;
+  private readonly lastUsed = new Map<string, number>();
 
   constructor(
     private readonly db: Database,
@@ -29,20 +35,31 @@ export class CustomCommands {
   }
 
   get(name: string): CustomCommand | undefined {
-    const row = this.db.prepare("SELECT name, response, min_role, uses FROM custom_commands WHERE name = ?").get(name) as
-      | { name: string; response: string; min_role: Role; uses: number }
+    const row = this.db.prepare("SELECT name, response, min_role, uses, cooldown FROM custom_commands WHERE name = ?").get(name) as
+      | { name: string; response: string; min_role: Role; uses: number; cooldown: number }
       | undefined;
-    return row ? { name: row.name, response: row.response, minRole: row.min_role, uses: row.uses } : undefined;
+    return row ? { name: row.name, response: row.response, minRole: row.min_role, uses: row.uses, cooldown: row.cooldown } : undefined;
   }
 
-  set(name: string, response: string, by: string, minRole: Role = "viewer"): void {
+  /** Adds or changes a command; `cooldown` left out keeps the one it has (a new one gets DEFAULT_COOLDOWN). */
+  set(name: string, response: string, by: string, minRole: Role = "viewer", cooldown?: number): void {
+    const wait = cooldown === undefined ? null : Math.max(0, Math.min(3600, Math.round(cooldown)));
     this.db
       .prepare(
-        `INSERT INTO custom_commands (name, response, min_role, uses, created_by, updated_at) VALUES (?, ?, ?, 0, ?, ?)
-         ON CONFLICT(name) DO UPDATE SET response = excluded.response, min_role = excluded.min_role, updated_at = excluded.updated_at`,
+        `INSERT INTO custom_commands (name, response, min_role, uses, created_by, updated_at, cooldown) VALUES (?, ?, ?, 0, ?, ?, COALESCE(?, ${DEFAULT_COOLDOWN}))
+         ON CONFLICT(name) DO UPDATE SET response = excluded.response, min_role = excluded.min_role, updated_at = excluded.updated_at,
+           cooldown = COALESCE(?, cooldown)`,
       )
-      .run(name, response.slice(0, 450), minRole, by, this.now());
+      .run(name, response.slice(0, 450), minRole, by, this.now(), wait, wait);
     this.onChange?.();
+  }
+
+  /** True when the command may answer now (and starts its wait); false while it is still waiting. */
+  ready(cmd: CustomCommand): boolean {
+    const now = this.now();
+    if ((this.lastUsed.get(cmd.name) ?? -Infinity) + cmd.cooldown * 1000 > now) return false;
+    this.lastUsed.set(cmd.name, now);
+    return true;
   }
 
   /** Gives a command a new name, keeping its use count. */
@@ -65,15 +82,16 @@ export class CustomCommands {
   /** Every custom command with its details (panel). */
   all(): Array<CustomCommand & { createdBy: string; updatedAt: number }> {
     return (
-      this.db.prepare("SELECT name, response, min_role, uses, created_by, updated_at FROM custom_commands ORDER BY name").all() as Array<{
+      this.db.prepare("SELECT name, response, min_role, uses, cooldown, created_by, updated_at FROM custom_commands ORDER BY name").all() as Array<{
         name: string;
         response: string;
         min_role: Role;
         uses: number;
+        cooldown: number;
         created_by: string;
         updated_at: number;
       }>
-    ).map((r) => ({ name: r.name, response: r.response, minRole: r.min_role, uses: r.uses, createdBy: r.created_by, updatedAt: r.updated_at }));
+    ).map((r) => ({ name: r.name, response: r.response, minRole: r.min_role, uses: r.uses, cooldown: r.cooldown, createdBy: r.created_by, updatedAt: r.updated_at }));
   }
 
   /** Counts a use and returns the new count. */
@@ -96,6 +114,8 @@ export function customCommandsPlugin(store: CustomCommands, registry: CommandReg
   registry.setFallback(async (parsed, ctx) => {
     const cmd = store.get(parsed.key);
     if (!cmd || !atLeast(ctx.role, cmd.minRole)) return false;
+    // Still waiting: handled, but quiet (the streamer never waits).
+    if (ctx.role !== "patron" && !store.ready(cmd)) return true;
     const count = store.use(cmd.name);
     const target = parsed.args[0]?.replace(/^@/, "") ?? ctx.sender.username;
     await ctx.say(renderResponse(cmd.response, { user: ctx.sender.username, count, target }));

@@ -41,7 +41,7 @@ details and reasons in docs/DECISIONS.md (7 Dec 2026).
 no token), every 6 hours and from Settings → System → Updates or the tray, downloads them in the background and
 installs them on the next restart: Restart to update shows the installer's progress window (no questions,
 `build/installer.nsh`) and opens the new version; quitting from the tray installs it quietly. A test copy
-(`STREAMCAMELS_HOME`) never updates, so it cannot install a real release over the PC's StreamCamels.
+(`STREAMCAMELS_HOME`) never takes the PC's public address from the installed app, and never updates, so it cannot install a real release over the PC's StreamCamels.
 electron-updater 6.8; the feed comes from `publish` in `package.json`.
 
 To try a whole update without touching the PC's StreamCamels, build two versions under another name and point them
@@ -133,7 +133,7 @@ from the repository:
 | `npm run app:dist` | Build the Windows installer into `release/` |
 | `npm run app:release` | Build the installer and publish it as a GitHub release, where installed apps find their updates (raise `version` first) |
 | `npm run notices` | Write THIRD-PARTY-NOTICES.txt (every open-source part the app ships) |
-| `python scripts/make-icons.py` | Make every icon size from the approved Kaharamamm picture (Python with Pillow and NumPy) |
+| `python scripts/make-icons.py` | Make every icon size (Kaharamamm on a black tile over a red plate) from the approved picture (Python with Pillow and NumPy) |
 | `npx tsx scripts/test-models.ts [model …]` | Compares models on the real character: replies, speed, cost (about $0.26) |
 | `npx tsx scripts/test-orders.ts [model:effort …] [--search]` | Times the King's orders on the real model and checks the actions (about $0.07 per setting) |
 
@@ -147,14 +147,23 @@ src/
   server.ts           private server (login, status) + public server (webhooks only)
   db/database.ts      SQLite (node:sqlite) + append-only migrations
   services.ts         what every feature gets (API, chat, memory, AI, live state…)
-  kick/               OAuth, token store, API client, chat sender, webhooks, subscriptions, types
+  kick/               OAuth, token store, API client, chat sender, webhooks, subscriptions, types, the public
+                      address (tunnel.ts) and the watcher that notices when Kick's events stop (eventLink.ts)
+  health/             the health check: every part tested (probes.ts), its repairs, the background run, the
+                      test from outside through Tailscale's relay (reach.ts)
+  stats/              the Statistics screen's numbers and Kick's verified and partner steps
+  stream/             thanks for follows, subs and KICKs, the end-of-stream recap, stream markers (markers.ts)
+  overlays/           what the alert, goal-bar and scene-screen pages show (alerts.ts, goal.ts, scenes.ts), the
+                      overlay designs (designs.ts) and the optional scene switch when a countdown ends (sceneSwitch.ts)
+  obs/                the OBS bridge (obs.ts), setup and launching, layout math, scene orders and reward effects
+                      (effects.ts), the automatic bitrate
   core/               event bus, roles, commands/plugins, Turkish text folding, live state, recent chat, viewer lookup
   ai/                 Claude + Gemini providers, router with fallback, prices and daily budget
   brain/              character prompt, when to reply, memory, the King's actions with confirmations
   i18n/               chat lines (en.ts, tr.ts written by hand), AI translation and the King's own wording
   moderation/         banned-phrase matching, link/spam detection, escalating timeouts, mod log
   discord/            the Discord bot: orders, moderation, voice (speak, listen), speech to text, account links
-  plugins/            core, fun, info, custom commands, timers, polls, mod tools
+  plugins/            core, fun, info, custom commands, timers, polls, giveaways, mod tools
   util/secretBox.ts   AES-256-GCM for tokens at rest
 scripts/smoke.ts      self-check
 scripts/try-character.ts  sample conversations against the real model

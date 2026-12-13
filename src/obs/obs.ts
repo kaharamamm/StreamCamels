@@ -17,7 +17,7 @@ import {
   type TransformPreset,
 } from "./inputs.js";
 import { isLocalHost } from "./helpers.js";
-import { boxOf, placeTo, readTransform, type Box } from "./layout.js";
+import { boxOf, placeTo, readTransform, type Box, type ItemTransform } from "./layout.js";
 
 export interface ObsSource {
   id: number;
@@ -737,9 +737,10 @@ export class ObsBridge {
     }
   }
 
-  async setScene(name: string): Promise<void> {
+  /** quiet: an order or a reward effect, which writes its own activity line. */
+  async setScene(name: string, quiet = false): Promise<void> {
     await this.need().call("SetCurrentProgramScene", { sceneName: name });
-    this.note(`Switched to scene "${name}"`);
+    if (!quiet) this.note(`Switched to scene "${name}"`);
   }
 
   async setStudioMode(on: boolean): Promise<void> {
@@ -809,8 +810,19 @@ export class ObsBridge {
     return out;
   }
 
+  /** Shows or hides one scene item, quietly (reward effects put back exactly what they changed). */
+  async setItemEnabled(scene: string, id: number, enabled: boolean): Promise<void> {
+    await this.need().call("SetSceneItemEnabled", { sceneName: scene, sceneItemId: id, sceneItemEnabled: enabled });
+  }
+
+  /** Whether a source's filter is on now. */
+  async filterEnabled(source: string, filter: string): Promise<boolean> {
+    const res = await this.need().call("GetSourceFilter", { sourceName: source, filterName: filter });
+    return Boolean(res.filterEnabled);
+  }
+
   /** Shows or hides a source everywhere it sits (nothing is deleted). Returns how many places changed. */
-  async setShownEverywhere(sourceName: string, shown: boolean): Promise<number> {
+  async setShownEverywhere(sourceName: string, shown: boolean, quiet = false): Promise<number> {
     const c = this.need();
     let n = 0;
     for (const p of await this.placesOf(sourceName)) {
@@ -818,7 +830,7 @@ export class ObsBridge {
       await c.call("SetSceneItemEnabled", { sceneName: p.scene, sceneItemId: p.id, sceneItemEnabled: shown });
       n++;
     }
-    if (n) this.note(`${shown ? "Showed" : "Hid"} "${sourceName}" in ${n} place${n === 1 ? "" : "s"}`);
+    if (n && !quiet) this.note(`${shown ? "Showed" : "Hid"} "${sourceName}" in ${n} place${n === 1 ? "" : "s"}`);
     return n;
   }
 
@@ -864,7 +876,7 @@ export class ObsBridge {
    * Puts one of CamelBot's overlay pages into the current scene as a browser source: full screen for alerts,
    * bottom-left for the chat box (scaled to the canvas). An existing source of that name is reused.
    */
-  async addBrowserOverlay(name: string, url: string, width: number, height: number, place: "fill" | "bottom-left" | "top-right"): Promise<void> {
+  async addBrowserOverlay(name: string, url: string, width: number, height: number, place: "fill" | "bottom-left" | "top-right" | "top-left"): Promise<void> {
     const c = this.need();
     const scene = this.currentScene();
     if (this.snap.sources.some((s) => s.name === name)) throw new Error(`"${name}" is already in "${scene}"`);
@@ -884,10 +896,73 @@ export class ObsBridge {
           ? { positionX: 0, positionY: 0, alignment: 5, boundsType: "OBS_BOUNDS_SCALE_INNER", boundsAlignment: 0, boundsWidth: v.baseWidth, boundsHeight: v.baseHeight }
           : place === "top-right"
             ? { positionX: Math.round(v.baseWidth - 24 * s), positionY: Math.round(24 * s), alignment: 6, scaleX: s, scaleY: s, boundsType: "OBS_BOUNDS_NONE" }
+            : place === "top-left"
+              ? { positionX: Math.round(24 * s), positionY: Math.round(24 * s), alignment: 5, scaleX: s, scaleY: s, boundsType: "OBS_BOUNDS_NONE" }
             : { positionX: Math.round(24 * s), positionY: Math.round(v.baseHeight - 24 * s), alignment: 9, scaleX: s, scaleY: s, boundsType: "OBS_BOUNDS_NONE" };
       await c.call("SetSceneItemTransform", { sceneName: scene, sceneItemId: id, sceneItemTransform: t as never });
     }
     this.note(`Added "${name}" to "${scene}"`);
+  }
+
+  /**
+   * The camera frame: put over the camera in the current scene (the camera's box, plus the strip's height under it),
+   * or, with no camera there, at the top left in the camera's usual size. Returns the camera's name, or null.
+   */
+  async addCameraFrame(name: string, url: string, strip: number): Promise<string | null> {
+    const c = this.need();
+    const scene = this.currentScene();
+    if (this.snap.sources.some((s) => s.name === name)) throw new Error(`"${name}" is already in "${scene}"`);
+    const cam = this.snap.sources
+      .filter((s) => s.enabled && /dshow_input|av_capture_input|macos-avcapture|v4l2_input|pipewire-camera/.test(s.kind))
+      .sort((a, b) => b.index - a.index)[0];
+    const v = this.snap.video;
+    const s = v ? v.baseHeight / 1080 : 1;
+    let box: Box = { x: Math.round(24 * s), y: Math.round(24 * s), w: Math.round(480 * s), h: Math.round(270 * s) };
+    if (cam) box = boxOf(readTransform((await c.call("GetSceneItemTransform", { sceneName: scene, sceneItemId: cam.id })).sceneItemTransform as Record<string, unknown>));
+    const width = Math.max(64, Math.round(box.w));
+    const height = Math.max(64, Math.round(box.h)) + strip;
+    let id: number;
+    if (this.snap.inputs.some((i) => i.name === name)) {
+      id = (await c.call("CreateSceneItem", { sceneName: scene, sourceName: name })).sceneItemId;
+      await c.call("SetInputSettings", { inputName: name, inputSettings: { width, height } as never });
+    } else {
+      const kind = this.versioned("browser_source") ?? "browser_source";
+      const settings = { url, width, height, shutdown: false, restart_when_active: false, css: "body { background-color: rgba(0, 0, 0, 0); margin: 0; overflow: hidden; }" };
+      id = (await c.call("CreateInput", { sceneName: scene, inputName: name, inputKind: kind, inputSettings: settings as never, sceneItemEnabled: true })).sceneItemId;
+    }
+    const t = { positionX: Math.round(box.x), positionY: Math.round(box.y), alignment: 5, scaleX: 1, scaleY: 1, boundsType: "OBS_BOUNDS_NONE" };
+    await c.call("SetSceneItemTransform", { sceneName: scene, sceneItemId: id, sceneItemTransform: t as never });
+    this.note(cam ? `Added "${name}" over "${cam.name}" in "${scene}"` : `Added "${name}" to "${scene}"`);
+    return cam?.name ?? null;
+  }
+
+  /**
+   * A scene screen (Starting soon, Be right back, Ending): makes the scene when it is missing and puts the page in it,
+   * filling the canvas at the bottom, so a camera or anything else added later sits on top. True when the scene was made.
+   */
+  async addSceneScreen(sceneName: string, name: string, url: string): Promise<boolean> {
+    const c = this.need();
+    const made = !this.snap.scenes.includes(sceneName);
+    if (made) await c.call("CreateScene", { sceneName });
+    else {
+      const items = ((await c.call("GetSceneItemList", { sceneName })).sceneItems ?? []) as Array<{ sourceName?: string }>;
+      if (items.some((i) => i.sourceName === name)) throw new Error(`"${name}" is already in "${sceneName}"`);
+    }
+    let id: number;
+    if (this.snap.inputs.some((i) => i.name === name)) id = (await c.call("CreateSceneItem", { sceneName, sourceName: name })).sceneItemId;
+    else {
+      const kind = this.versioned("browser_source") ?? "browser_source";
+      const settings = { url, width: 1920, height: 1080, shutdown: false, restart_when_active: false, css: "body { background-color: rgba(0, 0, 0, 0); margin: 0; overflow: hidden; }" };
+      id = (await c.call("CreateInput", { sceneName, inputName: name, inputKind: kind, inputSettings: settings as never, sceneItemEnabled: true })).sceneItemId;
+    }
+    const v = this.snap.video;
+    if (v) {
+      const t = { positionX: 0, positionY: 0, alignment: 5, boundsType: "OBS_BOUNDS_SCALE_INNER", boundsAlignment: 0, boundsWidth: v.baseWidth, boundsHeight: v.baseHeight };
+      await c.call("SetSceneItemTransform", { sceneName, sceneItemId: id, sceneItemTransform: t as never });
+    }
+    await c.call("SetSceneItemIndex", { sceneName, sceneItemId: id, sceneItemIndex: 0 });
+    this.note(made ? `Made the scene "${sceneName}" with "${name}"` : `Added "${name}" to "${sceneName}"`);
+    return made;
   }
 
   /**
@@ -940,6 +1015,40 @@ export class ObsBridge {
           : { positionX: 0, positionY: 0, alignment: 5, rotation: 0, scaleX: 1, scaleY: 1, boundsType: "OBS_BOUNDS_NONE", cropLeft: 0, cropRight: 0, cropTop: 0, cropBottom: 0 };
     await this.need().call("SetSceneItemTransform", { sceneName: this.currentScene(), sceneItemId: id, sceneItemTransform: t as never });
     this.note(`${preset === "fit" ? "Fitted" : preset === "stretch" ? "Stretched" : preset === "center" ? "Centred" : "Reset"} "${this.source(id).name}"`);
+  }
+
+  /** A source in the scene on air, with its transform (reward effects move it and put it back). */
+  async itemOnAir(sourceName: string): Promise<{ scene: string; id: number; t: ItemTransform } | null> {
+    const c = this.need();
+    const scene = this.snap.scene;
+    if (!scene) return null;
+    type Item = { sourceName?: string; sceneItemId?: number; isGroup?: boolean | null };
+    const items = ((await c.call("GetSceneItemList", { sceneName: scene })).sceneItems ?? []) as Item[];
+    // On the scene itself, else inside one of its groups (a group's items are addressed by the group's name).
+    let where = scene;
+    let hit = items.find((i) => i.sourceName === sourceName);
+    for (const g of hit ? [] : items.filter((i) => i.isGroup && i.sourceName)) {
+      const inner = ((await this.safe(() => c.call("GetGroupSceneItemList", { sceneName: g.sourceName! })))?.sceneItems ?? []) as Item[];
+      hit = inner.find((i) => i.sourceName === sourceName);
+      if (hit) {
+        where = g.sourceName!;
+        break;
+      }
+    }
+    if (!hit) return null;
+    const id = Number(hit.sceneItemId);
+    const res = await c.call("GetSceneItemTransform", { sceneName: where, sceneItemId: id });
+    return { scene: where, id, t: readTransform(res.sceneItemTransform as Record<string, unknown>) };
+  }
+
+  /** Sets transform fields of one item, quietly (effects call it many times a second). */
+  async setItemTransform(scene: string, id: number, fields: Record<string, number>): Promise<void> {
+    await this.need().call("SetSceneItemTransform", { sceneName: scene, sceneItemId: id, sceneItemTransform: fields as never });
+  }
+
+  /** Adds a chapter to the recording (OBS 30.2+, kept only by Hybrid MP4); fails when OBS cannot. */
+  async recordChapter(name: string): Promise<void> {
+    await this.need().call("CreateRecordChapter" as never, { chapterName: name } as never);
   }
 
   // ---- A source's own settings, filters and media ---------------------------
@@ -1040,9 +1149,9 @@ export class ObsBridge {
     await this.need().call("TriggerMediaInputAction", { inputName: name, mediaAction: MEDIA_TO_OBS[action] });
   }
 
-  async setFilterEnabled(source: string, filter: string, enabled: boolean): Promise<void> {
+  async setFilterEnabled(source: string, filter: string, enabled: boolean, quiet = false): Promise<void> {
     await this.need().call("SetSourceFilterEnabled", { sourceName: source, filterName: filter, filterEnabled: enabled });
-    this.note(`${enabled ? "Turned on" : "Turned off"} filter "${filter}" on "${source}"`);
+    if (!quiet) this.note(`${enabled ? "Turned on" : "Turned off"} filter "${filter}" on "${source}"`);
   }
 
   async addFilter(source: string, name: string, kind: string): Promise<void> {

@@ -4,6 +4,9 @@ import { z } from "zod";
 export const KICK_API_BASE = "https://api.kick.com/public/v1";
 export const KICK_ID_BASE = "https://id.kick.com";
 
+/** The webhook port of the real app; a test copy runs on another one. */
+export const DEFAULT_PUBLIC_PORT = 3001;
+
 /** Empty values in .env ("KEY=") count as not set. */
 const optionalSecret = z
   .string()
@@ -13,7 +16,7 @@ const optionalSecret = z
 const envSchema = z.object({
   APP_SECRET: z.string().min(32, "must be at least 32 characters (see .env.example)"),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-  PUBLIC_PORT: z.coerce.number().int().min(1).max(65535).default(3001),
+  PUBLIC_PORT: z.coerce.number().int().min(1).max(65535).default(DEFAULT_PUBLIC_PORT),
   DATA_DIR: z.string().min(1).default("./data"),
   /** What every channel on this PC shares (the browser download, Dota knowledge, OBS's script); default DATA_DIR. */
   SHARED_DIR: z.string().trim().default(""),

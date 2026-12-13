@@ -100,7 +100,7 @@ function GuideSheet({ guide, onClose, onSaved }: { guide: Guide; onClose: () => 
 
   const saved = guideSaved(guide, status.secrets, status.stream?.keySet);
   const invited = Boolean(status.discord?.server);
-  const done = (s: GuideStep) => (s.doneWhen === "saved" ? saved : s.doneWhen === "invited" ? invited : false);
+  const done = (s: GuideStep) => (s.doneWhen === "saved" ? saved : s.doneWhen === "invited" ? invited : s.doneWhen === "moderator" ? Boolean(status.setup?.accounts.botModerator) : false);
   const now = guide.steps.findIndex((s) => !done(s));
   const report = `https://github.com/kaharamamm/StreamCamels/issues/new?title=${encodeURIComponent(`Guide looks different: ${guide.title}`)}`;
 
@@ -327,7 +327,9 @@ export function GuideIndex({ hit }: { hit: (...texts: string[]) => boolean }) {
   const { open } = useGuide();
   const [secrets, setSecrets] = useState<Status["secrets"]>(null);
   const [keySet, setKeySet] = useState<boolean | undefined>(undefined);
+  const [moderator, setModerator] = useState(false);
   const load = useCallback(() => {
+    void api<SetupState>("/api/setup").then((r) => setModerator(Boolean(r.accounts.botModerator)), () => undefined);
     void api<{ secrets: Record<SecretName, Source> }>("/api/system").then((r) => setSecrets(r.secrets), () => undefined);
     void api<{ destination: { keySet: boolean } }>("/api/obs/config").then((r) => setKeySet(r.destination.keySet), () => setKeySet(undefined));
   }, []);
@@ -346,7 +348,7 @@ export function GuideIndex({ hit }: { hit: (...texts: string[]) => boolean }) {
               {list.map((g) => {
                 // The stream key is known only while OBS is connected; until then it shows nothing.
                 const known = g.keys ? secrets !== null : g.streamKey ? keySet !== undefined : false;
-                const isDone = known && guideSaved(g, secrets, keySet);
+                const isDone = g.id === "mod" ? moderator : known && guideSaved(g, secrets, keySet);
                 return (
                   <button key={g.id} type="button" className="guide-card" onClick={() => open(g.id, load)}>
                     <span className="guide-card-top">

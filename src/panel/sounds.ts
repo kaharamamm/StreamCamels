@@ -162,22 +162,8 @@ export function registerSounds(app: FastifyInstance, d: SoundRoutesDeps): void {
    * old version after a CamelBot update, say) is reloaded; a missing one is added to the current scene.
    */
   app.post("/api/sounds/player/fix", async (_req, reply) => {
-    const name = "CamelBot alerts";
     try {
-      const snap = d.obs.snapshot();
-      if (!snap.connected) return reply.code(409).send({ error: "OBS is not connected (Stream screen)." });
-      const url = `http://localhost:${d.port}/overlay/alerts.html`;
-      if (snap.inputs.some((i) => i.name === name)) {
-        // Another page's link pasted into it by mistake (Blerp's, say) is put back first.
-        const now = (await d.obs.inputDetails(name)).raw.url;
-        const repaired = now !== url;
-        if (repaired) await d.obs.setInputSettings(name, { url });
-        await d.obs.refreshBrowser(name);
-        d.activity.add("system", repaired ? "CamelBot alerts in OBS pointed at another page: put back and reloaded (Sounds screen)" : "CamelBot alerts page reloaded in OBS (Sounds screen)");
-        return { ok: true, did: repaired ? "repaired" : "reloaded" };
-      }
-      await d.obs.addBrowserOverlay(name, url, 1920, 1080, "fill");
-      return { ok: true, did: "added" };
+      return { ok: true, did: await fixAlertsPage(d.obs, d.port, d.activity) };
     } catch (err) {
       return reply.code(409).send({ error: (err as Error).message });
     }
@@ -277,4 +263,27 @@ export function registerSounds(app: FastifyInstance, d: SoundRoutesDeps): void {
       .header("content-length", end - start + 1)
       .send(createReadStream(path, { start, end }));
   });
+}
+
+/**
+ * Sounds, alerts and read-aloud play through CamelBot's alerts page in OBS. A page that is in OBS but not answering
+ * (still the old version after a CamelBot update, say) is reloaded; a missing one is added to the current scene.
+ * Also the health check's repair.
+ */
+export async function fixAlertsPage(obs: ObsBridge, port: number, activity: ActivityLog): Promise<"repaired" | "reloaded" | "added"> {
+  const name = "CamelBot alerts";
+  const snap = obs.snapshot();
+  if (!snap.connected) throw new Error("OBS is not connected (Stream screen).");
+  const url = `http://localhost:${port}/overlay/alerts.html`;
+  if (snap.inputs.some((i) => i.name === name)) {
+    // Another page's link pasted into it by mistake (Blerp's, say) is put back first.
+    const now = (await obs.inputDetails(name)).raw.url;
+    const repaired = now !== url;
+    if (repaired) await obs.setInputSettings(name, { url });
+    await obs.refreshBrowser(name);
+    activity.add("system", repaired ? "CamelBot alerts in OBS pointed at another page: put back and reloaded" : "CamelBot alerts page reloaded in OBS");
+    return repaired ? "repaired" : "reloaded";
+  }
+  await obs.addBrowserOverlay(name, url, 1920, 1080, "fill");
+  return "added";
 }

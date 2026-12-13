@@ -1,3 +1,6 @@
+import { chatParts } from "../emotes";
+import { FONT_STACKS } from "./fonts";
+
 /** Shared by the overlay pages (OBS browser sources): live feed, settings, icons, sounds, Kick emotes. */
 export type AlertType = "follow" | "sub" | "gift" | "kicks" | "raid" | "reward" | "donation";
 
@@ -14,7 +17,6 @@ export interface Alert {
 }
 
 export interface OverlayConfig {
-  theme: "control-room" | "sand-banner";
   alertSeconds: number;
   volume: number;
   sounds: Record<string, string>;
@@ -24,11 +26,64 @@ export interface OverlayConfig {
   /** The chat language and the overlay's words in it ({n} and the like filled in by say). */
   lang: string;
   lines: Record<string, string>;
+  /** The design in use (src/overlays/designs.ts). */
+  design?: Design;
 }
 
-/** An overlay word in the chat language, its {marks} filled in (the key itself when the server sent none). */
+/** A design: colours, fonts, shapes, how alerts appear, and words that replace the chat-language ones. */
+export interface Design {
+  id: string;
+  name: string;
+  colors: { accent: string; onAccent: string; money: string; onMoney: string; card: string; cardOpacity: number; text: string; muted: string; line: string };
+  fonts: { text: string; numbers: string; labels: string };
+  radius: number;
+  border: number;
+  alerts: { place: string; size: number; motion: string; label: boolean; icon: boolean; countUp: boolean };
+  words: Record<string, string>;
+}
+
+let active: Design | null = null;
+/** The design the page is drawn in (null until the server sends one: StreamCamels' own then). */
+export function design(): Design | null {
+  return active;
+}
+
+function rgba(hex: string, a: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+}
+
+/** Puts a design on the page: its colours, fonts and shapes as the CSS tokens, and its alert choices as classes. */
+export function applyDesign(d: Design | null | undefined): void {
+  if (!d) return;
+  active = d;
+  const r = document.documentElement;
+  const c = d.colors;
+  const set = (k: string, v: string) => r.style.setProperty(k, v);
+  set("--sc-accent", c.accent);
+  set("--sc-on-accent", c.onAccent);
+  set("--sc-money", c.money);
+  set("--sc-on-money", c.onMoney);
+  set("--sc-ground", c.card);
+  set("--sc-card", rgba(c.card, c.cardOpacity));
+  set("--sc-text", c.text);
+  set("--sc-muted", c.muted);
+  set("--sc-line", c.line);
+  set("--sc-radius", `${d.radius}px`);
+  set("--sc-border", `${d.border}px`);
+  set("--sc-scale", String(d.alerts.size));
+  set("--sc-font-text", FONT_STACKS[d.fonts.text] ?? FONT_STACKS.inter!);
+  set("--sc-font-num", FONT_STACKS[d.fonts.numbers] ?? FONT_STACKS["space-grotesk"]!);
+  set("--sc-font-label", FONT_STACKS[d.fonts.labels] ?? FONT_STACKS["jetbrains-mono"]!);
+  r.dataset.place = d.alerts.place;
+  r.dataset.motion = d.alerts.motion;
+  r.classList.toggle("no-label", !d.alerts.label);
+  r.classList.toggle("no-icon", !d.alerts.icon);
+}
+
+/** An overlay word in the chat language (or the design's own word), its {marks} filled in (the key itself when the server sent none). */
 export function say(cfg: OverlayConfig | undefined, key: string, vars: Record<string, string | number> = {}): string {
-  const line = cfg?.lines[key] ?? key;
+  const line = active?.words[key] || cfg?.lines[key] || key;
   return line.replace(/\{(\w+)\}/g, (mark, name: string) => (name in vars ? String(vars[name]) : mark));
 }
 
@@ -69,20 +124,47 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: st
 
 /** Kick emotes ([emote:123:Name]) become images; everything else stays text (never HTML). */
 export function messageNodes(content: string): Node[] {
-  const out: Node[] = [];
-  const re = /\[emote:(\d+):([^\]]*)\]/g;
-  let last = 0;
-  for (let m = re.exec(content); m; m = re.exec(content)) {
-    if (m.index > last) out.push(document.createTextNode(content.slice(last, m.index)));
+  return chatParts(content).map((p) => {
+    if ("text" in p) return document.createTextNode(p.text);
     const img = document.createElement("img");
     img.className = "emote";
-    img.alt = m[2] ?? "";
-    img.src = `https://files.kick.com/emotes/${m[1]}/fullsize`;
-    out.push(img);
-    last = m.index + m[0].length;
-  }
-  if (last < content.length) out.push(document.createTextNode(content.slice(last)));
-  return out;
+    img.alt = p.emote;
+    img.src = p.src;
+    return img;
+  });
+}
+
+/** The goal bar's numbers (src/overlays/goal.ts). */
+export interface GoalState {
+  kind: string;
+  title: string;
+  have: number;
+  need: number;
+  currency: string | null;
+  reached: boolean;
+  since: number | null;
+  last: string | null;
+}
+
+/** What the scene screens show (src/overlays/scenes.ts). */
+export interface SceneSupporter {
+  who: string;
+  type: "gift" | "donation" | "kicks" | "sub" | "raid";
+  amount: number | null;
+  title: string | null;
+}
+export interface SceneState {
+  channel: string;
+  title: string;
+  category: string;
+  live: boolean;
+  startedAt: number | null;
+  peak: number;
+  currency: string;
+  latestFollower: { who: string; at: number } | null;
+  latestSub: { who: string; months: number | null; at: number } | null;
+  stream: { from: number; follows: number; subs: number; gifted: number; topGifter: { who: string; n: number } | null; supporters: SceneSupporter[] };
+  settings: { startMinutes: number; brbMinutes: number; brbText: string; nextStream: string; footer: string; afterStart: string; afterBrb: string };
 }
 
 /** Live feed from CamelBot; reconnects by itself (EventSource does). */
@@ -93,6 +175,7 @@ export interface SongsState {
   paused: boolean;
   volume: number;
   showCard: boolean;
+  waiting?: number;
 }
 
 export function connect(handlers: {
@@ -105,6 +188,10 @@ export function connect(handlers: {
   ttsSkip?: () => void;
   sound?: (s: SoundCue) => void;
   soundStop?: (s: { playId: number | null }) => void;
+  goal?: (g: GoalState) => void;
+  scene?: (s: SceneState) => void;
+  sceneTimer?: (t: { kind: string | null }) => void;
+  sceneOutro?: (t: { kind: string }) => void;
 }): void {
   const es = new EventSource("/api/overlay/events");
   const on = (name: string, fn: (data: never) => void) =>
@@ -115,7 +202,21 @@ export function connect(handlers: {
         /* skip a broken frame */
       }
     });
-  if (handlers.settings) on("settings", handlers.settings);
+  // The design comes with the settings. The panel's design editor shows a design before it is saved by sending it
+  // to its preview pages (same site only); null goes back to the saved one.
+  let cfg: OverlayConfig | null = null;
+  let draft = false;
+  on("settings", (c: OverlayConfig) => {
+    cfg = c;
+    if (!draft) applyDesign(c.design);
+    handlers.settings?.(c);
+  });
+  window.addEventListener("message", (e: MessageEvent<{ scDesign?: Design | null }>) => {
+    if (e.origin !== location.origin || !e.data || !("scDesign" in e.data)) return;
+    draft = !!e.data.scDesign;
+    applyDesign(e.data.scDesign ?? cfg?.design);
+    if (cfg) handlers.settings?.(cfg);
+  });
   if (handlers.alert) on("alert", handlers.alert);
   if (handlers.chat) on("chat", handlers.chat);
   if (handlers.skip) on("skip", handlers.skip);
@@ -124,6 +225,10 @@ export function connect(handlers: {
   if (handlers.ttsSkip) on("tts-skip", handlers.ttsSkip);
   if (handlers.sound) on("sound", handlers.sound);
   if (handlers.soundStop) on("sound-stop", handlers.soundStop);
+  if (handlers.goal) on("goal", handlers.goal);
+  if (handlers.scene) on("scene", handlers.scene);
+  if (handlers.sceneTimer) on("sceneTimer", handlers.sceneTimer);
+  if (handlers.sceneOutro) on("sceneOutro", handlers.sceneOutro);
 }
 
 /** What CamelBot sends the alerts page to play: a clip from the library, or a shared YouTube link (start to end, in seconds). */
@@ -199,7 +304,7 @@ export interface ChatLine {
 
 let audio: AudioContext | undefined;
 
-/** Placeholder chime per alert type (until the owner uploads real sounds made with ElevenLabs). */
+/** The last way out: a chime per alert type, when neither an uploaded sound nor StreamCamels' own file plays. */
 const CHIMES: Record<AlertType, number[]> = {
   follow: [660, 880],
   sub: [523, 659, 784],
@@ -210,14 +315,21 @@ const CHIMES: Record<AlertType, number[]> = {
   donation: [659, 784, 988, 1319],
 };
 
-export function playSound(type: AlertType, cfg: OverlayConfig): void {
-  const file = cfg.sounds[type];
-  if (file) {
-    const a = new Audio(`/overlay-sounds/${encodeURIComponent(file)}`);
-    a.volume = cfg.volume;
-    void a.play().catch(() => undefined);
-    return;
-  }
+/**
+ * The alert's sound: the streamer's own upload, else StreamCamels' own (made with ElevenLabs, 12 Dec 2026; a big
+ * donation has its own sting), else the chime.
+ */
+export function playSound(type: AlertType, cfg: OverlayConfig, big = false): void {
+  // A big donation: its own sound, else the donation's own, else StreamCamels' big sting.
+  const bigOne = type === "donation" && big;
+  const file = bigOne ? (cfg.sounds.donation_big ?? cfg.sounds.donation) : cfg.sounds[type];
+  const url = file ? `/overlay-sounds/${encodeURIComponent(file)}` : `/alert-sounds/${bigOne ? "donation_big" : type}.mp3`;
+  const a = new Audio(url);
+  a.volume = cfg.volume;
+  void a.play().catch(() => chime(type, cfg));
+}
+
+function chime(type: AlertType, cfg: OverlayConfig): void {
   try {
     audio ??= new AudioContext();
     const ctx = audio;

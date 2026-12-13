@@ -1,7 +1,8 @@
 import { PANEL_HELP } from "../help";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
-import { Confirm, Header, cols, Help } from "../components";
+import { ChatText, Confirm, Header, cols, Help } from "../components";
+import { chatPlain } from "../emotes";
 import { timeOf } from "../format";
 import { useLive, useNow } from "../store";
 
@@ -209,8 +210,8 @@ export function Moderation() {
                     <span className="wide-only" style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
                       <span>{WHY[l.reason] ?? l.reason}</span>
                       {l.detail ? (
-                        <span className="faint" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={hidden ? undefined : l.detail}>
-                          {hidden ? "[hidden: matched a banned word]" : l.detail}
+                        <span className="faint" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={hidden ? undefined : chatPlain(l.detail)}>
+                          {hidden ? "[hidden: matched a banned word]" : <ChatText text={l.detail} />}
                         </span>
                       ) : null}
                     </span>

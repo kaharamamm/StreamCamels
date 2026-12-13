@@ -1,10 +1,11 @@
 import { PANEL_HELP } from "../help";
 import { useCallback, useEffect, useState } from "react";
 import { api, type Overview as OverviewData, type Recap } from "../api";
-import { ActivityLines, Header, Tile, TitleDialog, type TileProps, Help } from "../components";
+import { ActivityLines, ChatText, Header, Tile, TitleDialog, type TileProps, Help } from "../components";
+import { chatPlain } from "../emotes";
 import { ago, clock, compact, modelName, money, thousands, timeOf } from "../format";
 import { NowPlaying, useSongs } from "../songs";
-import { useSceneImage } from "./stream/parts";
+import { usePreviewMs, useSceneImage } from "./stream/parts";
 import { sentenceOf, type EventsPage, type StreamEvent } from "./Events";
 import { FindObsButton, OpenObsButton } from "../obsOpen";
 import { useChatRail, useLive, useNow } from "../store";
@@ -54,7 +55,9 @@ function RecentEvents({ timeZone }: { timeZone: string | undefined }) {
                   <span className="ev-who">{e.who}</span> {s.lead ? <span className={`re-lead ${e.type}`}>{s.lead}</span> : null}
                   {s.rest ? <span className={s.lead ? `re-lead ${e.type}` : undefined}>{s.lead ? s.rest : ` ${s.rest}`}</span> : null}
                 </span>
-                {e.message ? <span className="re-msg">{e.message}</span> : null}
+                {e.message ? <span className="re-msg">
+                    <ChatText text={e.message} />
+                  </span> : null}
               </span>
               <span className="mono faint" style={{ fontSize: 12 }}>
                 {timeOf(e.at, timeZone)}
@@ -138,9 +141,9 @@ function TodayOnKick({ live, last, timeZone }: { live: boolean; last: Recap | un
         </div>
       ))}
       {showLast && last ? (
-        <span className="muted clamp-2" title={last.line}>
+        <span className="muted clamp-2" title={chatPlain(last.line)}>
           <span className="faint">{new Date(last.stats.endedAt).toLocaleString("en-GB", { timeZone, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · </span>
-          {last.line}
+          <ChatText text={last.line} />
         </span>
       ) : null}
     </section>
@@ -148,11 +151,11 @@ function TodayOnKick({ live, last, timeZone }: { live: boolean; last: Recap | un
 }
 
 export function Overview() {
-  const { live, obs, settings, activity, seed } = useLive();
+  const { live, link, obs, settings, activity, seed } = useLive();
   const chat = useChatRail();
   const songs = useSongs();
   // What OBS sends right now (the program scene), about once a second.
-  const program = useSceneImage(obs?.connected ? (obs.scene ?? null) : null, { width: 960, quality: 60, everyMs: 1000 });
+  const program = useSceneImage(obs?.connected ? (obs.scene ?? null) : null, { width: 960, quality: 60, everyMs: usePreviewMs() });
   const onAir = Boolean(obs?.connected && obs.stream?.active);
   const [recaps, setRecaps] = useState<Recap[]>([]);
   // The recap is made when the stream ends; reload then.
@@ -266,11 +269,11 @@ export function Overview() {
     },
     {
       label: "Kick link",
-      value: data ? (data.accounts.streamer ? "OK" : "Log in") : "…",
+      value: data ? (!data.accounts.streamer ? "Log in" : link?.problem ? "No events" : "OK") : "…",
       note: data ? (data.accounts.streamer ? `event ${ago(data.lastWebhookAt, now)}` : "streamer not logged in") : "",
       title: data ? (data.accounts.streamer ? `Last Kick event ${ago(data.lastWebhookAt, now)}` : "Log the streamer account in") : undefined,
-      ...(data ? { tone: data.accounts.streamer ? (hookAge !== null && hookAge < 6 * 3600_000 ? ("green" as const) : undefined) : ("warn" as const) } : {}),
-      ...(data && !data.accounts.streamer ? { href: "/accounts" } : {}),
+      ...(data ? { tone: data.accounts.streamer && !link?.problem ? (hookAge !== null && hookAge < 6 * 3600_000 ? ("green" as const) : undefined) : ("warn" as const) } : {}),
+      ...(data ? { href: data.accounts.streamer ? "#/health" : "/accounts" } : {}),
     },
     {
       label: "Backup AI",

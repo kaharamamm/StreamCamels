@@ -1,0 +1,266 @@
+import "./fonts";
+import "./overlay.css";
+import "./scene.css";
+import { connect, el, messageNodes, say, type ChatLine, type GoalState, type OverlayConfig, type SceneState, type SceneSupporter, type SongsState } from "./common";
+
+/**
+ * The scene screens (owner, 12 Dec 2026): Starting soon, Be right back and Ending, full-screen pages for their own OBS
+ * scenes (?s=starting|brb|ending). The countdown starts when the scene comes on air (OBS tells the page), again from
+ * the panel's button, or when the page loads outside OBS.
+ */
+type Kind = "starting" | "brb" | "ending";
+const asked = new URLSearchParams(location.search).get("s");
+const kind: Kind = asked === "brb" || asked === "ending" ? asked : "starting";
+
+let cfg: OverlayConfig | undefined;
+let scene: SceneState | undefined;
+let goal: GoalState | undefined;
+let song: SongsState | undefined;
+let endsAt = 0;
+let totalMs = 0;
+const lines: ChatLine[] = [];
+
+const root = document.getElementById("scene") as HTMLElement;
+const w = (key: string, vars?: Record<string, string | number>) => say(cfg, `overlay.${key}`, vars);
+const num = (n: number) => n.toLocaleString(cfg?.lang);
+const clock = (ms: number) => {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const two = (x: number) => String(x).padStart(2, "0");
+  return h ? `${h}:${two(m)}:${two(s % 60)}` : `${two(m)}:${two(s % 60)}`;
+};
+const ago = (at: number) => {
+  const min = Math.floor((Date.now() - at) / 60_000);
+  if (min < 1) return w("scene.ago.now");
+  if (min < 60) return w("scene.ago.min", { n: min });
+  if (min < 48 * 60) return w("scene.ago.hour", { n: Math.floor(min / 60) });
+  return w("scene.ago.day", { n: Math.floor(min / 1440) });
+};
+function money(n: number): string {
+  try {
+    return new Intl.NumberFormat(cfg?.lang, { style: "currency", currency: scene?.currency ?? "TRY", maximumFractionDigits: n % 1 ? 2 : 0 }).format(n);
+  } catch {
+    return num(n);
+  }
+}
+
+/** Starts the countdown again from the minutes set in the panel. */
+function restart(): void {
+  const s = scene?.settings;
+  if (!s || kind === "ending") return;
+  totalMs = (kind === "starting" ? s.startMinutes : s.brbMinutes) * 60_000;
+  endsAt = Date.now() + totalMs;
+  tick();
+}
+
+// The page's parts, filled in by draw() and tick().
+const label = el("span", "sc-label");
+const big = el("div", "sc-big");
+const lead = el("div", "sc-lead");
+const leadSub = el("div", "sc-lead-sub");
+const stats = el("div", "sc-stats");
+const sideTitle = el("span", "sc-label sc-side-title");
+const side = el("div", "sc-side-list");
+const channel = el("span", "sc-channel");
+const footer = el("span", "sc-footer");
+const fill = el("div", "sc-fill");
+
+function build(): void {
+  const left = el("div", "sc-left");
+  const leadBox = el("div", "sc-lead-box");
+  leadBox.append(lead, leadSub);
+  left.append(label, big, leadBox, stats);
+  const right = el("div", "sc-right");
+  right.append(sideTitle, side);
+  const main = el("div", "sc-main");
+  main.append(left, right);
+  const foot = el("div", "sc-foot");
+  const ch = el("span", "sc-channel-box");
+  ch.append(el("span", "sc-dot"), channel);
+  foot.append(ch, footer);
+  const bar = el("div", "sc-bar");
+  bar.append(fill);
+  root.append(main, foot, bar);
+  root.classList.add(`sc-${kind}`);
+}
+
+function stat(name: string, value: string, sub: string, tone: "" | "amber" | "green" = ""): HTMLElement {
+  const box = el("div", "sc-stat");
+  box.append(el("span", "sc-label sc-stat-name", name), el("span", `sc-stat-value${tone ? ` ${tone}` : ""}`, value), el("span", "sc-stat-sub", sub));
+  return box;
+}
+
+/** Everything but the clocks; called when CamelBot sends something new. */
+function draw(): void {
+  const s = scene;
+  if (!s || !cfg) return;
+  root.hidden = false;
+  channel.textContent = s.channel.toUpperCase();
+  footer.textContent = s.settings.footer;
+  const boxes: HTMLElement[] = [];
+  if (kind === "starting") {
+    label.textContent = w("scene.starting");
+    lead.textContent = s.title;
+    leadSub.textContent = s.category;
+    if (s.latestFollower) boxes.push(stat(w("scene.latestFollower"), s.latestFollower.who, ago(s.latestFollower.at)));
+    if (s.latestSub) boxes.push(stat(w("scene.latestSub"), s.latestSub.who, s.latestSub.months && s.latestSub.months > 1 ? w("scene.month", { n: s.latestSub.months }) : ago(s.latestSub.at), "amber"));
+    if (goal) boxes.push(stat(w("scene.goal"), `${num(goal.have)} / ${num(goal.need)}`, goal.title, "amber"));
+  } else if (kind === "brb") {
+    label.textContent = w("scene.brb");
+    lead.textContent = s.settings.brbText;
+    leadSub.textContent = "";
+    const c = song?.current;
+    if (c) boxes.push(stat(w("scene.nowPlaying"), c.title, c.source === "playlist" ? c.username : w("song.by", { user: c.username })));
+    else if (s.latestFollower) boxes.push(stat(w("scene.latestFollower"), s.latestFollower.who, ago(s.latestFollower.at)));
+    if (s.startedAt) boxes.push(stat(w("scene.liveFor"), clock(Date.now() - s.startedAt), s.peak ? w("scene.peak", { n: num(s.peak) }) : "", ""));
+  } else {
+    label.textContent = w("scene.ending");
+    big.textContent = w("scene.thanks");
+    lead.textContent = s.settings.nextStream ? w("scene.next", { when: s.settings.nextStream }) : "";
+    leadSub.textContent = "";
+    if (s.startedAt) boxes.push(stat(w("scene.liveFor"), clock(Date.now() - s.startedAt), w("scene.today")));
+    const st = s.stream;
+    boxes.push(stat(w("scene.newFollowers"), `+${num(st.follows)}`, s.latestFollower && s.latestFollower.at >= st.from ? w("goal.last", { user: s.latestFollower.who }) : "", "green"));
+    boxes.push(stat(w("scene.subs"), `+${num(st.subs + st.gifted)}`, w("scene.subsSplit", { a: num(st.subs), b: num(st.gifted) }), "amber"));
+    if (st.topGifter) boxes.push(stat(w("scene.topGifter"), st.topGifter.who, w("scene.gifted", { n: num(st.topGifter.n) })));
+  }
+  stats.replaceChildren(...boxes);
+  stats.style.setProperty("--cols", String(Math.max(1, kind === "ending" ? boxes.length : 3)));
+  lead.hidden = !lead.textContent;
+  leadSub.hidden = !leadSub.textContent;
+  drawSide();
+  tick();
+}
+
+function supporterText(p: SceneSupporter): string {
+  const n = p.amount ?? 0;
+  switch (p.type) {
+    case "gift":
+      return w("scene.gifted", { n: num(n) });
+    case "donation":
+      return p.title ?? money(n);
+    case "kicks":
+      return `${num(n)} KICK`;
+    case "sub":
+      return n > 1 ? w("scene.subbed", { n }) : w("scene.subbedNew");
+    case "raid":
+      return n ? w("scene.raided", { n: num(n) }) : w("scene.raidedNone");
+  }
+}
+
+/** The right column: chat, or on the Ending screen the day's supporters (chat when nobody supported yet). */
+function drawSide(): void {
+  const people = scene?.stream.supporters ?? [];
+  if (kind === "ending" && people.length) {
+    sideTitle.textContent = w("scene.supporters");
+    side.className = "sc-side-list sc-people";
+    side.replaceChildren(
+      ...people.map((p) => {
+        const row = el("div", "sc-person");
+        row.append(el("b", "", p.who), el("span", p.type === "gift" || p.type === "donation" || p.type === "kicks" ? "amber" : "", supporterText(p)));
+        return row;
+      }),
+    );
+    return;
+  }
+  sideTitle.textContent = w("scene.chat");
+  side.className = "sc-side-list sc-chat";
+  side.replaceChildren(
+    ...lines.slice(-7).map((l) => {
+      const row = el("div", `sc-line${l.bot ? " bot" : ""}`);
+      const text = el("span");
+      text.append(...messageNodes(l.content));
+      row.append(el("b", "", l.username), " ", text);
+      return row;
+    }),
+  );
+}
+
+/** The clocks, every second. */
+function tick(): void {
+  if (!scene || !cfg) return;
+  if (kind === "ending") {
+    fill.style.width = "100%";
+    return;
+  }
+  const left = endsAt - Date.now();
+  const done = totalMs <= 0 || left <= 0;
+  if (kind === "starting") big.textContent = done ? w("scene.soon") : clock(left);
+  else {
+    big.replaceChildren();
+    if (done) big.textContent = w("scene.soon");
+    else big.append(`${w("scene.backIn")} `, el("span", "sc-amber", clock(left)));
+  }
+  big.classList.toggle("sc-soon", done);
+  fill.style.width = totalMs > 0 ? `${Math.min(100, Math.max(0, (1 - left / totalMs) * 100))}%` : "100%";
+  // The live-for clock on Be right back.
+  if (kind === "brb" && scene.startedAt) {
+    const v = stats.querySelectorAll<HTMLElement>(".sc-stat-value");
+    const live = v[v.length - 1];
+    if (live) live.textContent = clock(Date.now() - scene.startedAt);
+  }
+}
+setInterval(tick, 1000);
+// The latest follower's "2 minutes ago" moves on.
+setInterval(draw, 30_000);
+
+// OBS says when the scene comes on air (browser sources only).
+window.addEventListener("obsSourceActiveChanged", (e) => {
+  if (!(e as CustomEvent<{ active: boolean }>).detail?.active) return;
+  root.classList.remove("sc-out");
+  restart();
+});
+
+build();
+let started = false;
+connect({
+  settings: (c) => {
+    const first = !cfg;
+    cfg = c;
+    if (first)
+      void fetch("/api/overlay/chat?limit=7")
+        .then((r) => r.json() as Promise<ChatLine[]>)
+        .then((list) => {
+          lines.push(...list);
+          drawSide();
+        })
+        .catch(() => undefined);
+    draw();
+  },
+  scene: (s) => {
+    const before = scene?.settings;
+    scene = s;
+    // The first state, or the minutes changed in the panel: the countdown starts again.
+    if (!started || (before && (before.startMinutes !== s.settings.startMinutes || before.brbMinutes !== s.settings.brbMinutes))) {
+      started = true;
+      restart();
+    }
+    draw();
+  },
+  sceneTimer: (t) => {
+    if (t.kind === null || t.kind === kind) restart();
+  },
+  // The countdown ended and CamelBot is about to switch scenes: fade out first.
+  sceneOutro: (t) => {
+    if (t.kind === kind) root.classList.add("sc-out");
+  },
+  goal: (g) => {
+    goal = g;
+    if (kind === "starting") draw();
+  },
+  songs: (s) => {
+    song = s;
+    if (kind === "brb") draw();
+  },
+  chat: ({ change, entry }) => {
+    const i = lines.findIndex((l) => l.id === entry.id);
+    if (entry.deleted) {
+      if (i >= 0) lines.splice(i, 1);
+    } else if (change === "add" && i < 0) {
+      lines.push(entry);
+      if (lines.length > 30) lines.splice(0, lines.length - 30);
+    }
+    drawSide();
+  },
+});

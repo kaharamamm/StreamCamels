@@ -1,7 +1,8 @@
 import { PANEL_HELP } from "../help";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type ChatEntry } from "../api";
-import { Confirm, Header, Toggle, Help } from "../components";
+import { ChatText, Confirm, Header, Help, type SayAs, SayAsPicker, Toggle } from "../components";
+import { chatPlain } from "../emotes";
 import { thousands, timeOf } from "../format";
 import { useLive } from "../store";
 
@@ -108,7 +109,9 @@ function TalkPanel() {
           lines.map((l) => (
             <div key={l.id} className={`talk ${l.from}`}>
               {l.from !== "note" ? <span className="talk-who">{l.from === "you" ? "You" : botName}</span> : null}
-              <span>{l.text}</span>
+              <span>
+                <ChatText text={l.text} />
+              </span>
             </div>
           ))
         ) : (
@@ -176,6 +179,7 @@ export function Chat() {
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
   const [text, setText] = useState("");
+  const [as, setAs] = useState<SayAs>("you");
   const [replyTo, setReplyTo] = useState<ChatEntry | null>(null);
   const [banning, setBanning] = useState<ChatEntry | null>(null);
   const [today, setToday] = useState<{ all: number; bot: number } | null>(null);
@@ -226,7 +230,7 @@ export function Chat() {
     const t = text.trim();
     if (!t) return;
     try {
-      await api("/api/chat/say", { method: "POST", body: { text: t, ...(replyTo?.messageId ? { replyTo: replyTo.messageId } : {}) } });
+      await api("/api/chat/say", { method: "POST", body: { text: t, as, ...(replyTo?.messageId ? { replyTo: replyTo.messageId } : {}) } });
       setText("");
       setReplyTo(null);
     } catch (err) {
@@ -236,7 +240,7 @@ export function Chat() {
 
   return (
     <>
-      <main className="main" style={{ height: "100vh", minHeight: 0 }}>
+      <main className="main chat-main">
         <Header title="Chat" />
         <div className="row" style={{ flexWrap: "wrap", gap: 10 }}>
           <div className="seg" role="group" aria-label="Show">
@@ -280,7 +284,9 @@ export function Chat() {
                       <span>
                         {c.role && c.role !== "viewer" && !c.bot ? <span className={`role r-${c.role}`}>{c.role === "patron" ? "YOU" : c.role === "moderator" ? "MOD" : c.role === "subscriber" ? "SUB" : c.role.toUpperCase()}</span> : null}
                         <span className={`who${c.bot ? " bot" : c.role === "patron" ? " patron" : ""}`}>{c.username}</span>{" "}
-                        <span className={c.deleted ? "deleted" : undefined}>{c.content}</span>
+                        <span className={c.deleted ? "deleted" : undefined}>
+                          <ChatText text={c.content} />
+                        </span>
                       </span>
                       {tag ? <span className={`tag${c.warn ? " warn" : ""}`}>{tag}</span> : null}
                     </span>
@@ -289,8 +295,8 @@ export function Chat() {
                         <button
                           type="button"
                           className="icon-btn small"
-                          aria-label={`Reply to ${c.username} as CamelBot`}
-                          title="Reply as CamelBot"
+                          aria-label={`Reply to ${c.username}`}
+                          title="Reply"
                           onClick={() => {
                             setReplyTo(c);
                             input.current?.focus();
@@ -341,20 +347,21 @@ export function Chat() {
           >
             {replyTo ? (
               <span className="reply-chip">
-                Replying to <b>{replyTo.username}</b>: {replyTo.content.slice(0, 60)}
+                Replying to <b>{replyTo.username}</b>: {chatPlain(replyTo.content).slice(0, 60)}
                 <button type="button" className="link-btn" aria-label="Stop replying" onClick={() => setReplyTo(null)}>
                   ×
                 </button>
               </span>
             ) : null}
             <label htmlFor="say-chat" className="sr-only">
-              Message as CamelBot
+              Message in Kick chat
             </label>
+            <SayAsPicker value={as} onChange={setAs} />
             <input
               ref={input}
               id="say-chat"
               className="field"
-              placeholder="Post in Kick chat as CamelBot, word for word"
+              placeholder="Send a message in Kick chat"
               maxLength={500}
               value={text}
               onChange={(e) => setText(e.target.value)}

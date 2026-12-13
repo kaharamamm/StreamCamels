@@ -1,0 +1,245 @@
+/* The scene screens (1920×1080 pages): graphite, Kick green for now, amber for numbers. Laid out from the approved design page. */
+#scene {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 88px 96px 0;
+  background: var(--sc-ground);
+  color: var(--sc-text);
+  font-family: var(--sc-font-text);
+}
+/* CamelBot is switching away when the countdown ended (OUTRO_MS in src/overlays/sceneSwitch.ts): out to black. */
+#scene.sc-out {
+  animation: sc-out 1.2s ease-in forwards;
+}
+@keyframes sc-out {
+  to {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+}
+.sc-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  gap: 72px;
+}
+.sc-left {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.sc-right {
+  width: 560px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+}
+.sc-label {
+  font-family: var(--sc-font-label);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--sc-accent);
+}
+.sc-brb > .sc-main .sc-left > .sc-label {
+  color: var(--sc-money);
+}
+.sc-big {
+  font-family: var(--sc-font-num);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 0.95;
+  font-variant-numeric: tabular-nums;
+  animation: scIn 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.sc-starting .sc-big {
+  font-size: 240px;
+  line-height: 0.9;
+}
+.sc-brb .sc-big {
+  font-size: 128px;
+}
+.sc-ending .sc-big {
+  font-size: 150px;
+}
+.sc-big.sc-soon {
+  font-size: 128px;
+}
+.sc-amber,
+.sc-stat-value.amber,
+.sc-person .amber {
+  color: var(--sc-money);
+}
+.sc-stat-value.green {
+  color: var(--sc-accent);
+}
+.sc-lead-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 960px;
+}
+.sc-lead {
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.sc-brb .sc-lead,
+.sc-ending .sc-lead {
+  font-size: 30px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--sc-soft);
+}
+.sc-lead-sub {
+  font-size: 24px;
+  color: var(--sc-muted);
+}
+.sc-stats {
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
+  gap: 16px;
+  max-width: 1000px;
+}
+.sc-ending .sc-stats {
+  max-width: none;
+}
+.sc-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 20px 22px;
+  border-radius: var(--sc-radius);
+  background: var(--sc-raised);
+  border: var(--sc-border) solid var(--sc-line);
+}
+.sc-stat-name {
+  font-size: 13px;
+  color: var(--sc-muted);
+}
+.sc-stat-value {
+  font-size: 28px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.sc-stat-sub {
+  min-height: 1.3em;
+  font-size: 16px;
+  color: var(--sc-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sc-side-title {
+  font-size: 13px;
+  color: var(--sc-muted);
+}
+.sc-side-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+}
+.sc-chat {
+  justify-content: flex-end;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 120px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 120px);
+}
+.sc-line {
+  flex-shrink: 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--sc-raised);
+  font-size: 20px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  animation: lineIn 0.3s ease-out both;
+}
+.sc-line.bot {
+  background: var(--sc-track);
+}
+.sc-line.bot b {
+  color: var(--sc-money);
+}
+.sc-people {
+  gap: 10px;
+}
+.sc-person {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 18px;
+  border-radius: max(0px, calc(var(--sc-radius) - 2px));
+  background: var(--sc-raised);
+  font-size: 22px;
+}
+.sc-person b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sc-person span {
+  flex-shrink: 0;
+}
+.sc-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 28px 0 24px;
+  font-size: 18px;
+  color: var(--sc-muted);
+}
+.sc-channel-box {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.sc-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--sc-accent);
+}
+.sc-channel {
+  font-family: var(--sc-font-label);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--sc-text);
+}
+.sc-bar {
+  height: 6px;
+  margin: 0 -96px;
+  background: var(--sc-track);
+}
+.sc-fill {
+  height: 100%;
+  width: 0;
+  background: var(--sc-accent);
+  transition: width 1s linear;
+}
+.sc-brb .sc-fill {
+  background: var(--sc-money);
+}
+@keyframes scIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}

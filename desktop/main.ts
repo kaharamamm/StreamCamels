@@ -572,6 +572,12 @@ function openWindow(): void {
   win.focus();
 }
 
+/** The tray's Health check: the window on that screen (the panel page switches screens by its address's #). */
+function openHealth(): void {
+  openWindow();
+  if (win?.webContents.getURL().startsWith(panelUrl)) void win.webContents.executeJavaScript('window.location.hash = "#/health"').catch(() => undefined);
+}
+
 // ---------------------------------------------------------------- the tray
 
 let tray: Tray | null = null;
@@ -622,6 +628,7 @@ function updateTray(): void {
       ...(update.status === "ready" ? [{ label: `Restart to update to ${update.available}`, click: () => void installUpdate() }] : []),
       { label: "Open StreamCamels", click: openWindow },
       { label: "Open OBS", enabled: serverUp, click: () => void openObs() },
+      { label: "Health check", enabled: serverUp, click: openHealth },
       { label: "Restart CamelBot", click: restartServer },
       {
         label: "Channel",

@@ -89,17 +89,17 @@ function useTl(): (n: number, compact?: boolean) => string {
   const cur = useLive().settings?.bot.currency ?? "USD";
   return (n, compact = false) => cash(n, cur, compact);
 }
-const plural = (n: number, one: string, many = `${one}s`) => `${thousands(n)} ${n === 1 ? one : many}`;
-const hm = (min: number) => (min >= 60 ? `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")} min` : `${min} min`);
+export const plural = (n: number, one: string, many = `${one}s`) => `${thousands(n)} ${n === 1 ? one : many}`;
+export const hm = (min: number) => (min >= 60 ? `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")} min` : `${min} min`);
 
 /** 1, 2, 2.5 or 5 times a power of ten, at least n. */
-function niceMax(n: number): number {
+export function niceMax(n: number): number {
   if (n <= 0) return 1000;
   const p = 10 ** Math.floor(Math.log10(n));
   return ([1, 2, 2.5, 5, 10].find((m) => m * p >= n) ?? 10) * p;
 }
 
-function fmt(tz: string | undefined, opts: Intl.DateTimeFormatOptions) {
+export function fmt(tz: string | undefined, opts: Intl.DateTimeFormatOptions) {
   return new Intl.DateTimeFormat("en-GB", { timeZone: tz, ...opts });
 }
 
@@ -110,7 +110,7 @@ function bucketLabel(at: number, g: Group, tz: string | undefined, long = false)
   return fmt(tz, { month: "short", year: "numeric" }).format(at);
 }
 
-function Delta({ now, before, suffix }: { now: number; before: number | null | undefined; suffix?: string }) {
+export function Delta({ now, before, suffix }: { now: number; before: number | null | undefined; suffix?: string }) {
   if (before === null || before === undefined) return null;
   if (before === 0) return now > 0 ? <span className="earn-delta up">new{suffix ? ` ${suffix}` : ""}</span> : null;
   const pct = Math.round((now / before - 1) * 100);

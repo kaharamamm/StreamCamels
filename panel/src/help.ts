@@ -18,7 +18,7 @@ export const SCREEN_HELP: Record<string, HelpEntry> = {
     body: [
       "Everything at a glance: the stream's health (viewers, bitrate, dropped frames, OBS), what OBS is sending right now with the stream's title and category under it, the song playing, today on Kick (follows, subs, KICKs, chat), CamelBot's state and the last things that happened.",
       "When OBS is closed, the OBS tile has Open OBS (minimized to the tray), or Download OBS when OBS is not on this PC. When OBS is open but its WebSocket server is off, the tile says Server off and has Find OBS.",
-      "Click a tile to jump to its screen. The live chat on the right is the real Kick chat; you can write in it as CamelBot. Hide it with Hide; bring it back with Show chat.",
+      "Click a tile to jump to its screen. The live chat on the right is the real Kick chat; what you write there goes out from your own account, or from CamelBot if you pick it. Hide it with Hide; bring it back with Show chat.",
       "Last stream shows the recap of your previous streams: length, peak viewers, follows, subs, gifts, KICKs, Dota record and the most active chatters.",
     ],
     examples: [["Edit (under the picture)", "Change the stream title and category on Kick without opening kick.com."]],
@@ -26,9 +26,9 @@ export const SCREEN_HELP: Record<string, HelpEntry> = {
   Stream: {
     title: "Stream",
     body: [
-      "Control OBS from here: go live, record, switch scenes, mute sources, and see the stream's health.",
+      "Control OBS from here: go live, record, switch scenes, mute sources, and see the stream's health. Mark moment saves this moment to find it in the video later (Stats → Markers).",
       "Move sources (above the picture) lets you drag and resize sources like in OBS; changes show on stream at once.",
-      "Overlays has the alert and chat-box pages to put in OBS as Browser sources. OBS setup has every stream setting of OBS (where it streams, encoder, video, audio, network, recording) and a check that sets OBS up for Kick by itself.",
+      "Overlays has the alert, chat-box and goal-bar pages to put in OBS as Browser sources. OBS setup has every stream setting of OBS (where it streams, encoder, video, audio, network, recording) and a check that sets OBS up for Kick by itself.",
       "Needs OBS open with its WebSocket server on. StreamCamels turns the server on itself before it opens OBS, minimized to the tray, once when it starts; if you close OBS it stays closed until you press Open OBS (here, on Overview, in Settings → OBS or in the tray icon's menu). OBS opened before StreamCamels is found too: CamelBot reads its password from OBS.",
     ],
   },
@@ -36,6 +36,7 @@ export const SCREEN_HELP: Record<string, HelpEntry> = {
     title: "Chat",
     body: [
       "The whole chat history with filters: everything, messages to CamelBot, CamelBot's own lines, moderation, or only you.",
+      "What you type under the chat is sent from your own Kick account. Pick CamelBot beside the box to have it say the line word for word. Kick's emotes show as pictures.",
       "Talk to CamelBot (right side) is a private line to the bot: ask or order something without the chat seeing it. Switch on “Also post the answer in Kick chat” to make it public.",
       "Click a message to delete it, time out or ban its writer.",
     ],
@@ -44,8 +45,8 @@ export const SCREEN_HELP: Record<string, HelpEntry> = {
       ["bugün kaç kişi takip etti?", "CamelBot answers from its records, only to you."],
     ],
   },
-  "AI & usage": {
-    title: "AI & usage",
+  "AI Usage": {
+    title: "AI Usage",
     body: [
       "Which Claude model answers, how hard it thinks, and what it costs: per day, per purpose and per call.",
       "The money comes from your Anthropic account (your Claude API key). The Daily spending limit (Settings → AI and keys) stops viewer replies for the day; you still get answers.",
@@ -69,10 +70,10 @@ export const SCREEN_HELP: Record<string, HelpEntry> = {
       "Click someone to open their card: edit their nickname and remembered facts, see their recent messages, time them out, ban, forgive strikes or make CamelBot forget them.",
     ],
   },
-  Commands: {
-    title: "Commands",
+  "Bot Commands": {
+    title: "Bot Commands",
     body: [
-      "Your own commands (!discord and the like), timed messages, CamelBot's built-in commands (switch each on or off, choose who may use it, or remove the ones you never use) and polls.",
+      "Your own commands (!discord and the like), timed messages, CamelBot's built-in commands (switch each on or off, choose who may use it and how long it waits between uses, or remove the ones you never use), polls and giveaways.",
       "Changes made in chat (!komut ekle…) or by an order show up here at once.",
     ],
   },
@@ -87,6 +88,26 @@ export const SCREEN_HELP: Record<string, HelpEntry> = {
       ["!sr tarkan kuzu kuzu", "Found on YouTube, checked, queued: “sıraya girdi: #2, yaklaşık 4 dk sonra”."],
       ["camelbot şarkıyı geç", "Skips the playing song (also: duraklat, devam, sesi 30 yap)."],
     ],
+  },
+  "Health check": {
+    title: "Health check",
+    body: [
+      "Tests every part StreamCamels uses: your Kick sign-in, whether Kick sends your chat and events, the public address (Tailscale Funnel) and whether the internet reaches it, CamelBot's account and moderator rights, OBS and its alerts page, the Claude key, Discord, the donation services, channel-point rewards, and whether your data and settings read back without damage. Only what you set up is shown.",
+      "Each problem has its repair: a button when StreamCamels can do it (point the address back, ask Kick for its events again, find or open OBS, reload the alerts page, reconnect Discord or a donation service, set the rewards again), or a link to where only you can (signing in, Anthropic billing). Fix all runs every repair at once.",
+      "StreamCamels also checks by itself every ten minutes; a problem seen twice in a row shows a notice on every screen. Kick's events are asked for again on their own when some are missing.",
+      "Open it from that notice, Settings → System, the Kick link tile on Overview or the tray icon's menu.",
+    ],
+    examples: [["Public address · Point it here", "The address led to another program's port; StreamCamels takes it back and Kick's chat arrives again."]],
+  },
+  Statistics: {
+    title: "Statistics",
+    body: [
+      "How your streams are doing: average and peak viewers, chat messages, how many different people chatted, new followers and subs. Pick this stream, the last one, 7 days, 30 days or everything; the arrows compare with the stream or days before.",
+      "One stream shows its viewers minute by minute with the chat under it. Longer ranges show each stream's average, with its peak as a line above.",
+      "Viewers are saved once a minute while you are live and StreamCamels is open. Kick gives no history, so earlier streams have no average.",
+      "Markers lists the moments marked during this stream or the last one, with their time into it; Copy as video chapters turns them into YouTube chapters.",
+    ],
+    examples: [["30 days: average 62, ▲ 18%", "Your streams had 18% more viewers on average than in the 30 days before."]],
   },
   Earnings: {
     title: "Earnings",
@@ -130,8 +151,8 @@ export const SCREEN_HELP: Record<string, HelpEntry> = {
       ["Channel points “Video paylaş”: a YouTube link", "It waits for you; Approve plays it, Reject gives the points back."],
     ],
   },
-  Voice: {
-    title: "Voice",
+  "Bot Voice": {
+    title: "Bot Voice",
     body: [
       "CamelBot's spoken voice: the one it has now and who switched it, what it read aloud (with Skip), the voice menu, and the designer for new voices.",
       "Viewers switch it to a menu voice with channel points, KICKs, a donation or a sub; it holds a few minutes, goes back to CamelBot's own voice when the stream ends, and every change is said aloud in the new voice. You switch or reset it any time.",
@@ -192,7 +213,7 @@ export const SCREEN_HELP: Record<string, HelpEntry> = {
   Help: {
     title: "Help",
     body: [
-      "Everything CamelBot can do, with examples. Use the search box, or the links at the top.",
+      "How to set up and use CamelBot: the setup guides, how people talk to it, your orders and the chat commands, and what to do when something does not work. Each screen and setting has its own ? too.",
       "Setup guides walks you through everything you set up on another site (your Kick app, stream key, AI keys, Discord bot and more), step by step with pictures of each site. Done marks what is already set; To do marks what StreamCamels still needs.",
     ],
   },
@@ -257,6 +278,7 @@ export const SECTION_HELP: Record<string, HelpEntry> = {
     body: [
       "CamelBot controls OBS through OBS's WebSocket server. Find OBS (next to Connect to OBS) reads the port and password from OBS itself and turns the server on, even before OBS's first start. If OBS is already open with the server off, Find OBS offers Restart OBS: CamelBot closes OBS (it asks first while it records), turns the server on and opens it again. Never while you are live on Kick.",
       "Needed for the Stream screen, scene switching and the stream-health tiles.",
+      "Live picture in the panel: how often the picture on Overview and Stream refreshes. OBS makes each one while you stream, so a slower setting is lighter on OBS; Only when the scene changes is the lightest.",
     ],
   },
   dota: {
@@ -307,7 +329,7 @@ export const SECTION_HELP: Record<string, HelpEntry> = {
       "Sign out (next to log in again): the streamer and CamelBot's account leave Kick on this PC and CamelBot waits on the setup screen. Settings, viewers and points stay; sign in again with the same Kick account to carry on.",
       "Channels: each Kick channel on this PC has its own sign-in, settings, viewers, points and sounds; one is open at a time. Add a channel starts a new one with this PC's keys (Kick app, AI, voice, OBS); Open switches (CamelBot restarts); Remove deletes a channel's data from this PC. The tray icon's Channel menu switches too.",
       "Updates: StreamCamels looks for a new version on its GitHub page (github.com/kaharamamm/StreamCamels) a little after it starts and every six hours, and downloads it in the background. Restart to update closes StreamCamels, shows the installer's progress for a few seconds and opens the new version by itself: no need to open it in between. Quitting from the tray installs it too; open StreamCamels again a little later. While you are live it asks first.",
-      "Restart CamelBot when something seems stuck. Bot log shows problems.",
+      "Health check tests every part and repairs what it can. Restart CamelBot when something still seems stuck. Bot log shows problems.",
     ],
   },
 };
@@ -544,11 +566,11 @@ export const FIELD_HELP: Record<string, HelpEntry> = {
   },
   "CamelBot okusun": {
     title: "CamelBot okusun (read aloud)",
-    body: ["A viewer pays points and writes a message; CamelBot reads it aloud on stream with its current voice, through the alerts page in OBS. Messages with a banned word (chat or read-aloud list) or a link are refused and refunded. You stop one with !stop tts or Skip on the Voice screen. Needs CamelBot's own voice (Voice screen)."],
+    body: ["A viewer pays points and writes a message; CamelBot reads it aloud on stream with its current voice, through the alerts page in OBS. Messages with a banned word (chat or read-aloud list) or a link are refused and refunded. You stop one with !stop tts or Skip on the Bot Voice screen. Needs CamelBot's own voice (Bot Voice screen)."],
   },
   "CamelBot's voice": {
     title: "CamelBot's voice",
-    body: ["CamelBot's own voice and the menu are designed on the Voice screen. Once it has its own voice, the read-aloud reward can go on Kick; with menu voices too, the voice-switch reward can."],
+    body: ["CamelBot's own voice and the menu are designed on the Bot Voice screen. Once it has its own voice, the read-aloud reward can go on Kick; with menu voices too, the voice-switch reward can."],
   },
   "Speech model": {
     title: "Speech model",
@@ -580,7 +602,7 @@ export const FIELD_HELP: Record<string, HelpEntry> = {
   },
   "CamelBot'un sesini değiştir": {
     title: "CamelBot'un sesini değiştir (switch the voice)",
-    body: ["A viewer pays points and types a menu voice's name. It switches at once, or waits its turn while the last switch holds (the points are spent when it happens, refunded if it is dropped). Unknown names are refunded. Needs CamelBot's own voice and at least one menu voice (Voice screen)."],
+    body: ["A viewer pays points and types a menu voice's name. It switches at once, or waits its turn while the last switch holds (the points are spent when it happens, refunded if it is dropped). Unknown names are refunded. Needs CamelBot's own voice and at least one menu voice (Bot Voice screen)."],
   },
   "Dota in CamelBot": {
     title: "Dota in CamelBot",
@@ -682,7 +704,7 @@ export const PANEL_HELP: Record<string, HelpEntry> = {
     title: "Voice",
     body: [
       "Join puts CamelBot in a voice channel (where you are, or the one you pick); you can also tell it from anywhere: “camelbot come to my channel”. When it joins it writes in the channel's chat that it listens.",
-      "It hears each person separately. Whoever says its name gets an answer out loud in CamelBot's voice (Voice screen); you can go on without the name for a few seconds after it answers. Your spoken orders run like typed ones, and the ones that need your yes wait for “yes” said or typed anywhere.",
+      "It hears each person separately. Whoever says its name gets an answer out loud in CamelBot's voice (Bot Voice screen); you can go on without the name for a few seconds after it answers. Your spoken orders run like typed ones, and the ones that need your yes wait for “yes” said or typed anywhere.",
       "Speech becomes text with Groq (fast, free plan) or, without a Groq key, with your Gemini key. No audio is kept. Only you limits it to your voice and saves speech-to-text use. It leaves a channel it has been alone in for a few minutes.",
       "Discord lets an account be in one voice channel per server, so CamelBot is in one at a time; joining another moves it there. Picking another server makes it leave voice on the old one.",
     ],
@@ -720,12 +742,16 @@ export const PANEL_HELP: Record<string, HelpEntry> = {
     body: [
       "CAMELBOT rewards are CamelBot's: Turn on makes it on Kick, Pause keeps it visible but not redeemable, Edit changes its title, cost, description and colour, and Delete from Kick removes it there. OTHER rewards were made on kick.com or by another app: change them there.",
       "Each redemption of CamelBot's built-in rewards is handled at once: done → the points stay spent; not possible (no such hero, a song that cannot play, a banned word) → Kick gives the points back, and CamelBot says which in chat. A reward of your own that waits for you shows under Redemptions with Done and Give points back.",
-      "“Waiting for a voice”: reading aloud and voice switching need CamelBot's voice (and a voice menu) on the Voice screen first.",
+      "“Waiting for a voice”: reading aloud and voice switching need CamelBot's voice (and a voice menu) on the Bot Voice screen first.",
+      "A reward of your own can also play an effect on stream: switch scenes for a while, show or hide a source, turn a filter on or off, shake or zoom a source. Try it on stream tests it. When OBS is closed, the viewer gets the points back.",
     ],
   },
   yourCommands: {
     title: "Your commands",
-    body: ["Commands you made: someone types !name and CamelBot posts the text. Mods can add them in chat too. In the text, {user} is who typed it, {target} the name after the command, {count} how many times it was used."],
+    body: [
+      "Commands you made: someone types !name and CamelBot posts the text. Mods can add them in chat too. In the text, {user} is who typed it, {target} the name after the command, {count} how many times it was used.",
+      "Wait: after it answers, the command stays quiet that long, so ten people typing it get one answer (5 s for a new one; change it with Edit). You never wait.",
+    ],
     examples: [
       ["!komut ekle discord Discord: discord.gg/kervan", "Makes !discord."],
       ["!komut sil discord", "Removes it."],
@@ -744,6 +770,7 @@ export const PANEL_HELP: Record<string, HelpEntry> = {
     title: "CamelBot's commands",
     body: [
       "Commands that come with CamelBot. Switch one off to make it answer nothing, or choose who may use it. The Help page lists each with examples.",
+      "Wait is how long the command stays quiet after it answers. “5 s each” means there is no shared wait, but each person waits 5 seconds before using it again. ↺ puts the command's own wait back. You never wait.",
       "× removes one you never use from the list (it answers nothing, and your own command may take its name). Removed commands, at the bottom, brings it back.",
     ],
   },
@@ -754,6 +781,62 @@ export const PANEL_HELP: Record<string, HelpEntry> = {
       "From chat: !anket soru | seçenek | seçenek. By order: “camelbot anket aç: …”.",
     ],
     examples: [["!anket Hangi hero? | Pudge | Invoker", "Viewers type 1 or 2."]],
+  },
+  giveaway: {
+    title: "Giveaways",
+    body: [
+      "While a giveaway is open, viewers type !join to enter (once each, no reply). Draw winner picks one fairly and posts it in chat; Draw again picks someone else when the winner does not answer.",
+      "Subs can get extra entries, and today's winners can be left out, so the same people do not win every time. Kick does not let apps give channel points, so the prize is whatever you name.",
+      "From chat (mods): !giveaway prize, !giveaway draw, !giveaway redraw, !giveaway cancel. By order: “camelbot start a giveaway for a game key, draw in 5 minutes”.",
+    ],
+    examples: [
+      ["!giveaway Steam gift card", "Opens it; viewers type !join."],
+      ["!giveaway draw", "Picks the winner."],
+    ],
+  },
+  markers: {
+    title: "Markers",
+    body: [
+      "Moments marked during the stream, with their time into it, so you can find them in the video. Copy as video chapters gives a list YouTube reads as chapters.",
+      "Mark one with the Mark button on the Stream screen, !mark what happened (mods), or “camelbot mark that”. While OBS records, the moment is also a chapter in the recording (Hybrid MP4).",
+    ],
+    examples: [["!mark clutch Rampage", "Marked at 1:23:45."]],
+  },
+  goalBar: {
+    title: "Goal bar",
+    body: [
+      "A bar on stream that fills up: new followers, subs (own and gifted), KICKs or donations, counted from the start of each stream or from when you set it; Kick's active subs; or a number you change here.",
+      "Kick does not give apps your total followers, so a follower goal counts new follows. CamelBot says it in chat when the goal is reached (switch that off here).",
+    ],
+  },
+  sceneScreens: {
+    title: "Scene screens",
+    body: [
+      "Full-screen pages for three OBS scenes: Starting soon (a countdown, your stream title and game, the latest follower and sub, the goal and chat), Be right back (\"Back in\" with a countdown, your line, the song playing and chat) and Ending (thanks, the next stream, this stream's new followers and subs, the top gifter and today's supporters).",
+      "Make the scene in OBS builds each scene with its page filling the screen; add your camera on top if you like. A countdown starts when its scene comes on air, or with Start the countdowns again. They follow the design in use, words included.",
+      "When a countdown ends the screen says \"Any moment now\" and stays until you change scenes. To have StreamCamels switch for you, pick a scene under When Starting soon ends or When Be right back ends: the screen fades out and OBS goes to that scene. Switching only happens while the scene is still on air.",
+    ],
+  },
+  alertSounds: {
+    title: "Alert sounds",
+    body: [
+      "Each alert plays StreamCamels' own sound until you change it. Upload uses a file of yours (mp3, wav, ogg, m4a or webm, under 5 MB). Make has ElevenLabs make one from your description with your ElevenLabs key (about 20 credits a take): listen to the takes and Use this keeps one. × goes back to StreamCamels' sound.",
+      "A big donation (past the amount set under Donations) has its own sound; without one of yours it plays your donation sound, or StreamCamels' big one.",
+    ],
+  },
+  designs: {
+    title: "Designs",
+    body: [
+      "A design is how every overlay looks: its colours, fonts, corners and outline, where alerts appear, how big they are, how they come in and leave (ten motions, from a plain drop to Build, which puts the card together piece by piece), and its own words on stream. StreamCamels' own design is the default; Copy it (or New design) to make your own, and Use picks the one on stream.",
+      "While you edit, the previews on this tab show the design before you save; Test an alert plays one in it. Words left empty stay in the chat language.",
+    ],
+  },
+  cameraFrame: {
+    title: "Camera frame",
+    body: [
+      "A frame for your camera, alone or with a strip under it. The strip shows, in turn, what you switch on: the song playing, your latest follower and sub, the goal, your channel or a line of your own. With Only the song while one plays, the rest wait while a song is on.",
+      "Put it over my camera adds the frame to the scene that is on now, over your camera and in its size, with room for the strip under it. It follows the design in use.",
+    ],
   },
   modLog: {
     title: "Mod log",
@@ -866,6 +949,15 @@ export const PANEL_HELP: Record<string, HelpEntry> = {
       "An hour live: earned ÷ hours live. Blerp plays are counted but not priced (Blerp pays from its own dashboard).",
     ],
   },
+  kickSteps: {
+    title: "Your next steps on Kick",
+    body: [
+      "Kick's own requirements for opening subs, the verified tick and the partner program, next to what StreamCamels counted. Reaching the numbers lets you apply; Kick still decides.",
+      "StreamCamels counts only while it runs, so for the first 30 days it can show less than Kick. Your Achievements page on Kick has the official count.",
+      "Followers, VODs, 2-step sign-in and rule breaks are not given to apps: check those on Kick. Viewers or chatters from bots never count there.",
+      "Kick can change these numbers. They were last read on its help pages on 12 December 2026.",
+    ],
+  },
   earningsHeat: {
     title: "When it comes in",
     body: [
@@ -956,7 +1048,7 @@ export const ORDERS: Array<{ group: string; items: Array<[tr: string, en: string
     ],
   },
   {
-    group: "Gamba and polls",
+    group: "Gamba, polls and giveaways",
     items: [
       ["camelbot gamba aç: maçı kazanır mıyız, evet hayır, 5 dakika", "camelbot start a gamba: do we win this game, yes no, 5 minutes", "A Kick prediction: viewers bet channel points (exactly 2 outcomes, 1–30 minutes)."],
       ["camelbot gambayı kilitle", "camelbot lock the gamba", "Stops new bets."],
@@ -964,6 +1056,9 @@ export const ORDERS: Array<{ group: string; items: Array<[tr: string, en: string
       ["camelbot gambayı iptal et", "camelbot cancel the gamba", "Cancels and refunds everyone."],
       ["camelbot anket aç: hangi hero, pudge invoker meepo, 2 dakika", "camelbot start a poll: which hero, pudge invoker meepo, 2 minutes", "Kick's own poll (up to 5 minutes, 2–6 options); longer ones run as a chat poll."],
       ["camelbot anketi bitir", "camelbot end the poll", "Ends the open poll."],
+      ["camelbot oyun anahtarı için çekiliş başlat, 5 dakika sonra çek", "camelbot start a giveaway for a game key, draw in 5 minutes", "Viewers type !join; CamelBot draws by itself after 5 minutes (or when you say)."],
+      ["camelbot kazananı çek", "camelbot draw the winner", "Picks the winner now."],
+      ["camelbot yeniden çek", "camelbot draw again", "Picks someone else when the winner is not there."],
     ],
   },
   {
@@ -981,6 +1076,10 @@ export const ORDERS: Array<{ group: string; items: Array<[tr: string, en: string
       ["camelbot kategoriyi Just Chatting yap", "camelbot set the category to Just Chatting", "New category (closest match)."],
       ["camelbot yayını 18+ yap", "camelbot mark the stream 18+", "The 18+ label; Kick allows it only while live."],
       ["camelbot chat'e duyuru yap: …", "camelbot announce in chat: …", "Posts an announcement."],
+      ["camelbot şunu işaretle: rampage", "camelbot mark that: rampage", "A marker at this moment (Stats → Markers)."],
+      ["camelbot mola sahnesine geç", "camelbot switch to the break scene", "Switches the OBS scene (the closest name)."],
+      ["camelbot 5 dakika sonra oyun sahnesine geç", "camelbot switch to the game scene in 5 minutes", "Switches later; “cancel the scene switch” calls it off."],
+      ["camelbot sahneyi geri al", "camelbot switch back", "Back to the scene before."],
     ],
   },
   {
@@ -1050,6 +1149,14 @@ export const COMMAND_EXAMPLES: Record<string, Array<[tr: string, en: string, wha
   "zamanlayıcı": [["!zamanlayıcı ekle 30 Takip edin!", "!timer add 30 Follow the channel!", "Mods: every 30 minutes."], ["!zamanlayıcı liste", "!timer list", "Lists them."], ["!zamanlayıcı sil 2", "!timer remove 2", "Removes #2."]],
   anket: [["!anket Hangi hero? | Pudge | Invoker", "!poll Which hero? | Pudge | Invoker", "Mods: a chat poll; people vote 1 or 2."]],
   anketbitir: [["!anketbitir", "!pollend", "Mods: ends it and posts the results."]],
+  katil: [["!katil", "!join", "Enters the open giveaway (no reply, once each)."]],
+  cekilis: [
+    ["!cekilis Steam kartı", "!giveaway Steam gift card", "Mods: opens a giveaway for that prize."],
+    ["!cekilis cek", "!giveaway draw", "Picks the winner."],
+    ["!cekilis yeniden", "!giveaway redraw", "Picks someone else."],
+    ["!cekilis iptal", "!giveaway cancel", "Closes it without a winner."],
+  ],
+  isaret: [["!isaret rampage", "!mark rampage", "Mods: marks this moment of the stream."]],
   rank: [["!rank", "!rank", "Rank of the account you are on."], ["!rank smurf", "!rank smurf", "Another of your accounts."], ["!rank falcon", "!rank falcon", "A friend's rank."]],
   wl: [["!wl", "!wl", "Wins and losses this stream (or today)."]],
   "sonmaç": [["!sonmaç", "!lastgame", "Your last match: hero, KDA, result."]],
@@ -1088,6 +1195,9 @@ const COMMAND_EN: Record<string, string> = {
   "zamanlayıcı": "timer",
   anket: "poll",
   anketbitir: "pollend",
+  katil: "join",
+  cekilis: "giveaway",
+  isaret: "mark",
   "sonmaç": "lastgame",
   parti: "party",
   hesap: "account",
@@ -1135,19 +1245,14 @@ export function entryInChat(e: HelpEntry, lang: string, system: "windows" | "lin
 
 /** When something does not work. */
 export const TROUBLE: Array<[string, string]> = [
+  ["Something does not work and you do not know why", "Open Health check (Settings → System, or the tray icon's menu): it tests every part, says what is wrong and repairs it with one button where it can."],
   ["Kick has no Developer tab", "Turn on two-factor authentication first: kick.com → Settings → Security → Enable 2FA. The Developer tab shows after that."],
   ["Funnel does not turn on", "Tailscale asks once to allow Funnel for your account: press Allow Funnel on the setup screen, allow it on Tailscale's page, then press Turn on Funnel again."],
   ["“These settings belong to …” after signing in", "That channel belongs to another streamer. Add a channel for the new one (Settings → System → Channels, or the tray icon → Channel), then sign in there."],
-  ["CamelBot says “kick.com login has expired”", "Settings → System → Mod tools: log in again in the kick.com window, or replace (paste a fresh session_token)."],
   ["The window is closed but CamelBot still answers", "On purpose: StreamCamels keeps running in the {{taskbar tray|tray}}. Quit it from the tray icon's menu."],
   ["StreamCamels says its port is in use", "Another CamelBot is already running (an open StreamCamels, or npm start). Close that one, then open StreamCamels again."],
-  ["Chat modes, gamba, polls or pins fail with “may not be a moderator”", "CamelBot must be a moderator in your channel (on kick.com: /mod CamelBot)."],
-  ["Nobody gets answers", "Check AI replies at the top is on, Settings → AI and keys has a Claude key, and Overview shows Kick events arriving."],
-  ["“Kick events: none received yet”", "The Funnel address must be reachable; restart CamelBot. Kick sends follows, subs and chat only to that address."],
-  ["The Stream screen is empty", "OBS is closed or CamelBot cannot reach it. Closed: Open OBS. Open but its server is off: Find OBS, then Restart OBS. OBS may be hidden in the tray, so check there before opening it again."],
   ["Dota is not detected", "Settings → Dota: Connect Dota and Add the launch option, then restart Dota."],
-  ["A change does not show", "Screens update by themselves; if one looks stuck, press F5."],
   ["A donation shows or sounds twice", "BynoGame's own alert is still in OBS next to CamelBot's: Donations → Donation alert → Hide it in OBS (or Turn it off, when it is hidden but still running)."],
   ["Donations are not thanked", "Donations → Platforms: the platform must say Connected (BynoGame: Read from OBS), and Settings → Thanks and recap → Donations must be on."],
-  ["CamelBot does not speak", "It needs its own voice (Voice screen), the ElevenLabs key, and the alerts page in OBS."],
+  ["CamelBot does not speak", "It needs its own voice (Bot Voice screen), the ElevenLabs key, and the alerts page in OBS."],
 ];

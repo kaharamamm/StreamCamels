@@ -201,7 +201,8 @@ function AutoSetup({ cfg, onDone }: { cfg: ObsConfigView; onDone: () => void }) 
       </div>
 
       {det && p ? (
-        <>
+        <div className="auto-setup-body">
+          <div className="stack" style={{ gap: 12 }}>
           <div className="kv">
             <span>This PC</span>
             <span>
@@ -212,6 +213,23 @@ function AutoSetup({ cfg, onDone }: { cfg: ObsConfigView; onDone: () => void }) 
               <span className="mono">{det.upload.mbps} Mbit/s</span>
               <span className="faint"> (measured {new Date(det.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})</span>
             </span>
+          </div>
+          <ul className="why">
+            {p.why.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+          {checks && checks.length ? (
+            <Note tone="warn">
+              OBS did not take everything: {checks.join("; ")}. Open OBS → Settings → Output to look.
+            </Note>
+          ) : null}
+          <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
+            <button type="button" className="btn primary" disabled={working !== null || cfg.busy} onClick={() => void apply()}>
+              {working === "apply" ? "Setting up OBS…" : exists ? "Update the CamelBot profile and use it" : "Make the CamelBot profile and use it"}
+            </button>
+            {cfg.busy ? <Note>Stop streaming and recording first: OBS cannot switch profiles while they run.</Note> : null}
+          </div>
           </div>
           <table className="compare">
             <thead>
@@ -231,23 +249,7 @@ function AutoSetup({ cfg, onDone }: { cfg: ObsConfigView; onDone: () => void }) 
               ))}
             </tbody>
           </table>
-          <ul className="why">
-            {p.why.map((w) => (
-              <li key={w}>{w}</li>
-            ))}
-          </ul>
-          {checks && checks.length ? (
-            <Note tone="warn">
-              OBS did not take everything: {checks.join("; ")}. Open OBS → Settings → Output to look.
-            </Note>
-          ) : null}
-          <div className="row end" style={{ gap: 12, flexWrap: "wrap" }}>
-            {cfg.busy ? <Note>Stop streaming and recording first: OBS cannot switch profiles while they run.</Note> : null}
-            <button type="button" className="btn primary" disabled={working !== null || cfg.busy} onClick={() => void apply()}>
-              {working === "apply" ? "Setting up OBS…" : exists ? "Update the CamelBot profile and use it" : "Make the CamelBot profile and use it"}
-            </button>
-          </div>
-        </>
+        </div>
       ) : null}
     </section>
   );
@@ -485,18 +487,60 @@ export function LoadScriptButton({ b, onDone, small }: { b: BitrateView; onDone?
   );
 }
 
-function ScriptStatus({ b, onDone }: { b: BitrateView | null; onDone: () => void }) {
-  if (!b) return null;
-  if (b.script === "ok") return <Note>CamelBot's script is running in OBS.</Note>;
+/** What StreamCamels keeps in OBS: the alerts page (alerts, sounds, videos, read-aloud) and the bitrate script, each with its repair. */
+function InObs({ bitrate, onScript }: { bitrate: BitrateView | null; onScript: () => void }) {
+  const { notify } = useLive();
+  const [alerts, setAlerts] = useState<boolean | null>(null);
+  const [fixing, setFixing] = useState(false);
+  const look = useCallback(() => void api<{ player: { connected: boolean } }>("/api/sounds").then((r) => setAlerts(r.player.connected), () => undefined), []);
+  useEffect(() => {
+    look();
+    const t = setInterval(look, 5000);
+    return () => clearInterval(t);
+  }, [look]);
+  const fix = async () => {
+    setFixing(true);
+    try {
+      const r = await api<{ did: string }>("/api/sounds/player/fix", { method: "POST", body: {} });
+      notify(r.did === "repaired" ? "Fixed: the alerts source had another link; it is back on StreamCamels' page" : r.did === "added" ? "Alerts page added to this scene" : "The alerts page in OBS is reloading");
+      setTimeout(look, 2500);
+    } catch (err) {
+      notify((err as Error).message, true);
+    } finally {
+      setFixing(false);
+    }
+  };
   return (
-    <div className="row setup-script" style={{ gap: 10, flexWrap: "wrap" }}>
-      <Note tone="warn">{b.script === "old" ? "OBS runs an older copy of CamelBot's script." : "CamelBot's script is not in OBS yet."} OBS reloads your scenes for a second; not while live.</Note>
-      <LoadScriptButton b={b} onDone={onDone} />
-    </div>
+    <section className="panel panel-pad stack" style={{ gap: 10 }}>
+      <h2 className="section-title">StreamCamels in OBS</h2>
+      <div className="setup-check">
+        <span className={`health-mark ${alerts === null ? "off" : alerts ? "ok" : "problem"}`} />
+        <span className="stack" style={{ gap: 2 }}>
+          <span>Alerts page</span>
+          <Note>{alerts === null ? "Checking…" : alerts ? "Plays alerts, sounds, videos and read-aloud." : "Missing or not answering."}</Note>
+        </span>
+        <button type="button" className={alerts === false ? "btn primary small" : "btn small"} disabled={fixing} onClick={() => void fix()}>
+          {fixing ? "Working…" : alerts === false ? "Add or reload it" : "Reload it"}
+        </button>
+      </div>
+      {bitrate ? (
+        <div className="setup-check">
+          <span className={`health-mark ${bitrate.script === "ok" ? "ok" : "problem"}`} />
+          <span className="stack" style={{ gap: 2 }}>
+            <span>Bitrate script</span>
+            <Note>{bitrate.script === "ok" ? "Running: lowers the bitrate when frames drop." : bitrate.script === "old" ? "OBS runs an older copy. Loading reloads your scenes for a second." : "Not in OBS yet. Loading reloads your scenes for a second."}</Note>
+          </span>
+          {bitrate.script === "ok" ? <span /> : <LoadScriptButton b={bitrate} onDone={onScript} />}
+        </div>
+      ) : null}
+      <a className="faint" style={{ fontSize: 12 }} href="#/health">
+        Health check tests the rest
+      </a>
+    </section>
   );
 }
 
-function Network({ cfg, save, bitrate, onScript }: { cfg: ObsConfigView; save: Save; bitrate: BitrateView | null; onScript: () => void }) {
+function Network({ cfg, save }: { cfg: ObsConfigView; save: Save }) {
   const [n, setN] = useState(cfg.network);
   useEffect(() => setN(cfg.network), [cfg.network]);
   const num = (k: "retryDelay" | "maxRetries" | "delaySec" | "floor") => ({
@@ -508,6 +552,7 @@ function Network({ cfg, save, bitrate, onScript }: { cfg: ObsConfigView; save: S
       <h2 className="section-title">
         Network and bitrate <Help entry={PANEL_HELP.liveBitrate} />
       </h2>
+      <div className="setup-halves">
       <div className="stack" style={{ gap: 8 }}>
         <Toggle checked={n.autoBitrate} onChange={(v) => setN({ ...n, autoBitrate: v })} label="Lower the bitrate when frames drop, raise it again when the line settles" />
         <label>
@@ -517,11 +562,9 @@ function Network({ cfg, save, bitrate, onScript }: { cfg: ObsConfigView; save: S
             <span className="faint">kbps</span>
           </span>
         </label>
-        <ScriptStatus b={bitrate} onDone={onScript} />
         <Toggle checked={n.obsDynamic} onChange={(v) => setN({ ...n, obsDynamic: v })} label="OBS's own dynamic bitrate" />
         {n.obsDynamic ? <Note tone="warn">OBS's own one can fall to 50 kbps, which looks blurry{n.autoBitrate ? ", and it fights CamelBot's. Turn one of them off." : "."}</Note> : null}
       </div>
-      <div className="setup-sep" />
       <div className="stack" style={{ gap: 8 }}>
         <Toggle checked={n.reconnect} onChange={(v) => setN({ ...n, reconnect: v })} label="Reconnect when the connection drops" />
         <div className="setup-fields">
@@ -542,6 +585,7 @@ function Network({ cfg, save, bitrate, onScript }: { cfg: ObsConfigView; save: S
           </label>
         ) : null}
       </div>
+      </div>
       <div className="row end">
         <button type="button" className="btn" onClick={() => void save("network", n)}>
           Save network settings
@@ -557,7 +601,8 @@ function Recording({ cfg, save }: { cfg: ObsConfigView; save: Save }) {
   return (
     <section className="panel panel-pad stack">
       <h2 className="section-title">Recording</h2>
-      <label>
+      <div className="obs-rec-line">
+      <label className="grow">
         <span className="label">Folder</span>
         <input className="field mono" value={r.path} spellCheck={false} onChange={(e) => setR({ ...r, path: e.target.value })} />
       </label>
@@ -571,7 +616,6 @@ function Recording({ cfg, save }: { cfg: ObsConfigView; save: Save }) {
           ))}
         </select>
       </label>
-      <div className="row end">
         <button type="button" className="btn" disabled={!r.path.trim()} onClick={() => void save("recording", r)}>
           Save recording settings
         </button>
@@ -627,71 +671,75 @@ export function ObsSetup({ obs }: { obs: ObsSnapshot }) {
   return (
     <div className="stack" style={{ gap: 16 }}>
       {cfg ? <AutoSetup cfg={cfg} onDone={load} /> : problem ? <section className="panel panel-pad muted">{problem}</section> : null}
-      <div className="setup-grid">
-        {cfg ? (
-          <>
-            <Destination cfg={cfg} save={save} reload={load} />
-            <Encoder cfg={cfg} save={save} />
-            <Video cfg={cfg} save={save} />
-            <Audio cfg={cfg} save={save} />
-            <Network cfg={cfg} save={save} bitrate={bitrate} onScript={getBitrate} />
-            <Recording cfg={cfg} save={save} />
-          </>
-        ) : null}
+      <div className="setup-cols">
+        <div className="stack setup-col-main">
+          {cfg ? (
+            <>
+              <Encoder cfg={cfg} save={save} />
+              <div className="setup-pair">
+                <Video cfg={cfg} save={save} />
+                <Audio cfg={cfg} save={save} />
+              </div>
+              <Network cfg={cfg} save={save} />
+              <Recording cfg={cfg} save={save} />
+            </>
+          ) : null}
+        </div>
 
-        <section className="panel panel-pad stack">
-          <h2 className="section-title">Profile and scene collection</h2>
-          <label>
-            <span className="label">Profile (output, audio and stream settings)</span>
-            <select className="field" value={obs.profiles.current ?? ""} disabled={busy} onChange={(e) => void act("profile", { name: e.target.value }, `Profile "${e.target.value}"`)}>
-              {obs.profiles.list.map((p) => (
-                <option key={p}>{p}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span className="label">Scene collection</span>
-            <select className="field" value={obs.collections.current ?? ""} disabled={busy} onChange={(e) => void act("collection", { name: e.target.value }, `Scene collection "${e.target.value}"`)}>
-              {obs.collections.list.map((p) => (
-                <option key={p}>{p}</option>
-              ))}
-            </select>
-          </label>
-          {busy ? <Note>Stop streaming and recording to switch these.</Note> : null}
-        </section>
+        <div className="stack setup-col-side">
+          {cfg ? <Destination cfg={cfg} save={save} reload={load} /> : null}
+          <InObs bitrate={bitrate} onScript={getBitrate} />
 
-        <section className="panel panel-pad stack">
-          <h2 className="section-title">Scene transition</h2>
-          <div className="row" style={{ gap: 10 }}>
-            <label className="grow">
-              <span className="label">Transition</span>
-              <select className="field" value={obs.transitions.current ?? ""} onChange={(e) => void act("transition-set", { name: e.target.value })}>
-                {obs.transitions.list.map((t) => (
-                  <option key={t}>{t}</option>
+          <section className="panel panel-pad stack">
+            <h2 className="section-title">Profile, scenes and transition</h2>
+            <label>
+              <span className="label">Profile (output, audio and stream settings)</span>
+              <select className="field" value={obs.profiles.current ?? ""} disabled={busy} onChange={(e) => void act("profile", { name: e.target.value }, `Profile "${e.target.value}"`)}>
+                {obs.profiles.list.map((p) => (
+                  <option key={p}>{p}</option>
                 ))}
               </select>
             </label>
-            <label style={{ width: 120 }}>
-              <span className="label">Duration (ms)</span>
-              <input
-                className="field mono"
-                inputMode="numeric"
-                value={duration}
-                onChange={(e) => setDuration(e.target.value)}
-                onBlur={() => duration && Number(duration) !== obs.transitions.durationMs && void act("transition-set", { name: "", durationMs: Number(duration) })}
-              />
+            <label>
+              <span className="label">Scene collection</span>
+              <select className="field" value={obs.collections.current ?? ""} disabled={busy} onChange={(e) => void act("collection", { name: e.target.value }, `Scene collection "${e.target.value}"`)}>
+                {obs.collections.list.map((p) => (
+                  <option key={p}>{p}</option>
+                ))}
+              </select>
             </label>
-          </div>
-        </section>
+            {busy ? <Note>Stop streaming and recording to switch these.</Note> : null}
+            <div className="row" style={{ gap: 10 }}>
+              <label className="grow">
+                <span className="label">Transition</span>
+                <select className="field" value={obs.transitions.current ?? ""} onChange={(e) => void act("transition-set", { name: e.target.value })}>
+                  {obs.transitions.list.map((t) => (
+                    <option key={t}>{t}</option>
+                  ))}
+                </select>
+              </label>
+              <label style={{ width: 120 }}>
+                <span className="label">Duration (ms)</span>
+                <input
+                  className="field mono"
+                  inputMode="numeric"
+                  value={duration}
+                  onChange={(e) => setDuration(e.target.value)}
+                  onBlur={() => duration && Number(duration) !== obs.transitions.durationMs && void act("transition-set", { name: "", durationMs: Number(duration) })}
+                />
+              </label>
+            </div>
+          </section>
 
-        <section className="panel panel-pad stack" style={{ gap: 8 }}>
-          <h2 className="section-title">OBS</h2>
-          <Row k="Version" v={cfg?.obsVersion ? `${cfg.obsVersion} · WebSocket ${obs.version ?? "?"}` : (obs.version ?? "—")} />
-          <Row k="Free disk space" v={obs.stats ? `${thousands(obs.stats.diskMb / 1024)} GB` : "—"} />
-          <Row k="Memory" v={obs.stats ? `${(obs.stats.memoryMb / 1024).toFixed(1)} GB` : "—"} />
-          <Row k="Render time" v={obs.stats ? `${obs.stats.renderMs} ms per frame` : "—"} />
-          <Row k="Replay buffer" v={obs.replay.available ? (obs.replay.active ? "running" : "ready") : "off in OBS settings"} />
-        </section>
+          <section className="panel panel-pad stack" style={{ gap: 8 }}>
+            <h2 className="section-title">OBS</h2>
+            <Row k="Version" v={cfg?.obsVersion ? `${cfg.obsVersion} · WebSocket ${obs.version ?? "?"}` : (obs.version ?? "—")} />
+            <Row k="Free disk space" v={obs.stats ? `${thousands(obs.stats.diskMb / 1024)} GB` : "—"} />
+            <Row k="Memory" v={obs.stats ? `${(obs.stats.memoryMb / 1024).toFixed(1)} GB` : "—"} />
+            <Row k="Render time" v={obs.stats ? `${obs.stats.renderMs} ms per frame` : "—"} />
+            <Row k="Replay buffer" v={obs.replay.available ? (obs.replay.active ? "running" : "ready") : "off in OBS settings"} />
+          </section>
+        </div>
       </div>
     </div>
   );

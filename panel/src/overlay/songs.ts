@@ -1,5 +1,4 @@
-import "@fontsource/inter/500.css";
-import "@fontsource/inter/700.css";
+import "./fonts";
 import "./overlay.css";
 import { connect, loadYouTube, say, YT_ENDED, type OverlayConfig, type SongsState, type YtNamespace, type YtPlayer } from "./common";
 
@@ -19,6 +18,20 @@ let player: YtPlayer | undefined;
 let cfg: OverlayConfig | undefined;
 let state: SongsState | undefined;
 let loadedId: number | null = null;
+let label = "";
+let who = "";
+let lastAt: number | null = null;
+
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+/** The label with where the song is ("SONG REQUEST · 1:12 / 3:54") and who asked with how many wait. */
+function texts(at: number | null): void {
+  const c = state?.current;
+  if (at !== null) lastAt = at;
+  at = c ? lastAt : null;
+  labelEl.textContent = c && at !== null ? `${label} · ${clock(at)} / ${clock(c.seconds)}` : label;
+  const waiting = state?.waiting ?? 0;
+  whoEl.textContent = waiting > 0 ? `${who} · ${say(cfg, "overlay.song.waiting", { n: waiting })}` : who;
+}
 
 function report(event: "ready" | "progress" | "ended" | "error", extra: Record<string, unknown> = {}): void {
   void fetch("/api/songs/player", {
@@ -44,9 +57,10 @@ function apply(): void {
     titleEl.textContent = c.title;
     // Background music names its playlist; a request names who asked for it.
     const bg = c.source === "playlist";
-    labelEl.textContent = say(cfg, bg ? "overlay.song.playlist" : "overlay.song.request");
-    whoEl.textContent = bg ? c.username : say(cfg, "overlay.song.by", { user: c.username });
-  }
+    label = say(cfg, bg ? "overlay.song.playlist" : "overlay.song.request");
+    who = bg ? c.username : say(cfg, "overlay.song.by", { user: c.username });
+    texts(c.startAt);
+  } else texts(null);
   card.classList.toggle("hidden", false);
   card.classList.toggle("ghost", !state.showCard);
   if (state.paused) player.pauseVideo();
@@ -88,7 +102,10 @@ function start(YT: YtNamespace): void {
 setInterval(() => {
   if (!player) return;
   const at = loadedId !== null ? player.getCurrentTime() : 0;
-  if (loadedId !== null && state?.current) bar.style.width = `${Math.min(100, (at / Math.max(1, state.current.seconds)) * 100)}%`;
+  if (loadedId !== null && state?.current) {
+    bar.style.width = `${Math.min(100, (at / Math.max(1, state.current.seconds)) * 100)}%`;
+    texts(at);
+  }
   report(loadedId !== null ? "progress" : "ready", { at });
 }, 4000);
 

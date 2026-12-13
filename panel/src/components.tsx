@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { entryInChat, SCREEN_HELP, type HelpEntry } from "./help";
-import { api, type ActivityEntry, type ChatEntry } from "./api";
+import { api, type ActivityEntry, type ChatEntry, type HealthReport } from "./api";
 import { clock, timeOf } from "./format";
+import { chatParts, chatPlain } from "./emotes";
 import { useLive, useNow } from "./store";
 
 const ICONS = {
@@ -17,6 +18,7 @@ const ICONS = {
   settings: "M4 7h10M18 7h2M4 17h4M12 17h8M14 4v6M8 14v6",
   send: "M4 12l16-8-6 16-3-7z",
   earnings: "M4 4v16h16M8 15l4-4 3 3 5-6",
+  stats: "M11 4.5a8 8 0 1 0 8.5 8.5H11zM15 3.5A7.5 7.5 0 0 1 20.5 9H15z",
   videos: "M3 6h13v12H3zM16 10.5l5-3v9l-5-3",
   help: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.6 9.3a2.5 2.5 0 0 1 4.9.7c0 1.7-2.5 2.1-2.5 3.8M12 17.2v.1",
   songs: "M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
@@ -71,6 +73,116 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
   );
 }
 
+/** A chat line with Kick's emotes as pictures. */
+export function ChatText({ text }: { text: string }) {
+  return (
+    <>
+      {chatParts(text).map((p, i) => ("text" in p ? <Fragment key={i}>{p.text}</Fragment> : <img key={i} className="chat-emote" src={p.src} alt={p.emote} title={p.emote} />))}
+    </>
+  );
+}
+
+const LINK_TEXT = {
+  off: ["Kick's chat and events can't reach StreamCamels", "The public address (Tailscale Funnel) is off, so CamelBot hears nothing."],
+  elsewhere: ["Kick's chat and events go to another program", "The public address leads to a different port on this PC, so CamelBot hears nothing."],
+  silent: ["Kick's chat and events are not coming in", "A message was posted, but Kick never sent it back to StreamCamels."],
+} as const;
+
+/**
+ * Shown on every screen while something is broken: Kick's events first (without them CamelBot is deaf and nothing
+ * else says so), otherwise what the health check found, with Fix all.
+ */
+function Notice() {
+  const { link } = useLive();
+  return link?.problem ? <LinkNotice /> : <HealthNotice />;
+}
+
+function HealthNotice() {
+  const { health, setHealth, notify } = useLive();
+  const [busy, setBusy] = useState(false);
+  const problems = health?.problems ?? [];
+  if (!problems.length || window.location.hash.startsWith("#/health")) return null;
+  const fixable = problems.some((p) => p.fixable);
+  const fixAll = async () => {
+    setBusy(true);
+    try {
+      const r = await api<{ fixed: string[]; failed: Array<{ id: string; error: string }>; report: HealthReport }>("/api/health/fix-all", { method: "POST", body: {} });
+      const left = r.report.checks.filter((c) => c.state === "problem");
+      setHealth({ at: r.report.at, problems: left.map((c) => ({ id: c.id, title: c.title, fixable: Boolean(c.fix) })) });
+      notify(left.length ? `${r.fixed.length ? `Repaired ${r.fixed.length}. ` : ""}${left.length} still need${left.length === 1 ? "s" : ""} you: see Health check.` : "Everything works again.", left.length > 0);
+    } catch (err) {
+      notify((err as Error).message, true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="link-notice" role="alert">
+      <span className="stack" style={{ gap: 2, minWidth: 0 }}>
+        <strong>{problems.length === 1 ? "Something is not working" : `${problems.length} things are not working`}</strong>
+        <span>{problems.map((p) => p.title).join(" · ")}</span>
+      </span>
+      <span className="row" style={{ gap: 8 }}>
+        <a className="btn small" href="#/health">
+          Details
+        </a>
+        {fixable ? (
+          <button type="button" className="btn small primary" disabled={busy} onClick={() => void fixAll()}>
+            {busy ? "Fixing…" : "Fix all"}
+          </button>
+        ) : null}
+      </span>
+    </div>
+  );
+}
+
+function LinkNotice() {
+  const { link, notify } = useLive();
+  const [busy, setBusy] = useState(false);
+  if (!link?.problem) return null;
+  const [title, text] = LINK_TEXT[link.problem];
+  const fix = async () => {
+    setBusy(true);
+    try {
+      await api("/api/kick-link/fix", { method: "POST", body: {} });
+      notify("Connected to Kick again. Write in your chat to see it here.");
+    } catch (err) {
+      notify((err as Error).message, true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="link-notice" role="alert">
+      <span className="stack" style={{ gap: 2, minWidth: 0 }}>
+        <strong>{title}</strong>
+        <span>{text}</span>
+      </span>
+      <button type="button" className="btn small primary" disabled={busy} onClick={() => void fix()}>
+        {busy ? "Connecting…" : "Connect again"}
+      </button>
+    </div>
+  );
+}
+
+/** Who a line typed in the app is posted as. */
+export type SayAs = "you" | "bot";
+
+/** You or CamelBot, next to the chat box. It starts on You each time, so a line never goes out as CamelBot by accident. */
+export function SayAsPicker({ value, onChange }: { value: SayAs; onChange: (v: SayAs) => void }) {
+  const { settings } = useLive();
+  return (
+    <div className="seg small" role="group" aria-label="Send as">
+      <button type="button" aria-pressed={value === "you"} onClick={() => onChange("you")}>
+        You
+      </button>
+      <button type="button" aria-pressed={value === "bot"} onClick={() => onChange("bot")}>
+        {settings?.bot.name ?? "CamelBot"}
+      </button>
+    </div>
+  );
+}
+
 /** Page header: what page, the stream's state and title, the AI-replies switch, page buttons. */
 export function Header({ title, children }: { title: string; children?: ReactNode }) {
   const { live, settings, notify } = useLive();
@@ -85,22 +197,25 @@ export function Header({ title, children }: { title: string; children?: ReactNod
     }
   };
   return (
-    <header className="header">
-      <h1 className="page-title">{title}</h1>
-      <Help entry={SCREEN_HELP[title]} />
-      {live?.isLive ? (
-        <span className="live-pill">LIVE {live.startedAt ? clock(now - live.startedAt) : ""}</span>
-      ) : (
-        <span className="live-pill off">OFFLINE</span>
-      )}
-      {live?.title ? <span style={{ fontWeight: 600 }}>{live.title}</span> : null}
-      <span className="muted">
-        {[live?.category, live?.isLive ? `${live.viewers} watching` : null].filter(Boolean).join(" · ")}
-      </span>
-      <span className="spacer" />
-      <Toggle checked={aiOn} onChange={(v) => void toggleAi(v)} label="AI replies" />
-      {children}
-    </header>
+    <>
+      <header className="header">
+        <h1 className="page-title">{title}</h1>
+        <Help entry={SCREEN_HELP[title]} />
+        {live?.isLive ? (
+          <span className="live-pill">LIVE {live.startedAt ? clock(now - live.startedAt) : ""}</span>
+        ) : (
+          <span className="live-pill off">OFFLINE</span>
+        )}
+        {live?.title ? <span style={{ fontWeight: 600 }}>{live.title}</span> : null}
+        <span className="muted">
+          {[live?.category, live?.isLive ? `${live.viewers} watching` : null].filter(Boolean).join(" · ")}
+        </span>
+        <span className="spacer" />
+        <Toggle checked={aiOn} onChange={(v) => void toggleAi(v)} label="AI replies" />
+        {children}
+      </header>
+      <Notice />
+    </>
   );
 }
 
@@ -188,17 +303,20 @@ export function ChatLine({ c, timeZone }: { c: ChatEntry; timeZone: string | und
     <div className={`chat-line${c.bot ? " bot" : ""}`}>
       <span>
         <span className="time">{timeOf(c.at, timeZone)}</span> <span className={`who ${who}`}>{c.username}</span>{" "}
-        <span className={c.deleted ? "deleted" : undefined}>{c.content}</span>
+        <span className={c.deleted ? "deleted" : undefined}>
+          <ChatText text={c.content} />
+        </span>
       </span>
       {tag ? <span className={`tag${c.warn ? " warn" : ""}`}>{tag}</span> : null}
     </div>
   );
 }
 
-/** Live chat beside the page, with a box to write as CamelBot. */
+/** Live chat beside the page, with a box to write in it as yourself or as CamelBot. */
 export function ChatRail({ onHide }: { onHide: () => void }) {
   const { chat, settings, notify } = useLive();
   const [text, setText] = useState("");
+  const [as, setAs] = useState<SayAs>("you");
   const [sending, setSending] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -213,7 +331,7 @@ export function ChatRail({ onHide }: { onHide: () => void }) {
     if (!t) return;
     setSending(true);
     try {
-      await api("/api/chat/say", { method: "POST", body: { text: t } });
+      await api("/api/chat/say", { method: "POST", body: { text: t, as } });
       setText("");
     } catch (err) {
       notify((err as Error).message, true);
@@ -248,9 +366,10 @@ export function ChatRail({ onHide }: { onHide: () => void }) {
         }}
       >
         <label htmlFor="say" className="sr-only">
-          Message as {settings?.bot.name ?? "CamelBot"}
+          Message in Kick chat
         </label>
-        <input id="say" className="field" placeholder={`Say as ${settings?.bot.name ?? "CamelBot"}`} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} />
+        <SayAsPicker value={as} onChange={setAs} />
+        <input id="say" className="field" placeholder="Send a message" maxLength={500} value={text} onChange={(e) => setText(e.target.value)} />
         <button type="submit" className="btn primary" disabled={sending || !text.trim()}>
           Send
         </button>
@@ -268,8 +387,8 @@ export function ActivityLines({ items, timeZone, limit }: { items: ActivityEntry
         <div key={l.id} className="log-line">
           <span className="faint">{timeOf(l.at, timeZone, true)}</span>
           <span className={`kind k-${l.kind}`}>{l.kind}</span>
-          <span className="text" title={l.text}>
-            {l.text}
+          <span className="text" title={chatPlain(l.text)}>
+            <ChatText text={l.text} />
           </span>
         </div>
       ))}

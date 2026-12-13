@@ -90,6 +90,22 @@ export class ChatSender {
     return job;
   }
 
+  /** Posts as the streamer's own account: what the King types in the app. Not CamelBot's line, so commands in it run. */
+  async sendAsStreamer(text: string, opts: SendOptions = {}): Promise<string | undefined> {
+    const broadcaster = this.broadcasterUserId();
+    if (!broadcaster) throw new Error("Sign in your streamer account first.");
+    const content = splitChatMessage(text)[0];
+    if (!content) throw new Error("Write something first.");
+    const res = await this.api.sendChat("streamer", {
+      content,
+      type: "user",
+      broadcaster_user_id: broadcaster,
+      ...(opts.replyToMessageId ? { reply_to_message_id: opts.replyToMessageId } : {}),
+    });
+    if (!res.is_sent) throw new Error("Kick did not post the message.");
+    return res.message_id;
+  }
+
   private async post(content: string, replyTo: string | undefined): Promise<string | undefined> {
     const reply = replyTo ? { reply_to_message_id: replyTo } : {};
     if (this.tokens.has("bot")) {

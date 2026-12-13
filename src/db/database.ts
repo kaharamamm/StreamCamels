@@ -502,6 +502,58 @@ const MIGRATIONS: Migration[] = [
       CREATE INDEX events_at ON events (at);
     `,
   },
+  {
+    version: 18,
+    name: "viewer-samples",
+    sql: `
+      -- The Statistics screen (owner, 12 Dec 2026): how many watched, once a minute while live. Kick gives no history,
+      -- so averages start with the first stream after this.
+      CREATE TABLE viewer_samples (
+        at INTEGER PRIMARY KEY,
+        viewers INTEGER NOT NULL
+      );
+    `,
+  },
+  {
+    version: 19,
+    name: "giveaways-and-markers",
+    sql: `
+      -- Giveaways in chat (owner, 12 Dec 2026): each draw, kept for the Bot Commands screen's recent winners.
+      CREATE TABLE giveaways (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        prize TEXT NOT NULL,
+        started_at INTEGER NOT NULL,
+        ended_at INTEGER NOT NULL,
+        entries INTEGER NOT NULL,
+        winner_id INTEGER,
+        winner_name TEXT
+      );
+      -- Stream markers: a moment to find again in the video ("camelbot mark that", !mark, the Stream screen).
+      CREATE TABLE stream_markers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        at INTEGER NOT NULL,
+        stream_start INTEGER,
+        note TEXT NOT NULL,
+        by TEXT NOT NULL
+      );
+      CREATE INDEX stream_markers_at ON stream_markers (at);
+    `,
+  },
+  {
+    version: 20,
+    name: "time-indexes-and-cooldowns",
+    sql: `
+      -- Speed check (12 Dec 2026): these tables are never pruned and are read by time (AI Usage, Statistics, the stream
+      -- recap, Mod) or by name (!rank @name, People), so they would get slower with every month of streams.
+      CREATE INDEX IF NOT EXISTS ai_usage_at ON ai_usage (at);
+      CREATE INDEX IF NOT EXISTS mod_log_at ON mod_log (at);
+      CREATE INDEX IF NOT EXISTS mod_log_user ON mod_log (user_id, at);
+      CREATE INDEX IF NOT EXISTS viewers_first_seen ON viewers (first_seen);
+      CREATE INDEX IF NOT EXISTS viewers_name ON viewers (lower(username));
+      -- Your own commands get a wait between uses too (seconds; before this, ten !discord gave ten answers).
+      ALTER TABLE custom_commands ADD COLUMN cooldown INTEGER NOT NULL DEFAULT 5;
+    `,
+  },
 ];
 
 export function openDatabase(file: string): Database {

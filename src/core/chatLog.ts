@@ -69,6 +69,11 @@ export class ChatLog {
   ) {}
 
   add(e: Omit<ChatEntry, "id" | "at" | "warn" | "deleted" | "replyTo" | "tag" | "role" | "messageId" | "userId"> & Partial<ChatEntry>): ChatEntry {
+    // A line sent from the app is logged at once; Kick sends it back as an event a moment later (or just before).
+    if (e.messageId) {
+      const known = this.db.prepare("SELECT id FROM chat_log WHERE message_id = ? LIMIT 1").get(e.messageId) as { id: number } | undefined;
+      if (known) return this.get(known.id) as ChatEntry;
+    }
     const at = e.at ?? this.now();
     const res = this.db
       .prepare(

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { Database } from "../db/database.js";
 
 /**
- * Voice samples made on the Voice screen, kept on this PC until one is kept or the try is discarded (owner: they
+ * Voice samples made on the Bot Voice screen, kept on this PC until one is kept or the try is discarded (owner: they
  * must survive a refresh or another screen; each try costs credits). The last few tries are kept; older ones and
  * their audio files are deleted. ElevenLabs may forget an old sample, so keeping one much later can fail.
  */
@@ -74,7 +74,7 @@ export class SampleStore {
 
   /**
    * Notes that a sample was saved as a voice (so keeping it again reuses that voice) and keeps its audio as the
-   * voice's own sample (played on the Voice screen). Which samples are in use now is read from the voice settings.
+   * voice's own sample (played on the Bot Voice screen). Which samples are in use now is read from the voice settings.
    */
   markKept(tryId: string, generatedVoiceId: string, voiceId: string): void {
     const tries = this.list();

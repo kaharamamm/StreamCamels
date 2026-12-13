@@ -19,7 +19,7 @@ export interface CommandsDeps {
 const ROLES: Role[] = ["viewer", "subscriber", "og", "vip", "moderator", "patron"];
 const isRole = (r: unknown): r is Role => ROLES.includes(r as Role);
 
-/** The Commands page: built-in commands (on/off, who may use them), custom commands, timed messages and polls. */
+/** The Bot Commands page: built-in commands (on/off, who may use them), custom commands, timed messages and polls. */
 export function registerCommands(app: FastifyInstance, d: CommandsDeps): void {
   app.get("/api/commands", async () => ({
     builtIn: d.registry.all().map(({ command: c, enabled, removed, minRole }) => ({
@@ -32,7 +32,8 @@ export function registerCommands(app: FastifyInstance, d: CommandsDeps): void {
       minRole,
       enabled,
       removed,
-      cooldownSeconds: c.cooldownSeconds ?? 0,
+      defaultCooldown: c.cooldownSeconds ?? 0,
+      cooldownSeconds: d.settings.get().commands[c.name]?.cooldown ?? c.cooldownSeconds ?? 0,
       userCooldownSeconds: c.userCooldownSeconds ?? 0,
     })),
     custom: d.custom.all(),
@@ -42,7 +43,7 @@ export function registerCommands(app: FastifyInstance, d: CommandsDeps): void {
     maxPollOptions: MAX_POLL_OPTIONS,
   }));
 
-  app.post<{ Body: { name?: string; enabled?: boolean; minRole?: string | null; removed?: boolean } }>("/api/commands/builtin", async (req, reply) => {
+  app.post<{ Body: { name?: string; enabled?: boolean; minRole?: string | null; removed?: boolean; cooldown?: number | null } }>("/api/commands/builtin", async (req, reply) => {
     const name = String(req.body?.name ?? "");
     const cmd = d.registry.all().find((x) => x.command.name === name);
     if (!cmd) return reply.code(404).send({ error: "No such command." });
@@ -55,18 +56,22 @@ export function registerCommands(app: FastifyInstance, d: CommandsDeps): void {
     }
     // Removing switches it off; bringing it back switches it on.
     const enabled = req.body?.removed === true ? false : req.body?.removed === false ? true : (req.body?.enabled ?? current.enabled);
-    const next: { enabled: boolean; minRole?: Role; removed?: boolean } = { enabled };
+    const next: { enabled: boolean; minRole?: Role; removed?: boolean; cooldown?: number } = { enabled };
     if (removed) next.removed = true;
     const role = req.body?.minRole === undefined ? current.minRole : req.body.minRole;
     if (isRole(role) && role !== (cmd.command.minRole ?? "viewer")) next.minRole = role;
+    // null puts the command's own wait back.
+    const wait = req.body?.cooldown === undefined ? current.cooldown : req.body.cooldown;
+    if (typeof wait === "number" && Number.isFinite(wait) && Math.round(wait) !== (cmd.command.cooldownSeconds ?? 0)) next.cooldown = Math.max(0, Math.min(3600, Math.round(wait)));
     // Replace the whole entry, so "removed" goes away when the command comes back.
     d.settings.update("commands", { ...d.settings.get().commands, [name]: next });
     const what = req.body?.removed === true ? "removed" : req.body?.removed === false ? "back" : next.enabled ? "on" : "off";
-    d.activity.add("order", `!${name}: ${what}${next.minRole ? `, ${next.minRole} and up` : ""} (panel)`);
+    const waitNote = req.body?.cooldown !== undefined ? `, waits ${next.cooldown ?? cmd.command.cooldownSeconds ?? 0} s` : "";
+    d.activity.add("order", `!${name}: ${what}${next.minRole ? `, ${next.minRole} and up` : ""}${waitNote} (panel)`);
     return { ok: true };
   });
 
-  app.post<{ Body: { name?: string; response?: string; minRole?: string; oldName?: string } }>("/api/commands/custom", async (req, reply) => {
+  app.post<{ Body: { name?: string; response?: string; minRole?: string; oldName?: string; cooldown?: number } }>("/api/commands/custom", async (req, reply) => {
     const name = CustomCommands.normalizeName(String(req.body?.name ?? ""));
     if (!name) return reply.code(400).send({ error: "A name is 1–24 letters, numbers or _ (no spaces)." });
     if (d.registry.taken(name)) return reply.code(409).send({ error: `!${name} is one of CamelBot's own commands; pick another name (or remove that command first).` });
@@ -75,7 +80,8 @@ export function registerCommands(app: FastifyInstance, d: CommandsDeps): void {
     const old = req.body?.oldName ? CustomCommands.normalizeName(req.body.oldName) : undefined;
     if (old !== name && d.custom.get(name)) return reply.code(409).send({ error: `!${name} already exists.` });
     if (old && old !== name) d.custom.rename(old, name);
-    d.custom.set(name, response, "you", isRole(req.body?.minRole) ? req.body.minRole : "viewer");
+    const wait = Number(req.body?.cooldown);
+    d.custom.set(name, response, "you", isRole(req.body?.minRole) ? req.body.minRole : "viewer", Number.isFinite(wait) ? wait : undefined);
     d.activity.add("order", `!${name} ${old ? "changed" : "added"} from the panel`);
     return { ok: true, name };
   });

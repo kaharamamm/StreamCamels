@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import type { Database } from "../db/database.js";
+import { designSchema } from "../overlays/designs.js";
 import { CURRENCIES } from "../util/money.js";
 import type { SecretBox } from "../util/secretBox.js";
 
@@ -150,6 +151,11 @@ export const settingsSchema = z.object({
       autoBitrate: z.boolean().default(true),
       /** The automatic lowering never goes under this many kbps, so the stream does not turn blurry. */
       bitrateFloor: z.number().int().min(1000).max(8000).default(3500),
+      /**
+       * How often the panel's live OBS picture (Overview, Stream) refreshes. Each picture is a screenshot OBS makes
+       * while it streams, so slower is lighter (12 Dec 2026: Stream used to ask twice a second).
+       */
+      preview: z.enum(["smooth", "normal", "slow", "scene"]).default("normal"),
     })
     .prefault({}),
   dota: z
@@ -211,7 +217,7 @@ export const settingsSchema = z.object({
       ask: z.object({ ...rewardLook, enabled: z.boolean().default(false), cost: rewardCost.default(300) }).prefault({}),
       hero: z.object({ ...rewardLook, enabled: z.boolean().default(false), cost: rewardCost.default(1000) }).prefault({}),
       song: z.object({ ...rewardLook, enabled: z.boolean().default(false), cost: rewardCost.default(200) }).prefault({}),
-      /** Reads the message aloud with CamelBot's current voice (off until CamelBot has a voice: Voice screen). */
+      /** Reads the message aloud with CamelBot's current voice (off until CamelBot has a voice: Bot Voice screen). */
       tts: z
         .object({
           ...rewardLook,
@@ -242,8 +248,18 @@ export const settingsSchema = z.object({
             color: hexColor.default("#97a1ae"),
             cost: rewardCost,
             input: z.boolean().default(false),
-            action: z.enum(["manual", "say"]).default("manual"),
+            action: z.enum(["manual", "say", "effect"]).default("manual"),
             text: z.string().trim().max(300).default(""),
+            /** "effect": what happens in OBS for a few seconds (src/obs/effects.ts). */
+            effect: z
+              .object({
+                kind: z.enum(["scene", "source", "filter", "shake", "zoom"]).default("shake"),
+                /** The scene (kind "scene") or source (the rest) it acts on. */
+                target: z.string().max(200).default(""),
+                filter: z.string().max(200).default(""),
+                seconds: z.number().int().min(1).max(60).default(5),
+              })
+              .prefault({}),
             enabled: z.boolean().default(true),
             paused: z.boolean().default(false),
           }),
@@ -256,7 +272,7 @@ export const settingsSchema = z.object({
   voice: z
     .object({
       /**
-       * CamelBot's own voice (ElevenLabs voice ids), designed with the King on the Voice screen. Every voice has two
+       * CamelBot's own voice (ElevenLabs voice ids), designed with the King on the Bot Voice screen. Every voice has two
        * sides (owner, 3 Dec 2026): defaultId speaks Turkish (or everything, while only an English side is kept, then
        * it equals defaultEnId) and defaultEnId speaks English ("" = defaultId speaks English too).
        */
@@ -419,10 +435,20 @@ export const settingsSchema = z.object({
     })
     .prefault({}),
   /** Built-in commands switched off, removed from the list, or given another minimum role, by command name. */
-  commands: z.record(z.string(), z.object({ enabled: z.boolean().default(true), minRole: role.optional(), removed: z.boolean().optional() })).default({}),
+  commands: z
+    .record(
+      z.string(),
+      z.object({
+        enabled: z.boolean().default(true),
+        minRole: role.optional(),
+        removed: z.boolean().optional(),
+        /** Seconds between uses (for everyone), when the streamer changed the command's own wait. */
+        cooldown: z.number().int().min(0).max(3600).optional(),
+      }),
+    )
+    .default({}),
   overlays: z
     .object({
-      theme: z.enum(["control-room", "sand-banner"]).default("control-room"),
       alertSeconds: z.number().int().min(1).max(30).default(3),
       /** 0…1 for alert sounds. */
       volume: z.number().min(0).max(1).default(0.7),
@@ -437,11 +463,72 @@ export const settingsSchema = z.object({
           donation: z.boolean().default(true),
         })
         .prefault({}),
-      /** Uploaded sound file per alert type (in data/sounds); none = the built-in placeholder chime. */
+      /** Uploaded sound file per alert type (in data/sounds); none = StreamCamels' own sound (panel/public/alert-sounds). */
       sounds: z.record(z.string(), z.string()).default({}),
       chatLines: z.number().int().min(3).max(30).default(10),
       /** Seconds a chat line stays on screen; 0 = until pushed out. */
       chatSeconds: z.number().int().min(0).max(600).default(60),
+      /** The goal bar on stream (/overlay/goal.html, src/overlays/goal.ts). */
+      goal: z
+        .object({
+          /** What counts: new follows, subs (new, renewed and gifted, like Kick counts them), KICKs, donations (in bot.currency), active subs, or a number set by hand. */
+          kind: z.enum(["follows", "subs", "kicks", "donations", "activeSubs", "manual"]).default("follows"),
+          title: z.string().trim().max(60).default(""),
+          target: z.number().min(1).max(10_000_000).default(20),
+          /** Count from the start of each stream, or from when the goal was set (runs over several streams). */
+          from: z.enum(["stream", "set"]).default("stream"),
+          setAt: z.number().int().default(0),
+          /** The number for "manual". */
+          manual: z.number().min(0).max(10_000_000).default(0),
+          /** CamelBot says so in chat when the goal is reached. */
+          announce: z.boolean().default(true),
+        })
+        .prefault({}),
+      /** The design in use (src/overlays/designs.ts): a built-in one's id or one of `designs`. */
+      design: z.string().max(40).default("streamcamels"),
+      /** The streamer's own designs. */
+      designs: z.array(designSchema).max(30).default([]),
+      /** The camera frame (/overlay/camera.html): a frame alone, or with a strip showing what the streamer picks. */
+      camera: z
+        .object({
+          style: z.enum(["frame", "strip"]).default("frame"),
+          /** What the strip shows, in turn; "song" only while one plays. */
+          items: z.array(z.enum(["song", "channel", "follower", "sub", "goal", "text"])).max(6).default(["song", "channel"]),
+          /** The song goes first while one plays (the rest wait). */
+          songFirst: z.boolean().default(true),
+          /** Seconds each item stays before the next. */
+          seconds: z.number().int().min(3).max(120).default(10),
+          text: z.string().trim().max(80).default(""),
+        })
+        .prefault({}),
+      /** The scene screens (/overlay/scene.html?s=starting|brb|ending, src/overlays/scenes.ts). */
+      scenes: z
+        .object({
+          /** The Starting soon countdown, from when the scene comes on air. */
+          startMinutes: z.number().int().min(0).max(120).default(5),
+          /** The Be right back countdown. */
+          brbMinutes: z.number().int().min(0).max(120).default(5),
+          /** The line under "Back in"; empty: none. */
+          brbText: z.string().trim().max(140).default(""),
+          /** "Next stream: …" on the Ending screen; empty: none. */
+          nextStream: z.string().trim().max(80).default(""),
+          /** The line at the bottom right of every scene screen (commands to try); empty: none. */
+          footer: z.string().trim().max(120).default(""),
+          /** The OBS scene to switch to when the Starting soon countdown ends; empty: stay (src/overlays/sceneSwitch.ts). */
+          afterStart: z.string().trim().max(256).default(""),
+          /** The same for Be right back. */
+          afterBrb: z.string().trim().max(256).default(""),
+        })
+        .prefault({}),
+    })
+    .prefault({}),
+  /** Giveaways in chat (src/plugins/giveaways.ts). */
+  giveaway: z
+    .object({
+      /** Entries a subscriber gets (1 = the same chance as everyone). */
+      subTickets: z.number().int().min(1).max(5).default(1),
+      /** Leave out people who won one of the last giveaways today. */
+      skipRecentWinners: z.boolean().default(true),
     })
     .prefault({}),
 });
@@ -456,6 +543,8 @@ export type SettingsSeed = { [G in SettingsGroup]?: DeepPartial<Settings[G]> };
 /** Settings in the database, cached in memory; listeners hear about every change. */
 export class SettingsStore {
   private current: Settings;
+  /** Groups whose saved values could not be read and went back to their defaults (the health check shows them). */
+  readonly unreadable: SettingsGroup[] = [];
   private readonly listeners = new Set<(s: Settings, group: SettingsGroup) => void>();
 
   /** `seed` fills groups that were never saved (from .env on the first run). */
@@ -476,9 +565,11 @@ export class SettingsStore {
           value = { ...(seed[g] ?? {}), ...(JSON.parse(raw) as object) };
         } catch {
           value = {};
+          this.unreadable.push(g);
         }
       }
       const parsed = settingsSchema.shape[g].safeParse(value);
+      if (!parsed.success && raw !== undefined && !this.unreadable.includes(g)) this.unreadable.push(g);
       draft[g] = parsed.success ? parsed.data : settingsSchema.shape[g].parse({});
     }
     this.current = draft as Settings;

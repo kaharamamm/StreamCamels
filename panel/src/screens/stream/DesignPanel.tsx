@@ -1,0 +1,364 @@
+import { useEffect, useState } from "react";
+import { api } from "../../api";
+import { Confirm, Help, Toggle } from "../../components";
+import { PANEL_HELP } from "../../help";
+import { useLive } from "../../store";
+import { showDraft } from "./Scaled";
+
+/** A design (src/overlays/designs.ts): every overlay page is drawn in the one in use. */
+export interface Design {
+  id: string;
+  name: string;
+  colors: { accent: string; onAccent: string; money: string; onMoney: string; card: string; cardOpacity: number; text: string; muted: string; line: string };
+  fonts: { text: string; numbers: string; labels: string };
+  radius: number;
+  border: number;
+  alerts: { place: string; size: number; motion: string; label: boolean; icon: boolean; countUp: boolean };
+  words: Record<string, string>;
+}
+
+/** StreamCamels' own design (src/overlays/designs.ts DEFAULT_DESIGN); it cannot be changed, only copied. */
+export const STREAMCAMELS: Design = {
+  id: "streamcamels",
+  name: "StreamCamels",
+  colors: { accent: "#53fc18", onAccent: "#061a02", money: "#f5b53d", onMoney: "#241703", card: "#0d0f12", cardOpacity: 0.94, text: "#e6eaf0", muted: "#97a1ae", line: "#2f3540" },
+  fonts: { text: "inter", numbers: "space-grotesk", labels: "jetbrains-mono" },
+  radius: 12,
+  border: 1,
+  alerts: { place: "top", size: 1, motion: "drop", label: true, icon: true, countUp: true },
+  words: {},
+};
+const BUILTIN = [STREAMCAMELS];
+
+const FONTS: Array<[string, string]> = [
+  ["inter", "Inter"],
+  ["space-grotesk", "Space Grotesk"],
+  ["jetbrains-mono", "JetBrains Mono"],
+  ["montserrat", "Montserrat"],
+  ["poppins", "Poppins"],
+  ["rubik", "Rubik"],
+  ["bebas-neue", "Bebas Neue"],
+];
+const PLACES: Array<[string, string]> = [
+  ["top", "Top"],
+  ["top-left", "Top left"],
+  ["top-right", "Top right"],
+  ["center", "Middle"],
+  ["bottom", "Bottom"],
+  ["bottom-left", "Bottom left"],
+  ["bottom-right", "Bottom right"],
+];
+const MOTIONS: Array<[string, string]> = [
+  ["drop", "Drop"],
+  ["pop", "Pop"],
+  ["slide", "Slide"],
+  ["fade", "Fade"],
+  ["slam", "Slam"],
+  ["shutter", "Shutter"],
+  ["slice", "Slice"],
+  ["clank", "Drop and clank"],
+  ["stamp", "Stamp"],
+  ["build", "Build"],
+];
+const COLORS: Array<[keyof Design["colors"], string]> = [
+  ["accent", "Main colour"],
+  ["onAccent", "On the main colour"],
+  ["money", "Numbers and money"],
+  ["onMoney", "On numbers and money"],
+  ["card", "Cards"],
+  ["text", "Text"],
+  ["muted", "Second text"],
+  ["line", "Outline"],
+];
+/** The overlay words, grouped for the editor (by the start of their key). */
+const WORD_GROUPS: Array<[string, string]> = [
+  ["Alerts", "overlay.(follow|sub|gift|kicks|raid|reward|donation)"],
+  ["Goal bar", "overlay.goal"],
+  ["Song player", "overlay.song"],
+  ["Scene screens", "overlay.scene"],
+  ["Camera frame", "overlay.camera"],
+];
+
+const copyOf = (d: Design, name: string): Design => ({ ...structuredClone(d), id: `own-${Date.now().toString(36)}`, name: name.slice(0, 40) });
+
+function Swatches({ d }: { d: Design }) {
+  return (
+    <span className="design-swatches" aria-hidden="true">
+      {[d.colors.accent, d.colors.money, d.colors.card, d.colors.text].map((c, i) => (
+        <span key={i} style={{ background: c }} />
+      ))}
+    </span>
+  );
+}
+
+/** Stream → Overlays: pick the design the overlays are drawn in, copy one to make your own, and change everything in it. */
+export function DesignPanel({ onTest }: { onTest: () => void }) {
+  const { settings, notify } = useLive();
+  const o = settings?.overlays;
+  const own = o?.designs ?? [];
+  const inUse = o?.design ?? "streamcamels";
+  const [edit, setEdit] = useState<Design | null>(null);
+  const [lines, setLines] = useState<Record<string, string>>({});
+  const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    api<{ lines: Record<string, string> }>("/api/overlay/alerts")
+      .then((r) => setLines(r.lines ?? {}))
+      .catch(() => undefined);
+  }, []);
+  // The previews show the design being edited; leaving the editor shows the saved one again.
+  useEffect(() => {
+    showDraft(edit);
+  }, [edit]);
+  useEffect(() => () => showDraft(null), []);
+
+  const save = async (patch: Record<string, unknown>, done?: string) => {
+    try {
+      await api("/api/settings/overlays", { method: "PATCH", body: patch });
+      if (done) notify(done);
+      return true;
+    } catch (err) {
+      notify((err as Error).message, true);
+      return false;
+    }
+  };
+  const all = [...BUILTIN, ...own];
+  const change = (f: (d: Design) => void) =>
+    setEdit((d) => {
+      if (!d) return d;
+      const next = structuredClone(d);
+      f(next);
+      return next;
+    });
+
+  return (
+    <section className="panel panel-pad stack" aria-label="Design">
+      <div className="row" style={{ flexWrap: "wrap", gap: 12 }}>
+        <h2 className="section-title">
+          Design <Help entry={PANEL_HELP.designs} />
+        </h2>
+        <span className="spacer" />
+        <button type="button" className="btn small" disabled={own.length >= 30} onClick={() => setEdit(copyOf(all.find((d) => d.id === inUse) ?? STREAMCAMELS, "My design"))}>
+          New design
+        </button>
+      </div>
+      <div className="design-list">
+        {all.map((d) => {
+          const builtin = BUILTIN.some((b) => b.id === d.id);
+          return (
+            <div key={d.id} className={`design-tile${d.id === inUse ? " on" : ""}`}>
+              <Swatches d={d} />
+              <span className="design-name">{d.name}</span>
+              {d.id === inUse ? <span className="faint">In use</span> : null}
+              <span className="row" style={{ gap: 6 }}>
+                {d.id !== inUse ? (
+                  <button type="button" className="btn small" onClick={() => void save({ design: d.id }, `"${d.name}" is on stream now`)}>
+                    Use
+                  </button>
+                ) : null}
+                {builtin ? (
+                  <button type="button" className="btn small" disabled={own.length >= 30} onClick={() => setEdit(copyOf(d, `${d.name} copy`))}>
+                    Copy
+                  </button>
+                ) : (
+                  <button type="button" className="btn small" onClick={() => setEdit(structuredClone(d))}>
+                    Edit
+                  </button>
+                )}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+
+      {edit ? (
+        <form
+          className="design-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const list = own.some((d) => d.id === edit.id) ? own.map((d) => (d.id === edit.id ? edit : d)) : [...own, edit];
+            void save({ designs: list }, `"${edit.name}" saved`).then((ok) => ok && setEdit(null));
+          }}
+        >
+          <label className="editor-field full">
+            <span className="label">Name</span>
+            <input className="field" maxLength={40} required value={edit.name} onChange={(e) => change((d) => void (d.name = e.target.value))} />
+          </label>
+
+          <fieldset className="design-group full">
+            <legend className="label">Colours</legend>
+            <div className="design-colors">
+              {COLORS.map(([k, label]) => (
+                <label key={k} className="design-color">
+                  <input type="color" value={edit.colors[k] as string} onChange={(e) => change((d) => void ((d.colors[k] as string) = e.target.value))} />
+                  <span>{label}</span>
+                </label>
+              ))}
+            </div>
+            <label className="row" style={{ gap: 10 }}>
+              <span className="muted">Cards see-through</span>
+              <input type="range" className="slider grow" min={0} max={100} step={5} value={Math.round((1 - edit.colors.cardOpacity) * 100)} onChange={(e) => change((d) => void (d.colors.cardOpacity = 1 - Number(e.target.value) / 100))} />
+              <span className="mono" style={{ width: 44, textAlign: "right" }}>
+                {Math.round((1 - edit.colors.cardOpacity) * 100)}%
+              </span>
+            </label>
+          </fieldset>
+
+          <fieldset className="design-group">
+            <legend className="label">Fonts</legend>
+            {(
+              [
+                ["text", "Text"],
+                ["numbers", "Big numbers"],
+                ["labels", "Small labels"],
+              ] as Array<[keyof Design["fonts"], string]>
+            ).map(([k, label]) => (
+              <label key={k} className="row" style={{ justifyContent: "space-between" }}>
+                <span className="muted">{label}</span>
+                <select className="field compact" value={edit.fonts[k]} onChange={(e) => change((d) => void (d.fonts[k] = e.target.value))}>
+                  {FONTS.map(([v, l]) => (
+                    <option key={v} value={v}>
+                      {l}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          </fieldset>
+
+          <fieldset className="design-group">
+            <legend className="label">Shape</legend>
+            <label className="row" style={{ gap: 10 }}>
+              <span className="muted" style={{ width: 70 }}>
+                Corners
+              </span>
+              <input type="range" className="slider grow" min={0} max={32} value={edit.radius} onChange={(e) => change((d) => void (d.radius = Number(e.target.value)))} />
+              <span className="mono" style={{ width: 44, textAlign: "right" }}>
+                {edit.radius}px
+              </span>
+            </label>
+            <label className="row" style={{ gap: 10 }}>
+              <span className="muted" style={{ width: 70 }}>
+                Outline
+              </span>
+              <input type="range" className="slider grow" min={0} max={6} value={edit.border} onChange={(e) => change((d) => void (d.border = Number(e.target.value)))} />
+              <span className="mono" style={{ width: 44, textAlign: "right" }}>
+                {edit.border}px
+              </span>
+            </label>
+          </fieldset>
+
+          <fieldset className="design-group full">
+            <legend className="label">Alerts</legend>
+            <div className="row" style={{ flexWrap: "wrap", gap: 12 }}>
+              <label className="row" style={{ gap: 8 }}>
+                <span className="muted">Where</span>
+                <select className="field compact" value={edit.alerts.place} onChange={(e) => change((d) => void (d.alerts.place = e.target.value))}>
+                  {PLACES.map(([v, l]) => (
+                    <option key={v} value={v}>
+                      {l}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="row" style={{ gap: 8 }}>
+                <span className="muted">Size</span>
+                <input type="range" className="slider" style={{ width: 120 }} min={60} max={160} step={10} value={Math.round(edit.alerts.size * 100)} onChange={(e) => change((d) => void (d.alerts.size = Number(e.target.value) / 100))} />
+                <span className="mono">{Math.round(edit.alerts.size * 100)}%</span>
+              </label>
+              <label className="row" style={{ gap: 8 }}>
+                <span className="muted">Coming in and leaving</span>
+                <select className="field compact" value={edit.alerts.motion} onChange={(e) => change((d) => void (d.alerts.motion = e.target.value))}>
+                  {MOTIONS.map(([v, l]) => (
+                    <option key={v} value={v}>
+                      {l}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="row" style={{ flexWrap: "wrap", gap: 18 }}>
+              <span className="row" style={{ gap: 8 }}>
+                <Toggle checked={edit.alerts.label} onChange={(v) => change((d) => void (d.alerts.label = v))} label="" />
+                <span>Label</span>
+              </span>
+              <span className="row" style={{ gap: 8 }}>
+                <Toggle checked={edit.alerts.icon} onChange={(v) => change((d) => void (d.alerts.icon = v))} label="" />
+                <span>Icon</span>
+              </span>
+              <span className="row" style={{ gap: 8 }}>
+                <Toggle checked={edit.alerts.countUp} onChange={(v) => change((d) => void (d.alerts.countUp = v))} label="" />
+                <span>Amounts count up</span>
+              </span>
+              <span className="spacer" />
+              <button type="button" className="btn small" onClick={onTest}>
+                Test an alert
+              </button>
+            </div>
+          </fieldset>
+
+          <details className="design-group full">
+            <summary className="label">Words on stream{Object.keys(edit.words).length ? ` · ${Object.keys(edit.words).length} changed` : ""}</summary>
+            <span className="faint">Empty keeps the word in the chat language. Keep marks like {"{n}"} and {"{user}"}: they become the number or the name.</span>
+            {WORD_GROUPS.map(([group, re]) => {
+              const keys = Object.keys(lines).filter((k) => new RegExp(`^${re}\\.`).test(k));
+              if (!keys.length) return null;
+              return (
+                <div key={group} className="design-words">
+                  <span className="design-words-head">{group}</span>
+                  {keys.map((k) => (
+                    <input
+                      key={k}
+                      className="field"
+                      maxLength={120}
+                      aria-label={lines[k]}
+                      placeholder={lines[k]}
+                      value={edit.words[k] ?? ""}
+                      onChange={(e) =>
+                        change((d) => {
+                          if (e.target.value) d.words[k] = e.target.value;
+                          else delete d.words[k];
+                        })
+                      }
+                    />
+                  ))}
+                </div>
+              );
+            })}
+          </details>
+
+          <div className="row full" style={{ gap: 8 }}>
+            <button type="submit" className="btn primary">
+              Save design
+            </button>
+            <button type="button" className="btn" onClick={() => setEdit(null)}>
+              Cancel
+            </button>
+            <span className="spacer" />
+            {own.some((d) => d.id === edit.id) ? (
+              <button
+                type="button"
+                className="btn danger"
+                onClick={() => setDeleting(true)}
+              >
+                Delete
+              </button>
+            ) : null}
+          </div>
+        </form>
+      ) : null}
+      {deleting && edit ? (
+        <Confirm
+          title={`Delete "${edit.name}"?`}
+          text={inUse === edit.id ? "It is on stream now; StreamCamels' own design takes its place. This can't be undone." : "This can't be undone."}
+          action="Delete"
+          onCancel={() => setDeleting(false)}
+          onConfirm={() => {
+            setDeleting(false);
+            void save({ designs: own.filter((d) => d.id !== edit.id), ...(inUse === edit.id ? { design: "streamcamels" } : {}) }, `"${edit.name}" deleted`).then((ok) => ok && setEdit(null));
+          }}
+        />
+      ) : null}
+    </section>
+  );
+}

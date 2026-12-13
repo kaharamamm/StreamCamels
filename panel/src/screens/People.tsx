@@ -1,7 +1,7 @@
 import { PANEL_HELP } from "../help";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type ChatEntry } from "../api";
-import { Confirm, Header, cols, Help } from "../components";
+import { ChatText, Confirm, Header, cols, Help } from "../components";
 import { ago, thousands, timeOf } from "../format";
 import { useLive, useNow } from "../store";
 
@@ -418,7 +418,7 @@ function PersonCard({ userId, tz, now, onChanged, onClose }: { userId: number; t
                 {timeOf(c.at, tz)}
               </span>
               <span style={{ color: c.deleted ? "var(--faint)" : "var(--text-2)", textDecoration: c.deleted ? "line-through" : undefined, overflowWrap: "anywhere" }}>
-                {c.content}
+                <ChatText text={c.content} />
               </span>
             </span>
           ))

@@ -2,7 +2,7 @@ import { VoiceSettings } from "./settings/VoiceSettings";
 import { SongSettings } from "./settings/SongSettings";
 import { StreamSettings } from "./settings/StreamSettings";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "../api";
+import { api, type PreviewRate } from "../api";
 import { Confirm, Header, Toggle } from "../components";
 import { ago, CHAT_LANGUAGES, chatCommand, CURRENCIES, currencyName, HAND_WRITTEN, languageLabel, timeOf } from "../format";
 import { useChatLines } from "../lines";
@@ -454,6 +454,14 @@ export function Settings() {
               <Field label="Open OBS when StreamCamels starts" hint="Minimized to the tray. Closing OBS later leaves it closed.">
                 <Toggle checked={o.autoStart} onChange={(v) => obs.set({ autoStart: v })} label="" />
               </Field>
+              <Field label="Live picture in the panel" hint="On Overview and Stream. OBS makes each picture while you stream, so slower is lighter.">
+                <select className="field" style={{ width: 230 }} value={o.preview} onChange={(e) => obs.set({ preview: e.target.value as PreviewRate })}>
+                  <option value="smooth">Twice a second</option>
+                  <option value="normal">Once a second</option>
+                  <option value="slow">Every 3 seconds</option>
+                  <option value="scene">Only when the scene changes</option>
+                </select>
+              </Field>
               <Field label="OBS">
                 <OpenObsButton />
               </Field>
@@ -512,12 +520,15 @@ export function Settings() {
                 </span>
                 <SecretRow name="kickClientId" source={sys.secrets.kickClientId} onSaved={loadSys} />
                 <SecretRow name="kickClientSecret" source={sys.secrets.kickClientSecret} onSaved={loadSys} />
-                <div className="row">
+                <div className="row" style={{ flexWrap: "wrap" }}>
+                  <a className="btn" href="#/health">
+                    Health check
+                  </a>
                   <button type="button" className="btn" onClick={() => setRestart(true)}>
                     Restart CamelBot
                   </button>
                   <span className="faint" style={{ fontSize: 12 }}>
-                    For when something seems stuck. Settings on this page apply without a restart.
+                    Health check tests every part and repairs what it can. Settings on this page apply without a restart.
                   </span>
                 </div>
               </>

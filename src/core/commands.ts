@@ -29,7 +29,7 @@ export interface Command {
   en?: string;
   /** Other names, Turkish and English. Matching ignores case and Turkish diacritics. */
   aliases?: string[];
-  /** What it does, in English (the panel's Commands screen). */
+  /** What it does, in English (the panel's Bot Commands screen). */
   description: string;
   /** Lowest role allowed. Default: everyone. */
   minRole?: Role;
@@ -87,6 +87,8 @@ export interface Override {
   enabled: boolean;
   minRole?: Role | undefined;
   removed?: boolean | undefined;
+  /** Seconds between uses, instead of the command's own. */
+  cooldown?: number | undefined;
 }
 
 export class CommandRegistry {
@@ -180,7 +182,7 @@ export class CommandRegistry {
     const now = this.now();
     if (role !== "patron") {
       const userKey = `${cmd.name}:${message.sender.user_id}`;
-      const globalReady = (this.lastGlobal.get(cmd.name) ?? 0) + (cmd.cooldownSeconds ?? 0) * 1000 <= now;
+      const globalReady = (this.lastGlobal.get(cmd.name) ?? 0) + (o?.cooldown ?? cmd.cooldownSeconds ?? 0) * 1000 <= now;
       const userReady = (this.lastUser.get(userKey) ?? 0) + (cmd.userCooldownSeconds ?? 0) * 1000 <= now;
       if (!globalReady || !userReady) return "cooldown";
       this.lastGlobal.set(cmd.name, now);

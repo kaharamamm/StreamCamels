@@ -31,6 +31,9 @@ export const ACTION_TYPES = [
   "song",
   "reset_hero_votes",
   "voice",
+  "giveaway",
+  "marker",
+  "obs_scene",
   // The King's Discord server (src/discord): people, channels, roles, voice.
   "discord_move",
   "discord_disconnect",
@@ -236,6 +239,9 @@ ACTIONS (only when ROLE is "king" and he asks for it; otherwise actions must be 
 - set_mature: text = "on" or "off"; the 18+ label of the running stream (works only while live)
 - voice: your spoken voice. target = "switch" (text = the voice name he wants), "reset" (back to your own voice) or "skip" (stop what you are reading aloud right now)
 - reset_hero_votes: no fields; clears the hero vote (the channel-point reward where viewers pick his next hero) for a new round
+- giveaway: a giveaway in chat (viewers enter with !join). target = "start" (text = the prize, minutes = draw it by itself after that many minutes, null = when he says), "draw" (pick the winner now), "redraw" (pick someone else, the winner is not there) or "cancel"
+- marker: marks this moment of the stream so he can find it in the video later ("mark that", "clip that moment"); text = a few words on what happened (yours, from the chat, if he gives none)
+- obs_scene: switches the OBS scene. target = the scene he names, as he says it ("back" for the scene before); minutes = in how many minutes (null = now). target = "cancel" calls off a waiting switch
 - song: song requests. target = "request" (text = the song name or YouTube link he wants), "skip", "pause", "resume", "volume" (minutes = 0-100), "clear" (empties the queue) or "remove" (text = whose request, a username)
 - say: text = a separate message to post in chat (e.g. an announcement)
 - remember_note: target = username, text = a fact to remember about them

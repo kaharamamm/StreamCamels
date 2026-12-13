@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type PaidRule } from "../api";
-import { Header, Help, LinkDialog, Tile, Toggle } from "../components";
+import { ChatText, Header, Help, LinkDialog, Tile, Toggle } from "../components";
+import { chatPlain } from "../emotes";
 import { ago, cash, currencySign, thousands, timeOf } from "../format";
 import { PANEL_HELP } from "../help";
 import { useInChat } from "../lines";
@@ -385,8 +386,8 @@ function DonationRow({ r, tz, home, onRetry, onHandled }: { r: Row; tz: string |
         {r.sender}
       </span>
       <span className="mono c-amber num don-amount">{amountText(r, home)}</span>
-      <span className="don-msg" title={r.message}>
-        {r.message || <span className="faint">no message</span>}
+      <span className="don-msg" title={chatPlain(r.message)}>
+        {r.message ? <ChatText text={r.message} /> : <span className="faint">no message</span>}
       </span>
       <span className="don-did">
         {r.actions.map((a) => {

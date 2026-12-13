@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, type ActivityEntry, type ActivityKind } from "../api";
-import { Header } from "../components";
+import { ChatText, Header } from "../components";
 import { timeOf } from "../format";
 import { useLive } from "../store";
 
@@ -121,7 +121,7 @@ export function Activity() {
                 <span className="faint">{timeOf(a.at, tz, true)}</span>
                 <span className={`kind k-${a.kind}`}>{a.kind}</span>
                 <span className="text" style={open === a.id ? { whiteSpace: "normal" } : undefined}>
-                  {a.text}
+                  <ChatText text={a.text} />
                   {details.length && open !== a.id ? <span className="faint"> ▸</span> : null}
                 </span>
               </button>
@@ -130,7 +130,7 @@ export function Activity() {
                   {details.flatMap(([k, v]) => [
                     <span key={`${k}-k`}>{k}</span>,
                     <span key={`${k}-v`} style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-                      {v}
+                      <ChatText text={v} />
                     </span>,
                   ])}
                 </div>

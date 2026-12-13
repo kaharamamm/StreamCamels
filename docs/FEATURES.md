@@ -1,8 +1,7 @@
 # What StreamCamels does
 
 The full reference: how CamelBot behaves, every chat command and what each screen of the app does. The short version
-is in the [README](../README.md); every setting also has a "?" in the app, and the Help page lists all of it with a
-search.
+is in the [README](../README.md); every screen and setting also has a "?" in the app.
 
 ## How CamelBot behaves
 
@@ -57,6 +56,9 @@ search.
 | `!komut ekle/sil/liste` | mods | Custom commands; responses may use `{kullanici}`, `{hedef}`, `{sayac}` |
 | `!zamanlayıcı ekle <dk> <mesaj>` / `sil` / `liste` | mods | Repeating messages, only while live and after chat activity |
 | `!anket soru \| a \| b`, `!anketbitir` | mods | Polls; viewers vote by typing the number |
+| `!katil` (`!join`) | everyone | Enters the open giveaway (silent, once each) |
+| `!cekilis <ödül>` / `cek` / `yeniden` / `iptal` (`!giveaway`) | mods | Giveaway: open, draw, draw again, cancel |
+| `!isaret [not]` (`!mark`) | mods | Marks this moment of the stream (and a chapter in the recording) |
 | `!yasak ekle/tehdit/sil <ifade>`, `!yasak sayı` | mods | Banned phrases |
 | `!durum` | mods | AI model, today's spend, live status |
 | `!rank [hesap/arkadaş]` (`!mmr`, `!medal`) | everyone | Rank of the Dota account in use (OpenDota), with this stream's W/L; or a named account or friend |
@@ -66,6 +68,8 @@ search.
 | `!hesap` (`!dotabuff`) | everyone | The Dota account in use, with its Dotabuff link |
 
 Commands ignore case and Turkish diacritics (`!YARDIM` = `!yardım` = `!yardim`). The streamer is never hit by cooldowns.
+Each built-in command's wait between uses can be changed on Bot Commands; the streamer's own commands wait 5 s by
+default (changeable per command), so a burst of the same command gets one answer.
 Each command also answers to its English name (`!saat` = `!time`); chat and the panel show the chat language's name.
 
 ## Dota
@@ -88,6 +92,42 @@ Each command also answers to its English name (`!saat` = `!time`); chat and the 
   in Steam, keep Dota closed and press Apply; Undo puts that account's own settings back. One set is saved per PC.
 
 ## Stream extras
+
+- **Giveaways:** started from Bot Commands, chat (`!cekilis`) or an order, drawn by hand or after N minutes. Viewers
+  enter with `!katil`; subs can get 2–5× the chance and today's winners (12 h) are left out unless nobody else
+  entered; Draw again picks someone else. Kick does not let apps give channel points, so the prize is what the
+  streamer names. Recent winners show on Bot Commands.
+- **Stream markers:** Mark moment on the Stream screen, `!isaret` (mods) or "camelbot şunu işaretle". Saved with the
+  time into the stream; while OBS records it is also a chapter in the recording (Hybrid MP4). Stats → Markers lists
+  them with Copy as video chapters (YouTube's format) and remove.
+- **Goal bar:** a bar on stream (`/overlay/goal.html`, 640×150; a 96 px box gets the one-line bar) for new
+  followers, subs (own and gifted), KICKs, donations, Kick's active subs or a hand-set number, counted from each
+  stream's start or from when it was set. It shows the count in big numbers, who helped last and how many are left,
+  and flashes once when it fills. CamelBot says it in chat once when the goal is reached (can be switched off). Kick
+  gives apps no follower total, so a follower goal counts new follows.
+- **Scene screens:** full-screen pages for three OBS scenes (`/overlay/scene.html?s=starting|brb|ending`). Starting
+  soon: a countdown, the stream title and game, the latest follower and sub, the goal and chat. Be right back: "Back
+  in" with a countdown, your own line, the song playing (or the latest follower), how long you have been live and
+  chat. Ending: thanks, the next stream, this stream's new followers, subs (new and gifted), top gifter and the day's
+  supporters. A countdown starts when its scene comes on air (OBS tells the page) or from the panel. "Make the scene
+  in OBS" builds each scene with its page at the bottom, filling the canvas. When the Starting soon or Be right back
+  countdown ends, StreamCamels can switch OBS to a scene the streamer picks, after the page's short outro; it is off
+  until a scene is chosen.
+- **Designs:** every overlay page (alerts, chat box, song card, goal bar, scene screens, camera frame) is drawn in the
+  design in use: its colours, fonts (seven bundled: Inter, Space Grotesk, JetBrains Mono, Montserrat, Poppins, Rubik,
+  Bebas Neue), corners and outline, where alerts appear (seven places), their size and how they come in and leave (drop,
+  pop, slide, fade, slam, shutter, slice, drop and clank, stamp, build), label, icon and count-up on or off, and its own words in place of the chat-language ones. StreamCamels'
+  own design is the default; the streamer copies it to make as many of their own as they like (up to 30) and picks
+  one. While editing, the previews show the design before it is saved.
+- **Camera frame:** `/overlay/camera.html`, a frame with accent corners the camera shows through, alone or with a
+  strip under it that shows, in turn, what the streamer switches on: the song playing (alone while one plays, if
+  wanted), the latest follower and sub, the goal, the channel, or a line of their own. "Put it over my camera" adds
+  it over the camera in the current OBS scene, in the camera's size with room for the strip.
+- **Scene switching on order:** "camelbot mola sahnesine geç" (closest scene name), "5 dakika sonra" (up to 3 hours,
+  one waiting switch, cancelable), "sahneyi geri al" (the scene before).
+- **Reward effects:** a streamer's own channel-point reward can switch to a scene for a while, show or hide a source,
+  turn a filter on or off, or shake or zoom a source (it always undoes itself); effects play one at a time. When OBS
+  is closed the redemption is refunded and chat is told.
 
 - **Thanks in chat:** follows, subs, gifted subs and KICKs are thanked in character. A burst (a follow wave, a gift
   bomb) gets one line naming everyone. Settings → Thanks and recap: off, ready lines (free), mix (Claude writes the
@@ -112,12 +152,12 @@ Each command also answers to its English name (`!saat` = `!time`); chat and the 
   sesini değiştir". The streamer's own rewards either wait for them (Done / Give points back) or have CamelBot say a line.
   CamelBot creates them on Kick and accepts or refunds each redemption; Kick lets only the app that made a reward
   change it or settle its redemptions.
-- **CamelBot's voice:** its own ElevenLabs voice plus a menu of voices (designed on the Voice screen: describe it,
+- **CamelBot's voice:** its own ElevenLabs voice plus a menu of voices (designed on the Bot Voice screen: describe it,
   hear 3 samples, keep one). Viewers switch it with the "CamelBot'un sesini değiştir" reward, KICKs or a
   donation whose message has `!sesdeğiştir <voice>`, or one `!sesdeğiştir` after subscribing or gifting. A switch holds 5 minutes
   (paid switches wait their turn), each change is said aloud in the new voice, and it goes back to CamelBot's own voice
   when the stream ends. The streamer and mods switch it any time; the streamer skips what it is reading with `!stop tts` or
-  the Voice screen. Read-aloud text is checked against a separate read-aloud word list (Mod page), so chat swearing
+  the Bot Voice screen. Read-aloud text is checked against a separate read-aloud word list (Mod page), so chat swearing
   stays allowed but is never read aloud.
 - **Donations** (its own screen): BynoGame (listens like its OBS alert page, key read from the OBS source or a
   pasted alert link; Change link swaps it in CamelBot and in OBS; "Hide it in OBS" hides and stops BynoGame's own alert
@@ -158,8 +198,10 @@ Each command also answers to its English name (`!saat` = `!time`); chat and the 
   Blerp reward plays) for this stream, the last one, 7 or 30 days or everything, with the plain counts next to an
   estimate in the streamer's currency. Subs and KICKs use rates the streamer can change (dollars, at the European Central
   Bank's rate of the day); donations count at what arrived. Kick gives no history, so it starts from when CamelBot first ran.
-- **Help:** every screen, section and setting has a "?" with an explanation and examples, and the Help page lists
-  everything (orders, commands, Dota, screens, settings, problems) with a search.
+- **Help:** every screen, section and setting has a "?" with an explanation and examples. The Help page has the setup
+  guides, how people talk to CamelBot, your orders, the chat commands and problems, with a search.
+- **Footer:** under every page (in its flow, never over it): StreamCamels and its version, the licence and the
+  open-source licences (each opens to read), the code on GitHub, and MCVC Games · Ahmet Kadir Zengin.
 - **Setup guides:** everything set up on another site (the Kick app, the stream key, CamelBot as moderator, the
   Claude, ElevenLabs, Gemini, Groq and Steam keys, the Discord bot) step by step with pictures of each site, a button
   that opens the right page, copy buttons and a box to paste the key. Show me how opens one where it is needed (first
@@ -239,35 +281,38 @@ The StreamCamels window is CamelBot's control panel. It is served at **http://lo
 server refuses other host names, and every change needs the panel's own header, so other web pages cannot use it).
 Screens:
 - **Overview:** stream health from Kick and OBS, model, spend, moderation, Kick link, tokens per 5 minutes, activity,
-  live chat with a box to write as CamelBot, the AI-replies switch, title and category.
+  live chat with a box to write as yourself or as CamelBot, the AI-replies switch, title and category.
 - **Stream (OBS without opening OBS):** program preview (and preview in studio mode), Go live (Kick title and
   category first) / End stream, record and pause, replay buffer and Save clip, virtual camera, studio mode and
   transitions; scenes (switch, create, rename, delete, live thumbnails); sources (show/hide, lock, reorder, remove,
   add new or existing, Fit/Stretch/Center, each source's own settings such as browser URL, text, files, capture
   window or camera, filters on/off/add/remove, raw settings); full audio mixer (volume, mute, meters, monitoring,
-  delay, balance); OBS setup tab (profile, scene collection, canvas/output resolution and FPS, transition, output
-  and stats). Stays in OBS: dragging sources on the canvas, and encoder/bitrate in Advanced output mode (OBS does
-  not offer those remotely).
+  delay, balance); OBS setup tab: Set up OBS for Kick (measures the PC and upload, compares, makes the CamelBot
+  profile), encoder, video, audio, network and bitrate on the left; the stream server and key, StreamCamels in OBS
+  (the alerts page and the bitrate script, each with its repair), recording, profile, scenes and transition, and
+  OBS's stats on the right. Stays in OBS: dragging sources on the canvas.
 - **OBS opens by itself:** StreamCamels opens OBS (obs64.exe, minimized to the tray) once when it starts; a closed OBS
   stays closed until Open OBS (Overview's OBS tile, Stream, Settings → OBS, the tray menu). Without OBS on the PC the
   button is Download OBS.
-- **AI & usage:** model and effort pickers (apply to the next reply), daily limit, Gemini backup, cache hit, spend
+- **AI Usage:** model and effort pickers (apply to the next reply), daily limit, Gemini backup, cache hit, spend
   per day, cost per token kind and per purpose, recent calls, this month's spend.
 - **Moderation:** the rules with today's counts, the mod log (filters, search, unban / end timeout), who is timed
   out or banned now, banned words (blurred until hovered).
-- **Chat:** filters (to CamelBot, CamelBot, moderation, you), search, reply as CamelBot, delete, 10-minute timeout,
+- **Chat:** filters (to CamelBot, CamelBot, moderation, you), search, writing and replying from your own Kick account (or as CamelBot when picked), Kick emotes as pictures, delete, 10-minute timeout,
   ban (asks first), and a private "Talk to CamelBot" box whose orders run for real (destructive ones wait for "Do it").
 
-- **Stream → Overlays:** the on-stream alerts and chat box. Live previews (see-through, like in OBS), the look
-  (Control Room or Sand Banner), alert time and volume, each alert type on/off with its own sound (upload mp3/wav/ogg;
-  a placeholder chime until then) and a Test button, a Raid button (Kick does not tell bots about raids), recent
+- **Stream → Overlays:** the on-stream alerts and chat box. Live previews (see-through, like in OBS), alert time and volume, each alert type on/off with its own sound (StreamCamels' own sounds, made with
+  ElevenLabs, an uploaded mp3/wav/ogg, or one made right there with ElevenLabs from a description, with the
+  streamer's own key: listen to the takes, keep one), a big-donation sound of its own, and a Test button, a Raid button (Kick does not tell bots about raids), recent
   alerts with Replay and Skip, chat-box lines and how long a line stays, and "Add alerts / Add chat box" to put them
-  into the current OBS scene (or the URLs to add by hand).
+  into the current OBS scene (or the URLs to add by hand). The designs, the goal bar, the scene screens (one preview at
+  a time, countdowns, the Be right back line, the next stream, the bottom line, "Make the scene in OBS") and the camera
+  frame are on the same tab. A preview loads only while it is on screen.
 - **People:** everyone who chatted, with filters (regulars, new today, mods & VIPs, subs, strikes, remembered) and
   search. A person's card: role, first/last seen, messages, support (follows, subs, gifts, KICKs, rewards), timeout /
   ban / unban, what CamelBot remembers (nickname and facts, editable; Forget / Remember again), strikes (Forgive all),
   their mod record and recent messages.
-- **Commands:** your own commands (add, edit, rename, remove, who may use them, use counts), timed messages (add,
+- **Bot Commands:** your own commands (add, edit, rename, remove, who may use them, use counts), timed messages (add,
   edit, pause, remove; sent only while live), CamelBot's built-in commands (switch off, change who may use them,
   search), and a chat poll (start with 2–5 options, live counts, end now).
 - **Activity:** everything CamelBot did, live, by day; filter by kind, search, pause, open a line for its details,
@@ -287,21 +332,35 @@ Screens:
 - **Videos:** what plays, the video library (first frame, watch it here, play on stream, on/off, delete, add by
   drop), how viewers play them, media share (on/off, longest play, prices), Waiting for you (Approve, Preview,
   Reject; first on narrow screens), and the line shared with the sounds.
+- **Statistics:** average and peak viewers, chat messages, different chatters, new followers and subs for this stream,
+  the last one, 7 or 30 days or everything, compared with the stretch before; one stream's viewers and chat minute by
+  minute, or every stream's average and peak; the most active chatters; and Kick's own requirements for opening subs,
+  the verified tick and the partner program next to what CamelBot counted, with a link to Kick's Achievements page.
+- **Kick connection notice:** on every screen while Kick's events do not arrive (public address off, leading to another
+  program, or a sent message that never came back), with Connect again.
+- **Health check** (Settings → System, the tray icon, Overview's Kick link tile, the notice): tests every part that is
+  set up (Kick sign-in, Kick's event subscriptions, the public address and a test of it from the internet, CamelBot's
+  account and moderator rights, the kick.com login, OBS and the alerts page, the Claude key, Discord, the donation
+  services, channel-point rewards, the database and settings) and gives each problem its repair: a button when
+  StreamCamels can do it, Fix all for every one, or a link where only the streamer can (signing in, Anthropic
+  billing). It also runs by itself every ten minutes; a problem found twice in a row shows a notice on every screen.
 - **Earnings:** the total estimate and counts for the chosen range, the trend chart, the best hours and days, and
   the rates used for the estimate.
 - **Discord:** setup (bot token, Invite CamelBot, the server, your Discord account, a warning when its role is not on
   top), voice (join where you are or any channel, leave, who is in which channel, listening, listens to everyone or
   only you, the Groq key), the live message, talking and moderation switches, and the Kick sub role with the linked
   accounts (unlink).
-- **Help:** the setup guides, and everything CamelBot does, with examples and a search; the same texts as the "?"
-  buttons.
+- **Help:** the setup guides, talking to CamelBot, your orders, the chat commands and problems, with a search.
 
 Open screens update by themselves when chat, an order or kick.com changes their data. Narrow windows work: below
 760 px tables drop their less important columns and settings stack; below 640 px the menu becomes a bar on top.
 
 The overlays are pages CamelBot serves for OBS browser sources: `http://localhost:3000/overlay/alerts.html`
 (1920×1080, also plays the read-aloud reward), `http://localhost:3000/overlay/chat.html` (480×820) and
-`http://localhost:3000/overlay/songs.html` (480×380, the song player). Their on-stream text is in the chat language.
+`http://localhost:3000/overlay/songs.html` (480×380, the song player), `http://localhost:3000/overlay/goal.html`
+(640×150, the goal bar), `http://localhost:3000/overlay/scene.html?s=starting`, `?s=brb`, `?s=ending` (1920×1080,
+the scene screens) and `http://localhost:3000/overlay/camera.html` (the camera's size, 64 px taller for the strip).
+Their on-stream text is in the chat language, unless the design in use has its own words.
 
 Settings changed in the panel are stored in the database and apply at once; keys and the OBS password are stored
 encrypted and never sent back to the panel. CamelBot connects to OBS's built-in WebSocket server (127.0.0.1:4455).

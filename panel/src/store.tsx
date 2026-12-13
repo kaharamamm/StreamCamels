@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api, type ActivityEntry, type ChatEntry, type LiveView, type ObsSnapshot, type Settings } from "./api";
+import { api, type ActivityEntry, type ChatEntry, type HealthSummary, type LinkView, type LiveView, type ObsSnapshot, type Settings } from "./api";
 import type { AppInfo } from "../../src/core/appLink";
 
 /** The desktop app's state (updates, channels); inApp false in a browser or without the app. */
@@ -20,6 +20,10 @@ interface LiveData {
   /** The live connection to CamelBot is open. */
   online: boolean;
   live: LiveView | null;
+  link: LinkView | null;
+  /** What the health check found broken (every screen's notice). */
+  health: HealthSummary | null;
+  setHealth(s: HealthSummary): void;
   obs: ObsSnapshot | null;
   settings: Settings | null;
   app: AppState | null;
@@ -34,14 +38,16 @@ interface LiveData {
   seed(chat: ChatEntry[], activity: ActivityEntry[]): void;
 }
 
-export type ChangeTopic = "commands" | "people" | "moderation" | "songs" | "rewards" | "voice" | "donations" | "sounds" | "lines" | "discord" | "events";
-const NO_CHANGES: Record<ChangeTopic, number> = { commands: 0, people: 0, moderation: 0, songs: 0, rewards: 0, voice: 0, donations: 0, sounds: 0, lines: 0, discord: 0, events: 0 };
+export type ChangeTopic = "commands" | "people" | "moderation" | "songs" | "rewards" | "voice" | "donations" | "sounds" | "lines" | "discord" | "events" | "stats" | "giveaway";
+const NO_CHANGES: Record<ChangeTopic, number> = { commands: 0, people: 0, moderation: 0, songs: 0, rewards: 0, voice: 0, donations: 0, sounds: 0, lines: 0, discord: 0, events: 0, stats: 0, giveaway: 0 };
 
 const Ctx = createContext<LiveData | null>(null);
 
 export function LiveProvider({ children }: { children: ReactNode }) {
   const [online, setOnline] = useState(false);
   const [live, setLive] = useState<LiveView | null>(null);
+  const [link, setLink] = useState<LinkView | null>(null);
+  const [health, setHealth] = useState<HealthSummary | null>(null);
   const [obs, setObs] = useState<ObsSnapshot | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [app, setApp] = useState<AppState | null>(null);
@@ -75,13 +81,17 @@ export function LiveProvider({ children }: { children: ReactNode }) {
           /* a broken frame is skipped */
         }
       });
-    on<{ live: LiveView; obs: ObsSnapshot; settings: Settings; system?: PcSystem }>("hello", (h) => {
+    on<{ live: LiveView; link?: LinkView; health?: HealthSummary; obs: ObsSnapshot; settings: Settings; system?: PcSystem }>("hello", (h) => {
       setLive(h.live);
+      setLink(h.link ?? null);
+      setHealth(h.health ?? null);
       setObs(h.obs);
       setSettings(h.settings);
       setSystem(h.system === "linux" ? "linux" : "windows");
     });
     on<LiveView>("live", setLive);
+    on<LinkView>("link", setLink);
+    on<HealthSummary>("health", setHealth);
     on<ObsSnapshot>("obs", setObs);
     on<Settings>("settings", setSettings);
     on<{ change: "add" | "update"; entry: ChatEntry }>("chat", ({ change, entry }) =>
@@ -105,8 +115,8 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   }, [app, notify]);
 
   const value = useMemo(
-    () => ({ online, live, obs, settings, app, system, chat, activity, toasts, notify, seed, changed }),
-    [online, live, obs, settings, app, system, chat, activity, toasts, notify, seed, changed],
+    () => ({ online, live, link, health, setHealth, obs, settings, app, system, chat, activity, toasts, notify, seed, changed }),
+    [online, live, link, health, obs, settings, app, system, chat, activity, toasts, notify, seed, changed],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

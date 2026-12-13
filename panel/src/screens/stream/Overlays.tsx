@@ -1,10 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { api, type ObsSnapshot } from "../../api";
-import { Toggle, cols } from "../../components";
+import { Help, Toggle, cols } from "../../components";
+import { PANEL_HELP } from "../../help";
 import { useLive } from "../../store";
+import { GoalPanel } from "./GoalPanel";
+import { CameraPanel } from "./CameraPanel";
+import { DesignPanel } from "./DesignPanel";
+import { Scaled } from "./Scaled";
+import { ScenePanel } from "./ScenePanel";
+import { SoundMaker } from "./SoundMaker";
 
 type AlertType = "follow" | "sub" | "gift" | "kicks" | "raid" | "reward" | "donation";
-const TYPES: Array<[AlertType, string]> = [
+/** Each alert, and the big donation (its own sound; on and off with donations). */
+type SoundKey = AlertType | "donation_big";
+const TYPES: Array<[SoundKey, string]> = [
   ["follow", "Follow"],
   ["sub", "Sub (new or renewed)"],
   ["gift", "Gifted subs"],
@@ -12,37 +21,21 @@ const TYPES: Array<[AlertType, string]> = [
   ["raid", "Raid"],
   ["reward", "Channel-point reward"],
   ["donation", "Donation"],
+  ["donation_big", "Big donation"],
 ];
-
-/** A page scaled down to fit its box, like OBS shows it (transparent over a dark stage). */
-function Scaled({ src, width, height, title }: { src: string; width: number; height: number; title: string }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(0.3);
-  useEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setScale(el.clientWidth / width));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [width]);
-  return (
-    <div ref={box} className="overlay-preview" style={{ aspectRatio: `${width} / ${height}` }}>
-      <iframe title={title} src={src} width={width} height={height} style={{ transform: `scale(${scale})` }} />
-    </div>
-  );
-}
 
 /** Alerts and chat box on stream: look, sounds, tests, raid, and putting them into OBS. */
 export function Overlays({ obs }: { obs: ObsSnapshot | null }) {
   const { settings, notify } = useLive();
   const o = settings?.overlays;
-  const [urls, setUrls] = useState<{ alerts: string; chat: string } | null>(null);
+  const [urls, setUrls] = useState<{ alerts: string; chat: string; goal: string; camera: string } | null>(null);
+  const [making, setMaking] = useState<SoundKey | null>(null);
   const [raider, setRaider] = useState("");
   const [viewers, setViewers] = useState("");
-  const files = useRef<Partial<Record<AlertType, HTMLInputElement | null>>>({});
+  const files = useRef<Partial<Record<SoundKey, HTMLInputElement | null>>>({});
 
   const load = useCallback(() => {
-    api<{ urls: { alerts: string; chat: string } }>("/api/overlay/alerts")
+    api<{ urls: { alerts: string; chat: string; goal: string; camera: string } }>("/api/overlay/alerts")
       .then((r) => setUrls(r.urls))
       .catch(() => undefined);
   }, []);
@@ -66,7 +59,7 @@ export function Overlays({ obs }: { obs: ObsSnapshot | null }) {
       notify((err as Error).message, true);
     }
   };
-  const upload = (type: AlertType, file: File) => {
+  const upload = (type: SoundKey, file: File) => {
     if (file.size > 5 * 1024 * 1024) return notify("The file must be under 5 MB", true);
     const reader = new FileReader();
     reader.onload = () => {
@@ -81,17 +74,9 @@ export function Overlays({ obs }: { obs: ObsSnapshot | null }) {
   return (
     <div className="split">
       <div className="col-main">
-        <section className="panel panel-pad stack" aria-label="Look">
+        <section className="panel panel-pad stack" aria-label="On stream">
           <div className="row" style={{ flexWrap: "wrap", gap: 12 }}>
-            <h2 className="section-title">Look on stream</h2>
-            <div className="seg" role="group" aria-label="Overlay look">
-              <button type="button" aria-pressed={o?.theme !== "sand-banner"} onClick={() => void set({ theme: "control-room" })}>
-                Control Room
-              </button>
-              <button type="button" aria-pressed={o?.theme === "sand-banner"} onClick={() => void set({ theme: "sand-banner" })}>
-                Sand Banner
-              </button>
-            </div>
+            <h2 className="section-title">On stream</h2>
             <span className="spacer" />
             <label className="row" style={{ gap: 8 }}>
               <span className="muted">Alert time</span>
@@ -120,20 +105,27 @@ export function Overlays({ obs }: { obs: ObsSnapshot | null }) {
           </div>
         </section>
 
+        <DesignPanel onTest={() => void post("/api/overlay/test", { type: "kicks" })} />
+
         <section className="panel" aria-label="Alerts">
-          <div className="table-head" style={cols("minmax(0,1.2fr) 70px minmax(0,1.4fr) auto")}>
+          <div className="table-head" style={cols("minmax(0,1.2fr) 70px minmax(0,1.4fr) auto", "minmax(0,1fr) 56px auto")}>
             <span>Alert</span>
             <span>On</span>
-            <span>Sound</span>
+            <span className="wide-only">
+              Sound <Help entry={PANEL_HELP.alertSounds} />
+            </span>
             <span />
           </div>
-          {TYPES.map(([type, label]) => (
-            <div key={type} className="table-row" style={cols("minmax(0,1.2fr) 70px minmax(0,1.4fr) auto")}>
+          {TYPES.map(([type, label]) => {
+            const alert: AlertType = type === "donation_big" ? "donation" : type;
+            return (
+            <Fragment key={type}>
+            <div className="table-row" style={cols("minmax(0,1.2fr) 70px minmax(0,1.4fr) auto", "minmax(0,1fr) 56px auto")}>
               <span style={{ fontWeight: 600 }}>{label}</span>
-              <Toggle checked={o?.types[type] ?? true} onChange={(v) => void set({ types: { ...(o?.types ?? {}), [type]: v } })} label="" />
-              <span className="row" style={{ gap: 6, minWidth: 0 }}>
+              {type === "donation_big" ? <span /> : <Toggle checked={o?.types[alert] ?? true} onChange={(v) => void set({ types: { ...(o?.types ?? {}), [alert]: v } })} label="" />}
+              <span className="row sound-cell" style={{ gap: 6, minWidth: 0 }}>
                 <span className={o?.sounds[type] ? "mono" : "faint"} style={{ fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {o?.sounds[type] ?? "placeholder chime"}
+                  {o?.sounds[type] ?? "StreamCamels sound"}
                 </span>
                 <input
                   ref={(el) => {
@@ -152,18 +144,30 @@ export function Overlays({ obs }: { obs: ObsSnapshot | null }) {
                 <button type="button" className="btn small" onClick={() => files.current[type]?.click()}>
                   Upload
                 </button>
+                <button type="button" className="btn small" aria-expanded={making === type} onClick={() => setMaking(making === type ? null : type)}>
+                  Make
+                </button>
                 {o?.sounds[type] ? (
-                  <button type="button" className="link-btn" aria-label={`Back to the placeholder for ${label}`} onClick={() => void post("/api/overlay/sound/remove", { type }, "Back to the placeholder chime")}>
+                  <button type="button" className="link-btn" aria-label={`Back to StreamCamels' sound for ${label}`} onClick={() => void post("/api/overlay/sound/remove", { type }, "Back to StreamCamels' own sound")}>
                     ×
                   </button>
                 ) : null}
               </span>
-              <button type="button" className="btn small" disabled={o ? !o.types[type] : false} onClick={() => void post("/api/overlay/test", { type })}>
+              <button type="button" className="btn small" disabled={o ? !o.types[alert] : false} onClick={() => void post("/api/overlay/test", { type: alert, big: type === "donation_big" })}>
                 Test
               </button>
             </div>
-          ))}
+            {making === type ? <SoundMaker type={type} label={label} onClose={() => setMaking(null)} /> : null}
+            </Fragment>
+            );
+          })}
         </section>
+
+        <GoalPanel preview={<Scaled src="/overlay/goal.html" width={640} height={150} title="Goal bar preview" />} />
+
+        <ScenePanel obs={obs} preview={(src, title) => <Scaled src={src} width={1920} height={1080} title={title} />} />
+
+        <CameraPanel obs={obs} />
       </div>
 
       <div className="col-side">
@@ -177,10 +181,13 @@ export function Overlays({ obs }: { obs: ObsSnapshot | null }) {
             <button type="button" className="btn" disabled={!obs?.connected || inScene.has("CamelBot chat")} onClick={() => void post("/api/overlay/add-to-obs", { kind: "chat" }, "Chat box added to OBS")}>
               {inScene.has("CamelBot chat") ? "Chat box is in this scene" : "Add chat box"}
             </button>
+            <button type="button" className="btn" disabled={!obs?.connected || inScene.has("CamelBot goal")} onClick={() => void post("/api/overlay/add-to-obs", { kind: "goal" }, "Goal bar added to OBS")}>
+              {inScene.has("CamelBot goal") ? "Goal bar is in this scene" : "Add goal bar"}
+            </button>
           </div>
           {urls ? (
             <span className="faint" style={{ fontSize: 12, overflowWrap: "anywhere" }}>
-              Or add a Browser source by hand: <span className="mono">{urls.alerts}</span> (1920×1080), <span className="mono">{urls.chat}</span> (480×820).
+              Or add a Browser source by hand: <span className="mono">{urls.alerts}</span> (1920×1080), <span className="mono">{urls.chat}</span> (480×820), <span className="mono">{urls.goal}</span> (640×150), <span className="mono">{urls.camera}</span> (your camera's size, 64 px taller for the strip). The scene screens and the camera frame have their own buttons below.
             </span>
           ) : null}
         </section>

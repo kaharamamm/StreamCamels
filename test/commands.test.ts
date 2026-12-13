@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { CommandRegistry, parseCommand, type Plugin } from "../src/core/commands.js";
 import { silentLogger } from "../src/logger.js";
 import { corePlugin } from "../src/plugins/core.js";
+import { CustomCommands, customCommandsPlugin } from "../src/plugins/customCommands.js";
+import { openDatabase } from "../src/db/database.js";
 import { chatMessage } from "./helpers.js";
 
 function io() {
@@ -87,6 +89,51 @@ describe("CommandRegistry", () => {
     expect(await reg.dispatch(chatMessage({ content: "!zar" }), "viewer", io())).toBe("ran");
     expect(run).toHaveBeenCalledTimes(1);
     expect(custom).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the wait the streamer picked for a built-in command", async () => {
+    let now = 1_000_000;
+    const reg = new CommandRegistry(silentLogger(), () => now);
+    reg.register({ name: "t", commands: [{ name: "slow", description: "", cooldownSeconds: 10, run: vi.fn() }] });
+    let overrides: Record<string, { enabled: boolean; cooldown?: number }> = { slow: { enabled: true, cooldown: 0 } };
+    reg.setOverrides(() => overrides);
+    expect(await reg.dispatch(chatMessage({ content: "!slow", senderId: 3 }), "viewer", io())).toBe("ran");
+    expect(await reg.dispatch(chatMessage({ content: "!slow", senderId: 4 }), "viewer", io())).toBe("ran");
+    overrides = { slow: { enabled: true, cooldown: 60 } };
+    now += 30_000;
+    expect(await reg.dispatch(chatMessage({ content: "!slow", senderId: 5 }), "viewer", io())).toBe("cooldown");
+    now += 30_000;
+    expect(await reg.dispatch(chatMessage({ content: "!slow", senderId: 5 }), "viewer", io())).toBe("ran");
+  });
+
+  it("makes your own commands wait between uses, except for the streamer", async () => {
+    let now = 1_000_000;
+    const db = openDatabase(":memory:");
+    const store = new CustomCommands(db, () => now);
+    const reg = new CommandRegistry(silentLogger(), () => now);
+    reg.register(customCommandsPlugin(store, reg));
+    store.set("discord", "discord.gg/example", "you");
+    expect(store.get("discord")?.cooldown).toBe(5);
+
+    const a = io();
+    expect(await reg.dispatch(chatMessage({ content: "!discord", senderId: 3 }), "viewer", a)).toBe("ran");
+    const b = io();
+    expect(await reg.dispatch(chatMessage({ content: "!discord", senderId: 4 }), "viewer", b)).toBe("ran");
+    expect(a.say).toHaveBeenCalledTimes(1);
+    expect(b.say).not.toHaveBeenCalled();
+    const boss = io();
+    await reg.dispatch(chatMessage({ content: "!discord", senderId: 1001 }), "patron", boss);
+    expect(boss.say).toHaveBeenCalledTimes(1);
+    now += 5_000;
+    const c = io();
+    await reg.dispatch(chatMessage({ content: "!discord", senderId: 4 }), "viewer", c);
+    expect(c.say).toHaveBeenCalledTimes(1);
+
+    // An edit from chat keeps the wait; the panel can change it.
+    store.set("discord", "discord.gg/other", "mod");
+    expect(store.get("discord")?.cooldown).toBe(5);
+    store.set("discord", "discord.gg/other", "you", "viewer", 0);
+    expect(store.get("discord")?.cooldown).toBe(0);
   });
 
   it("refuses duplicate command names across plugins", () => {

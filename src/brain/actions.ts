@@ -56,6 +56,12 @@ export interface ExecutorDeps {
   songs?: (what: string, text: string | null, value: number | null) => Promise<string | undefined>;
   /** CamelBot's voice: switch, back to its own, or skip what it is reading aloud. Returns a problem to tell the King. */
   voice?: (what: string, name: string | null) => Promise<string | undefined>;
+  /** Giveaways in chat (start, draw, redraw, cancel). Returns a problem to tell the King, if any. */
+  giveaway?: (what: "start" | "draw" | "redraw" | "cancel", prize: string, minutes: number) => Promise<string | undefined>;
+  /** Marks this moment of the stream. Returns what to tell the King. */
+  marker?: (note: string) => Promise<string | undefined>;
+  /** Switches the OBS scene (now, or in `minutes`), "back", or "cancel". Returns what to tell the King, if anything. */
+  scene?: (name: string, minutes: number) => Promise<string | undefined>;
   /** Clears the hero vote (the "Pick a hero" reward). */
   resetHeroVotes?: () => void;
   /** Deletes a user's latest chat messages. Returns how many were deleted. */
@@ -327,6 +333,20 @@ export class ActionExecutor {
         case "voice": {
           if (!this.d.voice) return this.say("king.notSetUp", { what: t("king.feature.voice") });
           return this.d.voice(foldTr(a.target ?? ""), a.text?.trim() || null);
+        }
+        case "giveaway": {
+          if (!this.d.giveaway) return this.say("king.notSetUp", { what: t("king.feature.giveaway") });
+          const w = foldTr(a.target ?? "start");
+          const what = /redraw|reroll|yeniden|tekrar/.test(w) ? "redraw" : /draw|cek|bitir/.test(w) ? "draw" : /cancel|iptal/.test(w) ? "cancel" : "start";
+          return this.d.giveaway(what, stripEmotes(a.text ?? ""), Math.max(0, a.minutes ?? 0));
+        }
+        case "marker": {
+          if (!this.d.marker) return this.say("king.notSetUp", { what: t("king.feature.markers") });
+          return this.d.marker(stripEmotes(a.text ?? ""));
+        }
+        case "obs_scene": {
+          if (!this.d.scene) return this.say("king.notSetUp", { what: t("king.feature.obs") });
+          return this.d.scene((a.target ?? "").trim(), Math.max(0, a.minutes ?? 0));
         }
         case "reset_hero_votes": {
           if (!this.d.resetHeroVotes) return this.say("king.notSetUp", { what: t("king.feature.heroVotes") });

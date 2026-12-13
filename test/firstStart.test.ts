@@ -4,7 +4,8 @@ import { CamelBot } from "../src/app.js";
 import { openDatabase } from "../src/db/database.js";
 import { silentLogger } from "../src/logger.js";
 import { type LoginResult, SiteSetup } from "../src/kick/siteLogin.js";
-import { type CommandResult, funnelServes, linkIn, registerSetup, tunnelState } from "../src/panel/setup.js";
+import { type CommandResult, funnelPort, linkIn, tunnelState } from "../src/kick/tunnel.js";
+import { registerSetup } from "../src/panel/setup.js";
 import { SecretStore } from "../src/settings/settings.js";
 import { SecretBox } from "../src/util/secretBox.js";
 import { FakeFetch, testConfig } from "./helpers.js";
@@ -31,18 +32,18 @@ function fakeTailscale(state: { status: string | null; funnel: string; turnOn?: 
 
 describe("Tailscale state", () => {
   it("tells not installed, signed out and running apart", async () => {
-    expect(await tunnelState(fakeTailscale({ status: null, funnel: "" }).run, 3001)).toEqual({ installed: false, running: false, host: null, allowed: false, funnel: false });
+    expect(await tunnelState(fakeTailscale({ status: null, funnel: "" }).run, 3001)).toEqual({ installed: false, running: false, host: null, allowed: false, funnel: false, port: null });
     expect((await tunnelState(fakeTailscale({ status: "Logged out.", funnel: "" }).run, 3001)).running).toBe(false);
     const on = await tunnelState(fakeTailscale({ status: status(), funnel: funnelOn(3001) }).run, 3001);
-    expect(on).toEqual({ installed: true, running: true, host: HOST, allowed: true, funnel: true });
+    expect(on).toEqual({ installed: true, running: true, host: HOST, allowed: true, funnel: true, port: 3001 });
   });
 
   it("counts Funnel only when it goes to CamelBot's webhook port", () => {
-    expect(funnelServes(funnelOn(3001), HOST, 3001)).toBe(true);
+    expect(funnelPort(funnelOn(3001), HOST)).toBe(3001);
     // Funnel on, but for another program (or another CamelBot on other ports).
-    expect(funnelServes(funnelOn(3001), HOST, 3101)).toBe(false);
-    expect(funnelServes(JSON.stringify({ Web: JSON.parse(funnelOn(3001)).Web }), HOST, 3001)).toBe(false);
-    expect(funnelServes("not json", HOST, 3001)).toBe(false);
+    expect(funnelPort(funnelOn(3101), HOST)).toBe(3101);
+    expect(funnelPort(JSON.stringify({ Web: JSON.parse(funnelOn(3001)).Web }), HOST)).toBeNull();
+    expect(funnelPort("not json", HOST)).toBeNull();
   });
 
   it("finds the page where the tailnet allows Funnel", () => {
@@ -57,7 +58,7 @@ describe("first-start screen", () => {
   const server = (t: ReturnType<typeof fakeTailscale>, accounts = { streamer: null as string | null, bot: null as string | null, channel: "" }, obsInstalled = false) => {
     const app = Fastify();
     const secrets = new SecretStore(openDatabase(":memory:"), new SecretBox("k".repeat(40)), {});
-    registerSetup(app, { secrets, accounts: () => accounts, publicPort: 3001, redirectUri: "http://localhost:3000/callback", tailscale: t.run, obsInstalled: async () => obsInstalled });
+    registerSetup(app, { secrets, accounts: () => accounts, botModerator: () => null, main: true, publicPort: 3001, redirectUri: "http://localhost:3000/callback", tailscale: t.run, obsInstalled: async () => obsInstalled });
     return { app, secrets };
   };
 
@@ -117,7 +118,7 @@ describe("first-start screen", () => {
     const secrets = new SecretStore(openDatabase(":memory:"), new SecretBox("k".repeat(40)), {});
     const denied = "sending serve config: Access denied: serve config denied\n\nUse 'sudo tailscale funnel 3001' or 'sudo tailscale set --operator=$USER' to not require root.\n";
     const t = fakeTailscale({ status: status(), funnel: "{}", turnOn: () => ({ code: 1, stdout: "", stderr: denied }) });
-    registerSetup(app, { secrets, accounts: () => ({ streamer: null, bot: null, channel: "" }), publicPort: 3001, redirectUri: "http://localhost:3000/callback", tailscale: t.run, platform: "linux" });
+    registerSetup(app, { secrets, accounts: () => ({ streamer: null, bot: null, channel: "" }), botModerator: () => null, main: true, publicPort: 3001, redirectUri: "http://localhost:3000/callback", tailscale: t.run, platform: "linux" });
     const res = await app.inject({ method: "POST", url: "/api/setup/funnel" });
     expect(res.statusCode).toBe(409);
     expect(res.json()).toMatchObject({ command: "sudo tailscale set --operator=$USER" });

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type CustomReward, type RewardConfig } from "../api";
-import { Confirm, Header, Help, Tile, Toggle } from "../components";
+import { api, type CustomReward, type RewardConfig, type RewardEffect } from "../api";
+import { EffectEditor, NO_EFFECT, effectText } from "./EffectEditor";
+import { ChatText, Confirm, Header, Help, Tile, Toggle } from "../components";
 import { thousands, timeOf } from "../format";
 import { PANEL_HELP } from "../help";
 import { useLive } from "../store";
@@ -68,7 +69,7 @@ const WHAT: Record<Kind, [string, string]> = {
 };
 /** Where a built-in reward that waits for something gets it. */
 const NEEDS: Partial<Record<Kind, [string, string, string]>> = { sound: ["Waiting for a sound", "#/sounds", "Sounds screen"], video: ["Waiting for a video", "#/videos", "Videos screen"] };
-const needs = (k: string | null): [string, string, string] => (isKind(k) ? NEEDS[k] : undefined) ?? ["Waiting for a voice", "#/voice", "Voice screen"];
+const needs = (k: string | null): [string, string, string] => (isKind(k) ? NEEDS[k] : undefined) ?? ["Waiting for a voice", "#/voice", "Bot Voice screen"];
 
 const SWATCHES: Array<[string, string]> = [
   ["Green", "#53fc18"],
@@ -86,8 +87,9 @@ interface Draft {
   color: string;
   cost: number;
   input: boolean;
-  action: "manual" | "say";
+  action: "manual" | "say" | "effect";
   text: string;
+  effect: RewardEffect;
   enabled: boolean;
   paused: boolean;
   maxChars: number;
@@ -186,6 +188,7 @@ export function Points() {
         input: true,
         action: "manual",
         text: "",
+        effect: NO_EFFECT,
         enabled: c.enabled,
         paused: c.paused === true,
         maxChars: cfg.tts.maxChars,
@@ -193,7 +196,7 @@ export function Points() {
     } else {
       const c = cfg.custom.find((x) => x.id === r.key);
       if (!c) return;
-      setDraft({ ...c, key: c.id, isNew: false, color: c.color.toLowerCase(), maxChars: 0 });
+      setDraft({ ...c, effect: c.effect ?? NO_EFFECT, key: c.id, isNew: false, color: c.color.toLowerCase(), maxChars: 0 });
     }
   };
 
@@ -209,6 +212,7 @@ export function Points() {
       input: false,
       action: "manual",
       text: "",
+      effect: NO_EFFECT,
       enabled: true,
       paused: false,
       maxChars: 0,
@@ -240,6 +244,7 @@ export function Points() {
       if (ok && draft.key === "tts" && cfg && draft.maxChars !== cfg.tts.maxChars) await api("/api/settings/rewards", { method: "PATCH", body: { tts: { ...cfg.tts, maxChars: draft.maxChars } } });
     } else {
       if (draft.action === "say" && !draft.text.trim()) return notify("Write what CamelBot says", true);
+      if (draft.action === "effect" && (!draft.effect.target || (draft.effect.kind === "filter" && !draft.effect.filter))) return notify("Choose what the effect acts on", true);
       const c: CustomReward = {
         id: draft.key,
         title,
@@ -249,6 +254,7 @@ export function Points() {
         input: draft.input,
         action: draft.action,
         text: draft.text.trim(),
+        effect: draft.effect,
         enabled: draft.enabled,
         paused: draft.paused,
       };
@@ -468,7 +474,9 @@ function RewardCard({
     : customAction
       ? customAction.action === "say"
         ? `CamelBot says: ${customAction.text}`
-        : "Waits for you: mark it done or give the points back"
+        : customAction.action === "effect"
+          ? `On stream: ${effectText(customAction.effect)}`
+          : "Waits for you: mark it done or give the points back"
       : r.description;
   let state: [string, string];
   if (r.leftover) state = ["Not used", "c-amber"];
@@ -619,6 +627,7 @@ function RewardEditor({
                 options={[
                   ["manual", "It waits for me"],
                   ["say", "CamelBot says a line"],
+                  ["effect", "An effect on stream"],
                 ]}
               />
             </span>
@@ -632,6 +641,7 @@ function RewardEditor({
               <input className="field" value={draft.text} maxLength={300} placeholder="{user} selamını aldım, Kral'a iletiyorum!" onChange={(e) => set({ text: e.target.value })} />
             </label>
           ) : null}
+          {!kind && draft.action === "effect" ? <EffectEditor effect={draft.effect} onChange={(effect) => set({ effect })} /> : null}
           {!kind && draft.action === "manual" ? (
             <span className="faint full" style={{ fontSize: 12 }}>
               It shows under Redemptions with Done and Give points back.
@@ -683,7 +693,7 @@ function RedemptionRow({ x, tz, onSettle }: { x: Redemption; tz: string | undefi
           {label}
         </span>
       </div>
-      {x.input ? <span className="redemption-input">“{x.input}”</span> : null}
+      {x.input ? <span className="redemption-input">“<ChatText text={x.input} />”</span> : null}
       {waiting ? (
         <span className="row redemption-input" style={{ gap: 6 }}>
           <button type="button" className="btn small primary" onClick={() => onSettle(true)}>

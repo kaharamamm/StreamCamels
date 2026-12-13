@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, obsDo } from "../../api";
+import { api, obsDo, type PreviewRate } from "../../api";
 import { useLive } from "../../store";
 
 export const P = {
@@ -45,6 +45,14 @@ export function useObsAction() {
       return false;
     }
   };
+}
+
+const PREVIEW_MS: Record<PreviewRate, number> = { smooth: 500, normal: 1000, slow: 3000, scene: 0 };
+
+/** How often the big live picture refreshes, from Settings → OBS (0 = only when the scene changes). */
+export function usePreviewMs(): number {
+  const { settings } = useLive();
+  return PREVIEW_MS[settings?.obs.preview ?? "normal"];
 }
 
 /** A scene image from OBS, refreshed every `everyMs` (0 = once). */

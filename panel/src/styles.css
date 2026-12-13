@@ -120,6 +120,9 @@ textarea {
   text-decoration: none;
   font-size: 10px;
   font-weight: 500;
+  /* Two-word names ("Bot Commands") wrap under the icon. */
+  text-align: center;
+  line-height: 1.2;
 }
 .rail a:hover {
   background: var(--raised);
@@ -844,11 +847,63 @@ label:has(> .label) {
   opacity: 0.35;
   cursor: default;
 }
-.setup-grid {
+/* OBS setup: the settings that make the stream on the left, the rest beside them; one column on narrow screens. */
+.setup-cols {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+  grid-template-columns: minmax(0, 2fr) minmax(320px, 1fr);
   gap: 16px;
   align-items: start;
+}
+.setup-col-main,
+.setup-col-side {
+  gap: 16px;
+}
+.setup-pair,
+.setup-halves {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.setup-halves {
+  gap: 24px;
+}
+/* Recording: folder, format and Save on one line; they stack on a phone. */
+.obs-rec-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+}
+.obs-rec-line > label {
+  min-width: 200px;
+}
+.obs-rec-line > label.grow {
+  flex: 1 1 320px;
+}
+.setup-check {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+.auto-setup-body {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) minmax(0, 1.5fr);
+  gap: 24px;
+  align-items: start;
+}
+@media (max-width: 1280px) {
+  .setup-cols,
+  .auto-setup-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .setup-pair,
+  .setup-halves {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 /* OBS setup: two columns of settings inside a section, full width for switches. */
 .setup-fields {
@@ -864,9 +919,6 @@ label:has(> .label) {
 }
 .setup-warn {
   color: var(--warn);
-}
-.setup-sep {
-  border-top: 1px solid var(--line-soft);
 }
 .setup-script code {
   padding: 6px 8px;
@@ -1269,7 +1321,8 @@ label:has(> .label) {
     border-left: 0;
     border-top: 1px solid var(--line);
   }
-  .shell {
+  .shell,
+  .page-body {
     flex-wrap: wrap;
   }
 }
@@ -1308,6 +1361,14 @@ label:has(> .label) {
     flex: none;
     min-width: 62px;
     min-height: 48px;
+  }
+  .page {
+    flex: none;
+    width: 100%;
+  }
+  .page-body {
+    flex-direction: column;
+    flex-wrap: nowrap;
   }
   .main {
     flex: none;
@@ -3729,86 +3790,69 @@ a.via:hover {
   }
 }
 
-/* Help → About: CamelBot, who made it, the licence and the open-source parts. */
-.about-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
-  gap: 12px;
-  align-items: start;
-  max-width: 1100px;
-}
-.about-card {
+/* Every page: the page, then the footer under it (in the page's flow, never over it). */
+.page {
+  flex: 1 1 0;
+  min-width: 0;
   display: flex;
-  gap: 16px;
-  align-items: center;
-  padding: 16px;
-  background: var(--inset);
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  flex-direction: column;
+}
+/* The screen and its side columns (Overview's live chat, Chat's Talk to CamelBot) side by side. */
+.page-body {
+  flex: 1 0 auto;
+  display: flex;
   min-width: 0;
 }
-.about-card img {
-  flex-shrink: 0;
-}
-/* A long link (github.com/kaharamamm/StreamCamels) wraps inside the card on a phone instead of running past it. */
-.about-card > .stack {
-  min-width: 0;
-}
-.about-card a {
-  overflow-wrap: anywhere;
-}
-.about-logo {
-  height: auto;
-}
-.about-name {
-  font-size: 18px;
-}
-.about-box {
-  background: var(--inset);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  overflow: hidden;
-  min-width: 0;
-}
-.about-head {
+.app-footer {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
   align-items: center;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--line);
+  gap: 6px 20px;
+  padding: 12px 24px 14px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--faint);
+  font-size: 12px;
 }
-.about-terms {
-  list-style: none;
-  margin: 0;
-  padding: 10px 14px 12px;
-  display: grid;
-  gap: 6px;
-}
-.about-terms li {
-  display: flex;
-  gap: 10px;
+.app-footer-part {
+  display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: 4px 14px;
 }
-.about-terms li::before {
-  flex-shrink: 0;
-  width: 16px;
-  text-align: center;
-  font-weight: 700;
+.app-footer strong {
+  color: var(--muted);
+  font-weight: 600;
 }
-.about-terms li.yes::before {
-  content: "\2713";
-  color: var(--green);
+.app-footer a,
+.app-footer button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
 }
-.about-terms li.no::before {
-  content: "\2715";
-  color: var(--red);
+.app-footer a:hover,
+.app-footer button:hover:not(:disabled) {
+  color: var(--text);
 }
-.about-text {
-  margin: 0;
-  padding: 10px 14px 12px;
-  color: var(--text-2);
+.app-footer-logo {
+  display: block;
+  height: 14px;
+  width: auto;
+  opacity: 0.7;
 }
+.app-footer a:hover .app-footer-logo {
+  opacity: 1;
+}
+@media (max-width: 640px) {
+  .app-footer {
+    padding: 12px 12px 16px;
+  }
+}
+
+/* A licence opened from the footer. */
 .about-licence {
   margin: 0;
   max-height: 64vh;
@@ -4598,5 +4642,485 @@ a.via:hover {
   }
   .guide-copy {
     flex-wrap: wrap;
+  }
+}
+
+/* A Kick emote inside a line of text. */
+.chat-emote {
+  height: 1.6em;
+  width: auto;
+  vertical-align: middle;
+  margin: -0.2em 0.1em;
+}
+
+/* Kick's events do not arrive: on every screen, under the header. */
+.link-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--amber);
+  border-radius: 8px;
+  background: var(--amber-bg);
+  color: var(--text-2);
+}
+.link-notice strong {
+  color: var(--text);
+}
+.chat-rail .say {
+  flex-wrap: wrap;
+}
+.say > .seg {
+  flex: none;
+  align-self: center;
+}
+.chat-rail .say > .seg {
+  flex: 1 0 100%;
+}
+.chat-rail .say > .seg button {
+  flex: 1;
+}
+
+/* ---- Statistics (tiles, charts and tables share the Earnings parts) ---- */
+.stat-tiles .earn-tile {
+  flex: 1 1 150px;
+}
+.stat-big {
+  font-size: 40px;
+}
+.stat-plot {
+  height: 220px;
+}
+.stat-plot.low {
+  height: 90px;
+}
+.stat-plot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.stat-cross {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--line-strong);
+  pointer-events: none;
+}
+.stat-dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--surface);
+  pointer-events: none;
+}
+.stat-bar {
+  display: block;
+  position: relative;
+  width: 100%;
+  max-width: 44px;
+  margin: 0 auto;
+  border-radius: 4px 4px 0 0;
+}
+.stat-col {
+  position: relative;
+}
+.stat-peak {
+  position: absolute;
+  left: 50%;
+  width: 70%;
+  max-width: 32px;
+  height: 2px;
+  transform: translateX(-50%);
+  background: var(--text);
+}
+.stat-key-peak {
+  display: inline-block;
+  width: 14px;
+  height: 2px;
+  background: var(--text);
+}
+.stat-tiers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.4fr);
+}
+.stat-tier {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  min-width: 0;
+}
+.stat-tier + .stat-tier {
+  border-left: 1px solid var(--line);
+}
+.stat-tier h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.stat-goal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 12px;
+  align-items: baseline;
+}
+.stat-goal-have {
+  font: 600 13px var(--mono);
+  color: var(--text);
+}
+.stat-goal-have.met {
+  color: #8dff66;
+}
+.stat-meter {
+  grid-column: 1 / -1;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--raised);
+  overflow: hidden;
+}
+.stat-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: #338ced;
+}
+.stat-meter.met > span {
+  background: var(--green);
+}
+.stat-own {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--muted);
+  font-size: 12px;
+}
+.stat-tr {
+  grid-template-columns: minmax(130px, 1.4fr) repeat(8, minmax(62px, 1fr));
+}
+.stat-top {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 16px;
+  border-bottom: 1px solid var(--line-soft);
+}
+@media (max-width: 900px) {
+  .stat-tiers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stat-tier + .stat-tier {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}
+
+/* The Chat screen fills the window, so the box to write in is always in sight (on a phone under the menu bar). */
+.main.chat-main {
+  height: 100vh;
+  min-height: 0;
+}
+@media (max-width: 640px) {
+  .main.chat-main {
+    height: calc(100dvh - 61px);
+  }
+  .say > .seg {
+    flex: 1 0 100%;
+  }
+  .say > .seg button {
+    flex: 1;
+  }
+}
+
+/* Health check: a mark, what it is and what is wrong, and its button. */
+/* Narrower than the window, so each button stays near the line it repairs. */
+.health-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 1080px;
+}
+.health-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 14px;
+}
+.health-headline {
+  font-size: 16px;
+}
+.health-group {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px 4px;
+}
+.health-group .section-title {
+  margin-bottom: 4px;
+}
+.health-row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line-soft);
+}
+.health-group .section-title + .health-row {
+  border-top: 0;
+}
+.health-title {
+  font-weight: 600;
+}
+.health-detail {
+  color: var(--muted);
+}
+.health-row.problem .health-detail {
+  color: var(--text-2);
+}
+.health-act {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.health-mark {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  justify-self: center;
+  background: var(--faint);
+}
+.health-mark.ok {
+  background: var(--green);
+}
+.health-mark.problem {
+  background: var(--amber);
+  box-shadow: 0 0 0 3px var(--amber-bg);
+}
+.health-mark.off {
+  background: transparent;
+  border: 2px solid var(--faint);
+}
+.health-mark.big {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.health-foot {
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+@media (max-width: 640px) {
+  .health-row {
+    grid-template-columns: 16px minmax(0, 1fr);
+  }
+  .health-act {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+  .health-act:empty {
+    display: none;
+  }
+}
+
+/* Statistics: one stream marker per row (time, note, who and when, remove). */
+.marker-row {
+  display: grid;
+  grid-template-columns: 84px 1fr auto 28px;
+  gap: 12px;
+  align-items: center;
+}
+@media (max-width: 760px) {
+  .marker-row {
+    grid-template-columns: 70px 1fr 28px;
+  }
+}
+
+/* Bot Commands: the giveaway box. */
+.giveaway-names {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.giveaway-last {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.giveaway-recent {
+  gap: 8px;
+  font-size: 13px;
+}
+.giveaway-who {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.giveaway-prize {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Stream → Overlays: the goal bar's preview beside its settings. */
+.goal-layout {
+  display: grid;
+  grid-template-columns: minmax(240px, 400px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 1100px) {
+  .goal-layout {
+    grid-template-columns: 1fr;
+  }
+}
+.goal-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.goal-form .full {
+  grid-column: 1 / -1;
+}
+.goal-manual {
+  min-width: 56px;
+  text-align: center;
+  font-size: 16px;
+}
+@media (max-width: 640px) {
+  .goal-form {
+    grid-template-columns: 1fr;
+  }
+}
+/* Scene screens: the preview beside its settings; one under the other on narrow screens. */
+.scene-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 1100px) {
+  .scene-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Overlays tab: designs (tiles to pick from, the editor), the alert sound maker and the camera frame's items. */
+.design-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+.design-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--inset);
+}
+.design-tile.on {
+  border-color: var(--green);
+}
+.design-name {
+  font-weight: 600;
+}
+.design-swatches {
+  display: flex;
+  gap: 4px;
+}
+.design-swatches span {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+}
+.design-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.design-form .full {
+  grid-column: 1 / -1;
+}
+.design-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  min-width: 0;
+}
+.design-group > legend {
+  padding: 0 4px;
+}
+details.design-group > summary {
+  cursor: pointer;
+}
+.design-colors {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 8px 14px;
+}
+.design-color {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.design-color input[type="color"] {
+  width: 36px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+}
+.design-words {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px;
+}
+.design-words-head {
+  grid-column: 1 / -1;
+  font-weight: 600;
+  margin-top: 6px;
+}
+.sound-maker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--inset);
+}
+.sound-take audio {
+  height: 34px;
+  max-width: 100%;
+}
+.camera-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 10px;
+}
+@media (max-width: 640px) {
+  .design-form {
+    grid-template-columns: 1fr;
+  }
+}
+/* Narrow screens: an alert's sound controls go on their own line under its name, switch and Test. */
+@media (max-width: 760px) {
+  .sound-cell {
+    grid-column: 1 / -1;
+    order: 1;
   }
 }

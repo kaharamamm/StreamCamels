@@ -2,9 +2,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../api";
 import { Header, HelpExamples } from "../components";
 import { chatCommand } from "../format";
-import { COMMAND_EXAMPLES, entryInChat, FIELD_HELP, forPc, inChat, ORDERS, PANEL_HELP, SCREEN_HELP, SECTION_HELP, TROUBLE, type HelpEntry } from "../help";
+import { COMMAND_EXAMPLES, forPc, inChat, ORDERS, TROUBLE, type HelpEntry } from "../help";
 import { useChatLines } from "../lines";
-import { AboutPart } from "./About";
 import { useLive } from "../store";
 import { GuideIndex, guidesMatch } from "../guides";
 
@@ -32,14 +31,10 @@ const PARTS: Array<[string, string]> = [
   ["start", "Start here"],
   ["orders", "Your orders"],
   ["commands", "Chat commands"],
-  ["dota", "Dota"],
-  ["screens", "Screens"],
-  ["settings", "Settings"],
   ["problems", "Problems"],
-  ["about", "About"],
 ];
 
-/** Everything CamelBot does, with examples, searchable. The same texts as the "?" buttons (help.ts). */
+/** How to use CamelBot: the setup guides, talking to it, your orders, the chat commands and problems, searchable. What each screen and setting does is on its own "?" button. */
 export function Help() {
   const { settings, system } = useLive();
   const [q, setQ] = useState("");
@@ -66,7 +61,6 @@ export function Help() {
   const pick = (e: readonly [string, string, string]) => (lang === "tr" ? e[0] : e[1]);
   const own = (text: string) => text.replace(/^camelbot\b/, call);
   const filled = (text: string) => text.replaceAll("{yes}", yes).replaceAll("{no}", no);
-  const loc = (e: HelpEntry) => entryInChat(e, lang, system);
   const start: HelpEntry = {
     title: `How people talk to ${name}`,
     body: [
@@ -84,17 +78,10 @@ export function Help() {
   const commands = (builtIn ?? [])
     .map((c) => ({ ...c, examples: (COMMAND_EXAMPLES[c.name] ?? []).map((e) => [pick(e), e[2]] as [string, string]) }))
     .filter((c) => hit(c.shown, ...c.aliases, c.description, ...c.examples.flat()));
-  const dotaNames = new Set(["rank", "wl", "sonmaç", "parti", "hesap"]);
   const orders = ORDERS.map((g) => ({ group: g.group, items: g.items.map((e) => [own(pick(e)), filled(e[2])] as [string, string]).filter(([a, b]) => hit(g.group, a, b)) })).filter((g) => g.items.length);
-  const screens = Object.values(SCREEN_HELP).map(loc).filter(entryHit);
-  const sections = Object.entries(SECTION_HELP).map(([id, e]) => [id, loc(e)] as const).filter(([, e]) => entryHit(e));
-  const fields = Object.values(FIELD_HELP).map(loc).filter(entryHit);
-  const panels = Object.values(PANEL_HELP).map(loc).filter(entryHit);
   const problems = TROUBLE.map(([a, b]) => [inChat(forPc(a, system), lang), inChat(forPc(b, system), lang)] as [string, string]).filter(([a, b]) => hit(a, b));
-  const dota = [SECTION_HELP.dota!, FIELD_HELP["React to the game in chat"]!, FIELD_HELP.Friends!].map(loc).filter(entryHit);
-  const aboutHit = hit("about", "StreamCamels", "licence", "license", "credits", "version", "MCVC Games", "Ahmet Kadir Zengin");
   const guides = guidesMatch(hit);
-  const nothing = needle && !aboutHit && !guides && !entryHit(start) && !commands.length && !orders.length && !screens.length && !sections.length && !fields.length && !panels.length && !problems.length && !dota.length;
+  const nothing = needle && !guides && !entryHit(start) && !commands.length && !orders.length && !problems.length;
 
   return (
     <main className="main">
@@ -124,7 +111,7 @@ export function Help() {
       {nothing ? <section className="panel panel-pad faint">Nothing matches “{q}”. Try another word.</section> : null}
 
       {guides ? (
-        <Part id="guides" title="Setup guides" note="Step by step, with pictures of each site.">
+        <Part id="guides" title="Setup guides">
           <GuideIndex hit={hit} />
         </Part>
       ) : null}
@@ -147,7 +134,7 @@ export function Help() {
       ) : null}
 
       {commands.length ? (
-        <Part id="commands" title="Chat commands" note="Anyone in chat can type these (some only mods or you). Switch them on or off, or change who may use them, on the Commands screen.">
+        <Part id="commands" title="Chat commands" note="Switch them on or off, or change who may use them, on the Bot Commands screen.">
           <div className="help-cmds">
             {commands.map((c) => (
               <div key={c.name} className="help-cmd" style={{ opacity: c.enabled ? 1 : 0.6 }}>
@@ -167,45 +154,12 @@ export function Help() {
         </Part>
       ) : null}
 
-      {dota.length || commands.some((c) => dotaNames.has(c.name)) ? (
-        <Part id="dota" title="Dota">
-          {dota.map((e) => (
-            <Entry key={e.title} e={e} />
-          ))}
-        </Part>
-      ) : null}
-
-      {screens.length || panels.length ? (
-        <Part id="screens" title="Screens">
-          {screens.map((e) => (
-            <Entry key={e.title} e={e} />
-          ))}
-          {panels.length ? <h3 className="help-group">Parts of the screens</h3> : null}
-          {panels.map((e) => (
-            <Entry key={e.title} e={e} />
-          ))}
-        </Part>
-      ) : null}
-
-      {sections.length || fields.length ? (
-        <Part id="settings" title="Settings" note="Every setting also has its own ? on the Settings screen.">
-          {sections.map(([id, e]) => (
-            <Entry key={id} e={e} />
-          ))}
-          {fields.length ? <h3 className="help-group">Each setting</h3> : null}
-          {fields.map((e) => (
-            <Entry key={e.title} e={e} />
-          ))}
-        </Part>
-      ) : null}
-
       {problems.length ? (
         <Part id="problems" title="When something does not work">
           <HelpExamples items={problems} />
         </Part>
       ) : null}
 
-      {aboutHit ? <AboutPart /> : null}
     </main>
   );
 }

@@ -1,11 +1,11 @@
 import { PANEL_HELP } from "../help";
 import { useEffect, useRef, useState } from "react";
-import type { ObsAudio, ObsSnapshot } from "../api";
+import { api, type ObsAudio, type ObsSnapshot } from "../api";
 import { Confirm, Header, Tile, Toggle, type TileProps, Help } from "../components";
 import { clock, thousands, timeOf } from "../format";
 import { useLive, useNow } from "../store";
 import { AddSourceDialog, GoLiveDialog } from "./stream/dialogs";
-import { Dialog, P, Path, useObsAction, useSceneImage } from "./stream/parts";
+import { Dialog, P, Path, useObsAction, usePreviewMs, useSceneImage } from "./stream/parts";
 import { LayoutEditor } from "./stream/LayoutEditor";
 import { Overlays } from "./stream/Overlays";
 import { ObsSetup } from "./stream/Setup";
@@ -16,7 +16,8 @@ import { SourceDrawer } from "./stream/SourceDrawer";
 function SceneCard({ name, obs, onPick, onRename, onDelete }: { name: string; obs: ObsSnapshot; onPick: () => void; onRename: () => void; onDelete: () => void }) {
   const live = name === obs.scene;
   const preview = obs.studio.enabled && name === obs.studio.preview;
-  const image = useSceneImage(name, { width: 320, quality: 60, everyMs: live || preview ? 5000 : 0 });
+  const every = usePreviewMs();
+  const image = useSceneImage(name, { width: 320, quality: 60, everyMs: (live || preview) && every > 0 ? 5000 : 0 });
   return (
     <div className={`scene${live ? " on" : ""}${preview ? " preview" : ""}`}>
       <button type="button" className="scene-hit" aria-pressed={live} aria-label={`${obs.studio.enabled ? "Preview" : "Switch to"} ${name}`} onClick={onPick}>
@@ -130,9 +131,14 @@ function ArrangeButton({ on, onChange }: { on: boolean; onChange: (v: boolean) =
 }
 
 export function Stream() {
-  const { live, obs, settings } = useLive();
+  const { live, obs, settings, notify } = useLive();
   const now = useNow();
   const act = useObsAction();
+  const mark = () =>
+    void api<{ time: string | null }>("/api/markers", { method: "POST", body: {} }).then(
+      (r) => notify(r.time ? `Marked at ${r.time}` : "Marked in the recording"),
+      (err: Error) => notify(err.message, true),
+    );
   const tz = settings?.bot.timezone;
   // "#/stream?tab=overlays" (links from other screens) opens the Overlays tab.
   const [tab, setTab] = useState<"control" | "overlays" | "setup">(() => (new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("tab") === "overlays" ? "overlays" : "control"));
@@ -146,8 +152,9 @@ export function Stream() {
 
   const ok = Boolean(obs?.connected);
   // Only on the Control tab, where the pictures show.
-  const program = useSceneImage(ok ? (obs?.scene ?? null) : null, { width: 960, quality: 60, everyMs: 500, enabled: tab === "control" });
-  const previewImg = useSceneImage(ok && obs?.studio.enabled ? obs.studio.preview : null, { width: 960, quality: 60, everyMs: 700, enabled: tab === "control" });
+  const every = usePreviewMs();
+  const program = useSceneImage(ok ? (obs?.scene ?? null) : null, { width: 960, quality: 60, everyMs: every, enabled: tab === "control" });
+  const previewImg = useSceneImage(ok && obs?.studio.enabled ? obs.studio.preview : null, { width: 960, quality: 60, everyMs: every, enabled: tab === "control" });
 
 
   const s = obs?.stream;
@@ -240,6 +247,11 @@ export function Stream() {
           {recording ? (
             <button type="button" className="btn" onClick={() => void act("record-pause", { paused: !obs?.record?.paused })}>
               {obs?.record?.paused ? "Resume" : "Pause"}
+            </button>
+          ) : null}
+          {live?.isLive || recording ? (
+            <button type="button" className="btn" title="Keep this moment to find it in the video (Statistics lists them)" onClick={mark}>
+              Mark moment
             </button>
           ) : null}
           {obs?.replay.available ? (

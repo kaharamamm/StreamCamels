@@ -43,6 +43,8 @@ export interface PlayerState {
   paused: boolean;
   volume: number;
   showCard: boolean;
+  /** Requests waiting after the current song. */
+  waiting: number;
 }
 
 /** Titles that are never played (noise, troll videos, adult content). */
@@ -171,6 +173,7 @@ export class SongQueue {
       paused: this.paused,
       volume: s.volume,
       showCard: s.showCard,
+      waiting: this.queue().length,
     };
   }
 

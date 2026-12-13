@@ -1,11 +1,13 @@
 import { PANEL_HELP } from "../help";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
-import { Confirm, Header, Toggle, cols, Help } from "../components";
+import { ChatText, Confirm, Header, Toggle, cols, Help } from "../components";
+import { chatPlain } from "../emotes";
 import { ago, thousands } from "../format";
 import { useInChat } from "../lines";
 import { useLive, useNow } from "../store";
 import { Dialog } from "./stream/parts";
+import { GiveawayPanel } from "./Giveaway";
 
 type Role = "viewer" | "subscriber" | "og" | "vip" | "moderator" | "patron";
 interface BuiltIn {
@@ -18,6 +20,7 @@ interface BuiltIn {
   minRole: Role;
   enabled: boolean;
   removed: boolean;
+  defaultCooldown: number;
   cooldownSeconds: number;
   userCooldownSeconds: number;
 }
@@ -26,6 +29,7 @@ interface Custom {
   response: string;
   minRole: Role;
   uses: number;
+  cooldown: number;
   createdBy: string;
   updatedAt: number;
 }
@@ -78,17 +82,46 @@ function RoleSelect({ value, onChange, label }: { value: Role; onChange: (r: Rol
   );
 }
 
-const CUSTOM_COLS = cols("120px minmax(0,1fr) 110px 56px 110px", "minmax(0,0.8fr) minmax(0,1.2fr) 84px");
+/** Seconds between uses a command can wait. */
+const WAITS = [0, 5, 10, 30, 60, 300];
+const waitLabel = (s: number) => (s === 0 ? "No wait" : s < 60 ? `${s} s` : `${s / 60} min`);
+
+/** `each`: the command's own wait per person, which stays when the shared wait is off. */
+function WaitSelect({ value, extra, each = 0, onChange, label }: { value: number; extra?: number; each?: number; onChange: (s: number) => void; label: string }) {
+  const options = [...new Set([...WAITS, value, ...(extra === undefined ? [] : [extra])])].sort((a, b) => a - b);
+  return (
+    <label>
+      <span className="sr-only">{label}</span>
+      <select className="field compact" style={{ width: 112 }} value={value} onChange={(e) => onChange(Number(e.target.value))}>
+        {options.map((s) => (
+          <option key={s} value={s}>
+            {s === 0 && each > 0 ? `${waitLabel(each)} each` : waitLabel(s)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+const CUSTOM_COLS = cols("120px minmax(0,1fr) 110px 64px 56px 110px", "minmax(0,0.8fr) minmax(0,1.2fr) 84px");
 const TIMER_COLS = cols("50px minmax(0,1fr) 90px 90px 110px", "50px minmax(0,1fr) 64px 84px");
-const BUILTIN_COLS = cols("50px minmax(0,0.9fr) minmax(0,1.4fr) 150px 28px", "50px minmax(0,1fr) 140px 28px");
+const BUILTIN_COLS = cols("50px minmax(0,0.9fr) minmax(0,1.4fr) 150px 140px 28px", "50px minmax(0,1fr) 140px 28px");
 const REMOVED_COLS = cols("minmax(0,0.9fr) minmax(0,1.4fr) 110px", "minmax(0,1fr) 110px");
+
+/** "2 min ago", ticking on its own so the whole table does not redraw every second. */
+function Ago({ at }: { at: number }) {
+  return <>{ago(at, useNow(1000))}</>;
+}
+
+function SecondsLeft({ endsAt }: { endsAt: number }) {
+  return <>{Math.max(0, Math.ceil((endsAt - useNow(1000)) / 1000))}</>;
+}
 
 export function Commands() {
   const { notify, live, changed } = useLive();
   const say = useInChat();
-  const now = useNow(1000);
   const [data, setData] = useState<Data | null>(null);
-  const [editCmd, setEditCmd] = useState<{ oldName: string | null; name: string; response: string; minRole: Role } | null>(null);
+  const [editCmd, setEditCmd] = useState<{ oldName: string | null; name: string; response: string; minRole: Role; cooldown: number } | null>(null);
   const [editTimer, setEditTimer] = useState<{ id: number | null; message: string; minutes: number; lines: number } | null>(null);
   const [removing, setRemoving] = useState<{ kind: "cmd"; name: string } | { kind: "timer"; id: number } | null>(null);
   const [q, setQ] = useState("");
@@ -133,7 +166,7 @@ export function Commands() {
 
   return (
     <main className="main">
-      <Header title="Commands" />
+      <Header title="Bot Commands" />
 
       <div className="split">
         <div className="col-main">
@@ -142,7 +175,7 @@ export function Commands() {
               <h2 className="section-title">
                 Your commands <Help entry={PANEL_HELP.yourCommands} />
               </h2>
-              <button type="button" className="btn primary small" onClick={() => setEditCmd({ oldName: null, name: "", response: "", minRole: "viewer" })}>
+              <button type="button" className="btn primary small" onClick={() => setEditCmd({ oldName: null, name: "", response: "", minRole: "viewer", cooldown: 5 })}>
                 New command
               </button>
             </div>
@@ -150,6 +183,7 @@ export function Commands() {
               <span>Command</span>
               <span>CamelBot says</span>
               <span className="wide-only">Who</span>
+              <span className="wide-only">Wait</span>
               <span className="wide-only">Used</span>
               <span />
             </div>
@@ -163,9 +197,10 @@ export function Commands() {
                     {c.response}
                   </span>
                   <span className="muted wide-only">{roleLabel(c.minRole)}</span>
+                  <span className="muted wide-only">{waitLabel(c.cooldown)}</span>
                   <span className="mono wide-only">{thousands(c.uses)}</span>
                   <span className="row" style={{ gap: 4, justifyContent: "flex-end" }}>
-                    <button type="button" className="btn small" onClick={() => setEditCmd({ oldName: c.name, name: c.name, response: c.response, minRole: c.minRole })}>
+                    <button type="button" className="btn small" onClick={() => setEditCmd({ oldName: c.name, name: c.name, response: c.response, minRole: c.minRole, cooldown: c.cooldown })}>
                       Edit
                     </button>
                     <button type="button" className="link-btn" aria-label={`Remove !${c.name}`} onClick={() => setRemoving({ kind: "cmd", name: c.name })}>
@@ -204,11 +239,11 @@ export function Commands() {
               data.timers.map((t) => (
                 <div key={t.id} className="table-row" style={{ ...TIMER_COLS, opacity: t.enabled ? 1 : 0.6 }}>
                   <Toggle checked={t.enabled} onChange={(v) => void post(`/api/timers/${t.id}`, { enabled: v }, v ? "Timed message on" : "Timed message off")} label="" />
-                  <span style={{ color: "var(--text-2)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={t.message}>
-                    {t.message}
+                  <span style={{ color: "var(--text-2)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={chatPlain(t.message)}>
+                    <ChatText text={t.message} />
                   </span>
                   <span className="mono">{t.intervalMinutes} min</span>
-                  <span className="muted wide-only">{t.lastSentAt && t.lastSentAt > 0 ? ago(t.lastSentAt, now) : "never"}</span>
+                  <span className="muted wide-only">{t.lastSentAt && t.lastSentAt > 0 ? <Ago at={t.lastSentAt} /> : "never"}</span>
                   <span className="row" style={{ gap: 4, justifyContent: "flex-end" }}>
                     <button type="button" className="btn small" onClick={() => setEditTimer({ id: t.id, message: t.message, minutes: t.intervalMinutes, lines: t.minChatLines })}>
                       Edit
@@ -244,6 +279,7 @@ export function Commands() {
               <span>Command</span>
               <span className="wide-only">What it does</span>
               <span>Who can use it</span>
+              <span className="wide-only">Wait</span>
               <span />
             </div>
             {filtered.map((c) => (
@@ -267,6 +303,14 @@ export function Commands() {
                   <RoleSelect value={c.minRole} label={`Who can use !${c.shown}`} onChange={(r) => void post("/api/commands/builtin", { name: c.name, minRole: r }, `!${c.shown}: ${roleLabel(r).toLowerCase()}`)} />
                   {c.minRole !== c.defaultRole ? (
                     <button type="button" className="link-btn" title={`Back to the default (${roleLabel(c.defaultRole)})`} aria-label={`Reset who can use !${c.shown}`} onClick={() => void post("/api/commands/builtin", { name: c.name, minRole: c.defaultRole }, "Back to the default")}>
+                      ↺
+                    </button>
+                  ) : null}
+                </span>
+                <span className="row wide-only" style={{ gap: 4 }}>
+                  <WaitSelect value={c.cooldownSeconds} extra={c.defaultCooldown} each={c.userCooldownSeconds} label={`Wait between uses of !${c.shown}`} onChange={(s) => void post("/api/commands/builtin", { name: c.name, cooldown: s }, `!${c.shown}: ${waitLabel(s).toLowerCase()}`)} />
+                  {c.cooldownSeconds !== c.defaultCooldown ? (
+                    <button type="button" className="link-btn" title={`Back to the default (${waitLabel(c.defaultCooldown)})`} aria-label={`Reset the wait for !${c.shown}`} onClick={() => void post("/api/commands/builtin", { name: c.name, cooldown: null }, "Back to the default")}>
                       ↺
                     </button>
                   ) : null}
@@ -332,7 +376,7 @@ export function Commands() {
                 })}
                 <span className="row" style={{ justifyContent: "space-between" }}>
                   <span className="muted">
-                    {data.poll.voters} voted · {Math.max(0, Math.ceil((data.poll.endsAt - now) / 1000))} s left
+                    {data.poll.voters} voted · <SecondsLeft endsAt={data.poll.endsAt} /> s left
                   </span>
                   <button type="button" className="btn small" onClick={() => void post("/api/polls/end", {}, "Poll ended; results posted in chat")}>
                     End now
@@ -377,6 +421,8 @@ export function Commands() {
             )}
           </section>
 
+          <GiveawayPanel joinWord={data?.builtIn.find((c) => c.name === "katil")?.shown ?? "join"} />
+
           <section className="panel panel-pad stack" aria-label="Words in replies" style={{ gap: 6 }}>
             <h2 className="section-title">Words you can use in replies</h2>
             <span className="kv">
@@ -414,6 +460,16 @@ export function Commands() {
                 {ROLES.map(([r, l]) => (
                   <option key={r} value={r}>
                     {l}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span className="label">Wait between uses</span>
+              <select className="field" value={editCmd.cooldown} onChange={(e) => setEditCmd({ ...editCmd, cooldown: Number(e.target.value) })}>
+                {[...new Set([...WAITS, editCmd.cooldown])].sort((a, b) => a - b).map((s) => (
+                  <option key={s} value={s}>
+                    {waitLabel(s)}
                   </option>
                 ))}
               </select>

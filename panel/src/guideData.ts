@@ -26,7 +26,7 @@ export interface GuideStep {
   /** The paste box: the guide's keys, or the stream server and key. */
   save?: boolean;
   /** Ticked once the panel knows it is done. */
-  doneWhen?: "saved" | "invited";
+  doneWhen?: "saved" | "invited" | "moderator";
   /** One picture, or two side by side. */
   shots?: Shot[];
 }
@@ -132,6 +132,7 @@ export const GUIDES: Guide[] = [
         text: "Open your channel on kick.com, paste this into the chat box and send it. Chat modes, polls, pins and timeouts need it.",
         open: { label: "Open kick.com", url: "https://kick.com/" },
         copy: [{ label: "Command", value: "modCommand" }],
+        doneWhen: "moderator",
         shots: [shot("kick-6-mod", 420, 150, [20, 52, 400, 98])],
       },
     ],

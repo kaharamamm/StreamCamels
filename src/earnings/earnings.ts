@@ -105,14 +105,9 @@ export class Earnings {
     return out.filter((s) => s.end > s.start);
   }
 
-  /** The full report for the Earnings screen. */
-  async report(range: EarningsRange, group?: EarningsGroup): Promise<Record<string, unknown>> {
+  /** A range's start and end, the stretch it is compared with, and its stream (for "stream" and "last"). Shared with Statistics. */
+  window(range: EarningsRange): { from: number; to: number; prev: { from: number; to: number } | null; session: StreamSession | null; sessions: StreamSession[] } {
     const now = this.d.now();
-    const usdRate = await this.d.usdRate();
-    const currency = this.d.currency();
-    const worth = worthParams(currency, usdRate);
-    const r = this.d.rates();
-    const value = { sub: usdRate === null ? null : r.subUsd * usdRate, kick: usdRate === null ? null : r.kickUsd * usdRate };
     const sessions = this.sessions();
     const live = sessions.find((s) => s.live) ?? null;
     const done = sessions.filter((s) => !s.live);
@@ -135,6 +130,20 @@ export class Earnings {
       from = now - RANGE_DAYS[range] * DAY;
       prev = { from: from - RANGE_DAYS[range] * DAY, to: from };
     }
+    return { from, to, prev, session, sessions };
+  }
+
+  /** The full report for the Earnings screen. */
+  async report(range: EarningsRange, group?: EarningsGroup): Promise<Record<string, unknown>> {
+    const now = this.d.now();
+    const usdRate = await this.d.usdRate();
+    const currency = this.d.currency();
+    const worth = worthParams(currency, usdRate);
+    const r = this.d.rates();
+    const value = { sub: usdRate === null ? null : r.subUsd * usdRate, kick: usdRate === null ? null : r.kickUsd * usdRate };
+    const { from, to, prev, session, sessions } = this.window(range);
+    const live = sessions.find((s) => s.live) ?? null;
+    const done = sessions.filter((s) => !s.live);
 
     const items = this.items(Math.min(from, prev?.from ?? from), to, worth);
     const inRange = items.filter((i) => i.at >= from && i.at < to);
@@ -270,7 +279,7 @@ export class Earnings {
     return 0;
   }
 
-  private minutesLive(sessions: StreamSession[], from: number, to: number): number {
+  minutesLive(sessions: StreamSession[], from: number, to: number): number {
     let ms = 0;
     for (const s of sessions) ms += Math.max(0, Math.min(s.end, to) - Math.max(s.start, from));
     return Math.round(ms / 60_000);

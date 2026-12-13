@@ -8,7 +8,7 @@ import { steamCommand } from "../src/dota/launchOption.js";
 import { parseLspci, recommend, sysGpus, type PcInfo } from "../src/obs/autoSetup.js";
 import { obsRoots } from "../src/obs/config.js";
 import { linuxObsCommand } from "../src/obs/helpers.js";
-import { needsOperator } from "../src/panel/setup.js";
+import { needsOperator } from "../src/kick/tunnel.js";
 import { linuxPids, outsideEnv, which } from "../src/util/platform.js";
 import { forPc } from "../panel/src/help.js";
 

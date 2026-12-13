@@ -14,7 +14,7 @@ export const MAX_POLL_OPTIONS = 5;
 /** Chat polls run by CamelBot (Kick's public API has no polls): vote by typing the option number. */
 export class Polls {
   private active: ActivePoll | undefined;
-  /** Called when a poll starts or ends (the panel's Commands page reloads). */
+  /** Called when a poll starts or ends (the panel's Bot Commands page reloads). */
   onChange: (() => void) | undefined;
 
   constructor(

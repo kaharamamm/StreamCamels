@@ -46,8 +46,12 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@fontsource/bebas-neue": "^5.3.1",
     "@fontsource/inter": "^5.3.0",
     "@fontsource/jetbrains-mono": "^5.3.0",
+    "@fontsource/montserrat": "^5.3.1",
+    "@fontsource/poppins": "^5.3.1",
+    "@fontsource/rubik": "^5.3.1",
     "@fontsource/space-grotesk": "^5.3.0",
     "@types/node": "^24.19.4",
     "@types/react": "^19.3.3",
@@ -78,6 +82,7 @@
       "panel-dist/**/*",
       "obs/**/*",
       "desktop/loading.html",
+      "desktop/wordmark.svg",
       "desktop/tray*.png",
       "build/icon.png",
       "LICENSE",

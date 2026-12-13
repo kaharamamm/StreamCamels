@@ -47,10 +47,11 @@ export class LiveState {
     this.changed();
   }
 
-  async refresh(): Promise<void> {
+  /** True when Kick answered. */
+  async refresh(): Promise<boolean> {
     try {
       const ch = await this.api.myChannel();
-      if (!ch) return;
+      if (!ch) return false;
       const live = Boolean(ch.stream?.is_live);
       if (live && !this.isLive) this.peak = 0;
       this.isLive = live;
@@ -60,8 +61,10 @@ export class LiveState {
       this.category = ch.category?.name ?? this.category;
       this.startedAt = this.isLive && ch.stream?.start_time ? Date.parse(ch.stream.start_time) : undefined;
       this.changed();
+      return true;
     } catch (err) {
       this.log.warn({ err }, "could not refresh stream status");
+      return false;
     }
   }
 

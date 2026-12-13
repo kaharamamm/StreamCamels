@@ -1,4 +1,4 @@
-import { createReadStream, existsSync, mkdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, readdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { extname, join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import type { ActivityLog } from "../core/activity.js";
@@ -8,8 +8,10 @@ import type { ObsBridge } from "../obs/obs.js";
 import { EN } from "../i18n/en.js";
 import { chatLang, ownerWords, t, type LineKey } from "../i18n/i18n.js";
 import { ALERT_TYPES, AlertCenter, type AlertType } from "../overlays/alerts.js";
+import { activeDesign } from "../overlays/designs.js";
 import type { SettingsStore } from "../settings/settings.js";
 import type { PanelHub } from "./hub.js";
+import { SCENE_SCREENS, type SceneScreen } from "../overlays/sceneSwitch.js";
 
 export interface OverlayDeps {
   port: number;
@@ -24,10 +26,31 @@ export interface OverlayDeps {
   soundsDir: string;
   /** What the song player should be doing (sent to each overlay page when it connects). */
   songState?: () => unknown;
+  /** The goal bar's numbers (sent to each overlay page when it connects). */
+  goalState?: () => unknown;
+  /** What the scene screens show (sent to each overlay page when it connects). */
+  sceneState?: () => unknown;
+  /** Starts the app's own copy of the countdowns again (the switch when one ends). */
+  restartScenes?: (kind: string | null) => void;
+  /** The streamer's ElevenLabs key, for "Make with ElevenLabs" (null without one). */
+  elevenKey?: () => string | null;
+  fetchImpl?: typeof fetch;
 }
+
+/** Each alert's sound, and the big donation's own. */
+const SOUND_KEYS: readonly string[] = [...ALERT_TYPES, "donation_big"];
+/** A sound kept for an alert: uploaded or made ("follow-1765530000000.mp3"); removed with it when replaced. */
+const OWN_SOUND = /^[a-z_]+-\d+\.[a-z0-9]+$/;
+/** A take made with ElevenLabs, waiting for "Use this" ("draft-follow-1765530000000.mp3"). */
+const DRAFT = /^draft-([a-z_]+)-(\d+)\.mp3$/;
+/** ElevenLabs' sound-effects model; a short alert costs it a few dozen credits. */
+const SFX_MODEL = "eleven_text_to_sound_v3";
+
 
 const SOUND_TYPES: Record<string, string> = { ".mp3": "audio/mpeg", ".wav": "audio/wav", ".ogg": "audio/ogg", ".m4a": "audio/mp4", ".webm": "audio/webm" };
 const MAX_SOUND_BYTES = 5 * 1024 * 1024;
+/** The camera frame's strip height on the page (panel/src/overlay/overlay.css .cam-strip). */
+const CAMERA_STRIP = 64;
 
 /** The chat lines the overlay pages show (overlay.*), in the chat language with their {marks} left in. */
 const OVERLAY_KEYS = (Object.keys(EN) as LineKey[]).filter((k) => k.startsWith("overlay."));
@@ -35,7 +58,8 @@ const OVERLAY_KEYS = (Object.keys(EN) as LineKey[]).filter((k) => k.startsWith("
 /** What the overlay pages need: their look and timing, CamelBot's name, the sound for each alert, their words. */
 export function overlayConfig(settings: SettingsStore) {
   const s = settings.get();
-  return { ...s.overlays, botName: s.bot.name, lang: chatLang(), lines: Object.fromEntries(OVERLAY_KEYS.map((k) => [k, t(k)])) };
+  const { designs, ...rest } = s.overlays;
+  return { ...rest, design: activeDesign(s.overlays.design, designs), botName: s.bot.name, lang: chatLang(), lines: Object.fromEntries(OVERLAY_KEYS.map((k) => [k, t(k)])) };
 }
 
 /**
@@ -54,6 +78,8 @@ export function registerOverlays(app: FastifyInstance, d: OverlayDeps): void {
     d.hub.add(reply.raw);
     reply.raw.write(`event: settings\ndata: ${JSON.stringify(overlayConfig(d.settings))}\n\n`);
     if (d.songState) reply.raw.write(`event: songs\ndata: ${JSON.stringify(d.songState())}\n\n`);
+    if (d.goalState) reply.raw.write(`event: goal\ndata: ${JSON.stringify(d.goalState())}\n\n`);
+    if (d.sceneState) reply.raw.write(`event: scene\ndata: ${JSON.stringify(d.sceneState())}\n\n`);
     req.raw.on("close", () => reply.raw.end());
   });
 
@@ -63,13 +89,24 @@ export function registerOverlays(app: FastifyInstance, d: OverlayDeps): void {
 
   app.get("/api/overlay/alerts", async () => ({
     alerts: d.alerts.list(),
-    urls: { alerts: `http://localhost:${d.port}/overlay/alerts.html`, chat: `http://localhost:${d.port}/overlay/chat.html` },
+    /** The overlay words in the chat language: what a design's own words replace. */
+    lines: overlayConfig(d.settings).lines,
+    urls: {
+      alerts: `http://localhost:${d.port}/overlay/alerts.html`,
+      chat: `http://localhost:${d.port}/overlay/chat.html`,
+      goal: `http://localhost:${d.port}/overlay/goal.html`,
+      camera: `http://localhost:${d.port}/overlay/camera.html`,
+      starting: `http://localhost:${d.port}/overlay/scene.html?s=starting`,
+      brb: `http://localhost:${d.port}/overlay/scene.html?s=brb`,
+      ending: `http://localhost:${d.port}/overlay/scene.html?s=ending`,
+    },
   }));
 
-  app.post<{ Body: { type?: string } }>("/api/overlay/test", async (req, reply) => {
+  app.post<{ Body: { type?: string; big?: boolean } }>("/api/overlay/test", async (req, reply) => {
     const type = req.body?.type as AlertType;
     if (!ALERT_TYPES.includes(type)) return reply.code(400).send({ error: "Unknown alert type" });
-    const a = d.alerts.push({ ...AlertCenter.sample(type, d.settings.get().bot.currency, ownerWords(d.settings.get().bot).title), test: true });
+    const sample = AlertCenter.sample(type, d.settings.get().bot.currency, ownerWords(d.settings.get().bot).title);
+    const a = d.alerts.push({ ...sample, ...(type === "donation" && req.body?.big ? { big: true } : {}), test: true });
     return a ? { ok: true } : reply.code(409).send({ error: "That alert is switched off." });
   });
 
@@ -94,42 +131,123 @@ export function registerOverlays(app: FastifyInstance, d: OverlayDeps): void {
   });
 
   app.post<{ Body: { type?: string; fileName?: string; data?: string } }>("/api/overlay/sound", { bodyLimit: 8 * 1024 * 1024 }, async (req, reply) => {
-    const type = req.body?.type as AlertType;
+    const type = String(req.body?.type ?? "");
     const ext = extname(String(req.body?.fileName ?? "")).toLowerCase();
-    if (!ALERT_TYPES.includes(type)) return reply.code(400).send({ error: "Unknown alert type" });
+    if (!SOUND_KEYS.includes(type)) return reply.code(400).send({ error: "Unknown alert type" });
     if (!SOUND_TYPES[ext]) return reply.code(400).send({ error: "Use an mp3, wav, ogg, m4a or webm file." });
     const bytes = Buffer.from(String(req.body?.data ?? ""), "base64");
     if (!bytes.length || bytes.length > MAX_SOUND_BYTES) return reply.code(400).send({ error: "The file must be under 5 MB." });
     const name = `${type}-${Date.now()}${ext}`;
     mkdirSync(d.soundsDir, { recursive: true });
     writeFileSync(join(d.soundsDir, name), bytes);
-    const old = d.settings.get().overlays.sounds[type];
-    d.settings.update("overlays", { sounds: { ...d.settings.get().overlays.sounds, [type]: name } });
-    if (old && /^[a-z]+-\d+\.[a-z0-9]+$/.test(old) && existsSync(join(d.soundsDir, old))) unlinkSync(join(d.soundsDir, old));
+    useSound(type, name);
     d.activity.add("system", `New ${type} alert sound uploaded from the panel`);
     return { ok: true, name };
   });
 
-  app.post<{ Body: { type?: string } }>("/api/overlay/sound/remove", async (req) => {
-    const type = String(req.body?.type ?? "");
+  /** Sets an alert's sound and deletes the one it replaces (if it was the streamer's own). */
+  function useSound(type: string, name: string | null): void {
     const sounds = { ...d.settings.get().overlays.sounds };
     const old = sounds[type];
-    delete sounds[type];
+    if (name) sounds[type] = name;
+    else delete sounds[type];
     d.settings.update("overlays", { sounds });
-    if (old && /^[a-z]+-\d+\.[a-z0-9]+$/.test(old) && existsSync(join(d.soundsDir, old))) unlinkSync(join(d.soundsDir, old));
+    if (old && old !== name && OWN_SOUND.test(old) && existsSync(join(d.soundsDir, old))) unlinkSync(join(d.soundsDir, old));
+  }
+
+  // "Make with ElevenLabs": one take from the streamer's own description, with their own key. It waits as a draft
+  // (playable in the panel) until "Use this"; the last three drafts of each sound are kept.
+  app.post<{ Body: { type?: string; prompt?: string; seconds?: number } }>("/api/overlay/sound/make", async (req, reply) => {
+    const type = String(req.body?.type ?? "");
+    const prompt = String(req.body?.prompt ?? "").trim();
+    const seconds = Math.min(5, Math.max(0.5, Number(req.body?.seconds) || 1.5));
+    if (!SOUND_KEYS.includes(type)) return reply.code(400).send({ error: "Unknown alert type" });
+    if (prompt.length < 3 || prompt.length > 450) return reply.code(400).send({ error: "Describe the sound in 3 to 450 characters." });
+    const key = d.elevenKey?.();
+    if (!key) return reply.code(409).send({ error: "Add your ElevenLabs key under Settings → Keys first." });
+    let res: Response;
+    try {
+      res = await (d.fetchImpl ?? fetch)("https://api.elevenlabs.io/v1/sound-generation?output_format=mp3_44100_128", {
+        method: "POST",
+        headers: { "xi-api-key": key, "content-type": "application/json" },
+        body: JSON.stringify({ text: prompt, duration_seconds: seconds, prompt_influence: 0.5, model_id: SFX_MODEL }),
+        signal: AbortSignal.timeout(90_000),
+      });
+    } catch {
+      return reply.code(502).send({ error: "ElevenLabs did not answer. Try again." });
+    }
+    if (!res.ok) {
+      const why = res.status === 401 ? "ElevenLabs refused the key." : res.status === 402 || res.status === 429 ? "Your ElevenLabs credits or limit ran out." : `ElevenLabs said no (${res.status}).`;
+      return reply.code(502).send({ error: why });
+    }
+    const bytes = Buffer.from(await res.arrayBuffer());
+    if (!bytes.length) return reply.code(502).send({ error: "ElevenLabs sent an empty sound. Try again." });
+    mkdirSync(d.soundsDir, { recursive: true });
+    const name = `draft-${type}-${Date.now()}.mp3`;
+    writeFileSync(join(d.soundsDir, name), bytes);
+    const drafts = readdirSync(d.soundsDir)
+      .filter((f) => DRAFT.exec(f)?.[1] === type)
+      .sort()
+      .reverse();
+    for (const old of drafts.slice(3)) unlinkSync(join(d.soundsDir, old));
+    const credits = Math.round(Number(res.headers.get("character-cost") ?? 0)) || null;
+    d.activity.add("system", `A ${type} alert sound was made with ElevenLabs${credits ? ` (${credits} credits)` : ""}`);
+    return { ok: true, name, credits };
+  });
+
+  app.post<{ Body: { type?: string; name?: string } }>("/api/overlay/sound/use", async (req, reply) => {
+    const type = String(req.body?.type ?? "");
+    const m = DRAFT.exec(String(req.body?.name ?? ""));
+    if (!SOUND_KEYS.includes(type) || !m || m[1] !== type || !existsSync(join(d.soundsDir, m[0]))) return reply.code(404).send({ error: "That take is gone; make a new one." });
+    const name = `${type}-${m[2]}.mp3`;
+    renameSync(join(d.soundsDir, m[0]), join(d.soundsDir, name));
+    useSound(type, name);
+    d.activity.add("system", `New ${type} alert sound from ElevenLabs`);
+    return { ok: true, name };
+  });
+
+  app.post<{ Body: { type?: string } }>("/api/overlay/sound/remove", async (req) => {
+    useSound(String(req.body?.type ?? ""), null);
     return { ok: true };
   });
 
   app.get<{ Params: { file: string } }>("/overlay-sounds/:file", async (req, reply) => {
     const file = req.params.file;
     const type = SOUND_TYPES[extname(file).toLowerCase()];
-    if (!/^[a-z]+-\d+\.[a-z0-9]+$/.test(file) || !type || !existsSync(join(d.soundsDir, file))) return reply.code(404).send();
+    if (!(OWN_SOUND.test(file) || DRAFT.test(file)) || !type || !existsSync(join(d.soundsDir, file))) return reply.code(404).send();
     return reply.type(type).header("cache-control", "public, max-age=31536000, immutable").send(createReadStream(join(d.soundsDir, file)));
   });
 
+  // The panel's "Start the countdown again": the scene pages restart theirs (one kind, or all).
+  app.post<{ Body: { kind?: string } }>("/api/overlay/scene-timer", async (req) => {
+    const kind = req.body?.kind && req.body.kind in SCENE_SCREENS ? req.body.kind : null;
+    d.hub.send("sceneTimer", { kind });
+    d.restartScenes?.(kind);
+    return { ok: true };
+  });
+
   app.post<{ Body: { kind?: string } }>("/api/overlay/add-to-obs", async (req, reply) => {
-    const alerts = req.body?.kind !== "chat";
+    const screen = SCENE_SCREENS[req.body?.kind as SceneScreen] as (typeof SCENE_SCREENS)[SceneScreen] | undefined;
+    if (screen) {
+      try {
+        const made = await d.obs.addSceneScreen(screen.scene, screen.source, `http://localhost:${d.port}/overlay/scene.html?s=${String(req.body?.kind)}`);
+        d.activity.add("obs", `${made ? "Made" : "Added to"} the OBS scene "${screen.scene}" with the ${screen.scene.toLowerCase()} screen`);
+        return { ok: true, scene: screen.scene };
+      } catch (err) {
+        return reply.code(409).send({ error: (err as Error).message });
+      }
+    }
+    const alerts = req.body?.kind !== "chat" && req.body?.kind !== "goal" && req.body?.kind !== "camera";
     try {
+      if (req.body?.kind === "camera") {
+        const cam = await d.obs.addCameraFrame("CamelBot camera frame", `http://localhost:${d.port}/overlay/camera.html`, CAMERA_STRIP);
+        d.activity.add("obs", cam ? `Put the camera frame over "${cam}" in OBS` : "Added the camera frame to OBS");
+        return { ok: true, camera: cam };
+      }
+      if (req.body?.kind === "goal") {
+        await d.obs.addBrowserOverlay("CamelBot goal", `http://localhost:${d.port}/overlay/goal.html`, 640, 150, "top-left");
+        return { ok: true };
+      }
       await d.obs.addBrowserOverlay(
         alerts ? "CamelBot alerts" : "CamelBot chat",
         `http://localhost:${d.port}/overlay/${alerts ? "alerts" : "chat"}.html`,

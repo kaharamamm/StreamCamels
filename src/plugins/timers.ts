@@ -18,7 +18,7 @@ export const MIN_TIMER_MINUTES = 5;
 
 /** Repeating messages (socials, rules). Only posted while live, and only if people chatted since the last one. */
 export class TimerStore {
-  /** Called after any change (the panel's Commands page reloads). */
+  /** Called after any change (the panel's Bot Commands page reloads). */
   onChange: (() => void) | undefined;
 
   constructor(

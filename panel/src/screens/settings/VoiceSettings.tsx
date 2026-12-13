@@ -9,7 +9,7 @@ type Model = "eleven_multilingual_v2" | "eleven_flash_v2_5";
 
 /**
  * Settings → Voice: how CamelBot speaks (ElevenLabs model and key) and how viewers switch its voice. The voices are
- * on the Voice screen; the channel-point rewards on the Channel points screen.
+ * on the Bot Voice screen; the channel-point rewards on the Channel points screen.
  */
 export function VoiceSettings({ elevenSource, onSecretSaved }: { elevenSource: Source | undefined; onSecretSaved: () => void }) {
   const { settings, notify } = useLive();
@@ -37,7 +37,7 @@ export function VoiceSettings({ elevenSource, onSecretSaved }: { elevenSource: S
     <Section
       id="voice"
       title="Voice"
-      note="How CamelBot speaks, and how viewers switch its voice to one from the menu (Voice screen) with channel points, KICKs, a donation or a sub."
+      note="How CamelBot speaks, and how viewers switch its voice to one from the menu (Bot Voice screen) with channel points, KICKs, a donation or a sub."
       dirty={voice.dirty || modelDirty}
       onSave={() => void save()}
       onReset={() => {

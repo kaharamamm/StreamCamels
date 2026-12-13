@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
-import { Header, Help, Tile, Toggle } from "../components";
+import { ChatText, Header, Help, Tile, Toggle } from "../components";
+import { chatPlain } from "../emotes";
 import { cash, thousands, timeOf } from "../format";
 import { PANEL_HELP } from "../help";
 import { useLive } from "../store";
@@ -286,9 +287,9 @@ function EventRow({ e, tz, onThank, onReplay }: { e: StreamEvent; tz: string | u
         {e.who}
       </span>
       <span className={`mono num ev-amount ${e.type}`}>{amountOf(e)}</span>
-      <span className="ev-msg" title={e.message ?? undefined}>
+      <span className="ev-msg" title={e.message ? chatPlain(e.message) : undefined}>
         {e.source ? <span className="faint">{e.source} · </span> : null}
-        {e.message ?? ""}
+        {e.message ? <ChatText text={e.message} /> : null}
       </span>
       <span className="ev-act">
         <button type="button" className={`btn tiny ev-thank${e.thanked ? " done" : ""}`} aria-pressed={e.thanked} title={e.thanked ? "Mark as not thanked" : "Mark as thanked"} onClick={onThank}>

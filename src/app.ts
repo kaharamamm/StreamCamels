@@ -57,7 +57,7 @@ import type { AiProvider } from "./ai/types.js";
 import { ActionExecutor } from "./brain/actions.js";
 import { Brain } from "./brain/brain.js";
 import { MemoryStore } from "./brain/memory.js";
-import type { Config, KickConfig } from "./config.js";
+import { DEFAULT_PUBLIC_PORT, type Config, type KickConfig } from "./config.js";
 import { Bus } from "./core/bus.js";
 import { CommandRegistry, type Plugin } from "./core/commands.js";
 import { LiveState } from "./core/liveState.js";
@@ -68,10 +68,17 @@ import { openDatabase, type Database } from "./db/database.js";
 import type { Logger } from "./logger.js";
 import { KickApi } from "./kick/api.js";
 import { ChatSender } from "./kick/chatSender.js";
+import { EventLink } from "./kick/eventLink.js";
+import { Health } from "./health/health.js";
+import { buildProbes } from "./health/probes.js";
+import { reachable } from "./health/reach.js";
+import { fixAlertsPage } from "./panel/sounds.js";
+import Anthropic from "@anthropic-ai/sdk";
+import { type CommandResult, runTailscale, tunnelState } from "./kick/tunnel.js";
 import { KickOAuth } from "./kick/oauth.js";
 import { ensureSubscriptions } from "./kick/subscriptions.js";
 import { TokenStore } from "./kick/tokens.js";
-import type { ChatMessage, KickAccount } from "./kick/types.js";
+import { type ChatMessage, type KickAccount, WANTED_EVENTS } from "./kick/types.js";
 import { KickPublicKey, WebhookInbox } from "./kick/webhook.js";
 import { Moderator } from "./moderation/moderator.js";
 import { RepeatGuard } from "./moderation/repeatGuard.js";
@@ -81,6 +88,12 @@ import { funPlugin } from "./plugins/fun.js";
 import { infoPlugin } from "./plugins/info.js";
 import { modToolsPlugin } from "./plugins/modTools.js";
 import { Polls, pollsPlugin } from "./plugins/polls.js";
+import { Giveaways, giveawaysPlugin } from "./plugins/giveaways.js";
+import { Markers, markersPlugin } from "./stream/markers.js";
+import { GoalBar } from "./overlays/goal.js";
+import { SceneInfo } from "./overlays/scenes.js";
+import { SceneSwitch } from "./overlays/sceneSwitch.js";
+import { closestScene, StreamEffects } from "./obs/effects.js";
 import { TimerStore, timersPlugin } from "./plugins/timers.js";
 import { dotaPlugin } from "./plugins/dota.js";
 import { DotaService } from "./dota/dota.js";
@@ -127,6 +140,12 @@ export interface AppOptions {
   appToken?: string;
   /** Tests replace the kick.com browser download and login window. */
   siteTools?: SiteTools;
+  /** Tests replace Tailscale's command line. */
+  tailscale?: (args: string[]) => Promise<CommandResult>;
+  /** Tests: the health check's test from outside (default: through Tailscale's public relay). */
+  reachable?: (host: string) => Promise<boolean | null>;
+  /** Tests: the health check's test of the Anthropic key. */
+  tryClaude?: (key: string) => Promise<void>;
 }
 
 const PROJECT_ROOT = resolve(import.meta.dirname, "..");
@@ -134,6 +153,8 @@ const PROJECT_ROOT = resolve(import.meta.dirname, "..");
 /** Wires every part together. index.ts starts it; tests build it with fakes. */
 export class CamelBot {
   readonly log: Logger;
+  /** Every call out to the internet (a fake one in tests). */
+  readonly fetchImpl: typeof fetch;
   readonly db: Database;
   readonly oauth: KickOAuth;
   readonly tokens: TokenStore;
@@ -152,6 +173,12 @@ export class CamelBot {
   readonly customCommands: CustomCommands;
   readonly timers: TimerStore;
   readonly polls: Polls;
+  readonly giveaways: Giveaways;
+  readonly markers: Markers;
+  readonly goal: GoalBar;
+  readonly scenes: SceneInfo;
+  readonly sceneSwitch: SceneSwitch;
+  readonly effects: StreamEffects;
   readonly executor: ActionExecutor;
   readonly repeats: RepeatGuard;
   readonly brain: Brain;
@@ -217,9 +244,9 @@ export class CamelBot {
   readonly stt: SpeechToText;
   /** The song that was paused while a shared video plays, so it goes on after it. */
   private songsDucked = false;
-  /** Voice samples made on the Voice screen, kept until one is kept or discarded. */
+  /** Voice samples made on the Bot Voice screen, kept until one is kept or discarded. */
   readonly voiceSamples: SampleStore;
-  /** The last messages read aloud (panel: Voice screen). */
+  /** The last messages read aloud (panel: Bot Voice screen). */
   readonly spoken: Array<{ at: number; who: string; text: string; voice: string; lang: "tr" | "en" }> = [];
   /** Where read-aloud clips are kept (a temp folder when the data lives only in memory, as in tests). */
   private readonly ttsDir: string;
@@ -235,12 +262,21 @@ export class CamelBot {
   private readonly onRestart: (() => void) | undefined;
   private readonly now: () => number;
   private readonly intervals: NodeJS.Timeout[] = [];
+  /** Whether Kick's events reach this PC. */
+  readonly eventLink: EventLink;
+  /** The health check: every part tested, with its repair. */
+  readonly health: Health;
+  /** A "live" mark without its "offline" yet, when Kick last sent a status event, and minute checks that disagree. */
+  private streamOn = false;
+  private statusEventAt = 0;
+  private statusMisses = 0;
 
   constructor(
     readonly config: Config,
     opts: AppOptions,
   ) {
     const fetchImpl = opts.fetchImpl ?? fetch;
+    this.fetchImpl = fetchImpl;
     this.now = opts.now ?? Date.now;
     this.log = opts.log;
     this.db = openDatabase(opts.dbFile ?? join(config.dataDir, "camelbot.db"));
@@ -366,6 +402,22 @@ export class CamelBot {
     this.customCommands.onChange = commandsChanged;
     this.timers.onChange = commandsChanged;
     this.polls.onChange = commandsChanged;
+    this.giveaways = new Giveaways({
+      db: this.db,
+      say: (t) => this.say(t, undefined, { tag: "giveaway" }),
+      now: this.now,
+      ...(opts.rng ? { rng: opts.rng } : {}),
+      settings: () => this.settings.get().giveaway,
+    });
+    this.giveaways.onChange = () => this.changes.emit("giveaway");
+    this.markers = new Markers({
+      db: this.db,
+      now: this.now,
+      live: () => ({ isLive: this.live.isLive, startedAt: this.live.startedAt }),
+      recording: () => this.obs.snapshot().record?.active === true,
+      chapter: (name) => this.obs.recordChapter(name),
+      onChange: () => this.changes.emit("stats"),
+    });
     this.memory.onChange = () => this.changes.emit("people");
     // Every moderation action writes a "mod" (or "repeat") activity line: the mod log and person cards reload.
     this.activity.subscribe((e) => {
@@ -540,6 +592,11 @@ export class CamelBot {
       share: this.share,
       speak: (text, username) => this.speakOnStream(text, username),
       banned: (text) => this.moderator.hasBannedTerm(text),
+      effect: (e, who) =>
+        this.effects.run(e, who).then(
+          () => null,
+          (err: Error) => err.message,
+        ),
       onChange: () => this.changes.emit("rewards"),
     });
     this.donations = new Donations({
@@ -620,6 +677,13 @@ export class CamelBot {
       discord: { run: (a, origin) => this.discord.run(a, origin), check: (a) => this.discord.check(a) },
       songs: (what, text, value) => this.songOrder(what, text, value),
       resetHeroVotes: () => this.rewards.resetHeroVotes(),
+      giveaway: (what, prize, minutes) =>
+        what === "draw" ? this.giveaways.draw() : what === "redraw" ? this.giveaways.redraw() : what === "cancel" ? this.giveaways.cancel() : this.giveaways.start(prize, minutes),
+      marker: async (note) => {
+        const res = await this.markers.add(note, "you");
+        return res.ok ? undefined : res.problem;
+      },
+      scene: (name, minutes) => this.sceneOrder(name, minutes),
       voice: async (what, name) => {
         if (/skip|gec|atla|sus|stop/.test(what)) {
           this.skipSpeech();
@@ -728,6 +792,8 @@ export class CamelBot {
         now: this.now,
       }),
       pollsPlugin(this.polls),
+      giveawaysPlugin(this.giveaways),
+      markersPlugin(this.markers),
       songsPlugin(this.songs, () => this.settings.get().songs),
       rewardsPlugin(this.rewards),
       voicePlugin(this.voices, () => ({ ...this.settings.get().voice, prices: { ...this.settings.get().donations.voice, currency: this.settings.get().bot.currency } }), () => this.skipSpeech()),
@@ -744,15 +810,32 @@ export class CamelBot {
     this.commands.setOverrides(() => this.settings.get().commands);
     this.commands.setOwnerWords(() => ownerWords(this.settings.get().bot));
 
+    const tailscale = opts.tailscale ?? ((args: string[]) => runTailscale(args));
+    // The address belongs to the real app: a test copy (its own folder or port) never takes it.
+    const ownsAddress = !process.env.STREAMCAMELS_HOME && config.publicPort === DEFAULT_PUBLIC_PORT;
+    this.eventLink = new EventLink({
+      run: tailscale,
+      publicPort: config.publicPort,
+      main: ownsAddress,
+      signedIn: () => this.tokens.has("streamer"),
+      lastAt: () => (this.db.prepare("SELECT MAX(received_at) AS at FROM webhook_events").get() as { at: number | null }).at,
+      resubscribe: async () => void (await ensureSubscriptions(this.api, this.log)),
+      note: (text) => this.activity.add("system", text),
+      log: this.log,
+      now: this.now,
+    });
+
     this.bus.on("kick.chat", (msg) => this.handleChat(msg));
     this.bus.on("kick.event", (e) => {
       this.log.debug({ type: e.type, messageId: e.messageId }, "kick event");
+      this.eventLink.arrived();
       // Another channel's event (one of the other channels on this PC, or an old subscription): not this channel's.
       const broadcaster = (e.payload as { broadcaster?: { user_id?: unknown } } | null)?.broadcaster?.user_id;
       const home = this.homeBroadcasterId();
       if (typeof broadcaster === "number" && home && broadcaster !== home) return;
       const wasLive = this.live.isLive;
       this.live.onEvent(e);
+      if (e.type === "livestream.status.updated") this.statusEventAt = this.now();
       this.recordStreamEvent(e.type, e.payload, wasLive, e.messageId);
     });
 
@@ -764,6 +847,26 @@ export class CamelBot {
       now: this.now,
       ...(opts.obs === false ? {} : { running: () => processRunning("obs"), sync: () => this.obsHelpers.sync() }),
     });
+    this.effects = new StreamEffects({ obs: this.obs, log: this.log, note: (text) => this.activity.add("obs", text) });
+    this.goal = new GoalBar({
+      db: this.db,
+      now: this.now,
+      settings: this.settings,
+      live: () => ({ isLive: this.live.isLive, startedAt: this.live.startedAt }),
+      activeSubs: () => this.channelInfo.activeSubs(),
+      send: (state) => this.overlayHub.send("goal", state),
+      say: (text) => this.say(text, undefined, { tag: "goal" }),
+    });
+    this.scenes = new SceneInfo({
+      db: this.db,
+      events: this.events,
+      settings: this.settings,
+      now: this.now,
+      channel: () => this.channelSlug(),
+      live: () => this.live.view(),
+      send: (state) => this.overlayHub.send("scene", state),
+    });
+    this.sceneSwitch = new SceneSwitch({ settings: this.settings, obs: this.obs, activity: this.activity, send: (event, data) => this.overlayHub.send(event, data) });
     this.obsLauncher = new ObsLauncher(this.log, this.now, opts.obs === false ? "test" : process.platform, { find: () => this.obsHelpers.obsCommand() });
     this.obsConfig = new ObsConfig({ obs: this.obs, settings: this.settings, activity: this.activity, log: this.log, now: this.now });
     this.liveBitrate = new LiveBitrate({
@@ -826,6 +929,7 @@ export class CamelBot {
       hasPanel: Boolean(panelDir),
       inApp: Boolean(opts.appToken),
     });
+    this.health = this.buildHealth(config, opts, tailscale, ownsAddress);
     this.panelReady = registerPanel(this.privateServer, {
       port: config.port,
       panelDir,
@@ -872,6 +976,12 @@ export class CamelBot {
       lines: this.lines,
       translateLines: (lang) => this.translateLines(lang),
       say: (text, replyTo) => this.say(text, replyTo, { tag: "from the panel" }),
+      sayAsStreamer: (text, replyTo) => this.sayAsStreamer(text, replyTo),
+      eventLink: this.eventLink,
+      health: this.health,
+      botModerator: () => this.botModerator(),
+      tailscale,
+      ownsAddress,
       homeId: () => this.homeBroadcasterId(),
       patron: () => {
         const s = this.tokens.get("streamer");
@@ -887,11 +997,18 @@ export class CamelBot {
       alerts: this.alerts,
       overlayHub: this.overlayHub,
       soundsDir: join(config.dataDir, "sounds"),
+      fetchImpl: this.fetchImpl,
       memory: this.memory,
       registry: this.commands,
       customCommands: this.customCommands,
       timers: this.timers,
       polls: this.polls,
+      giveaways: this.giveaways,
+      markers: this.markers,
+      goal: this.goal,
+      scenes: this.scenes,
+      sceneSwitch: this.sceneSwitch,
+      effects: this.effects,
       dataDir: config.dataDir,
       sharedDir: config.sharedDir,
       projectRoot: PROJECT_ROOT,
@@ -907,6 +1024,142 @@ export class CamelBot {
       discord: this.discord,
     });
     this.publicServer = buildPublicServer({ log: this.log, inbox: this.inbox });
+  }
+
+  private buildHealth(config: Config, opts: AppOptions, tailscale: (args: string[]) => Promise<CommandResult>, main: boolean): Health {
+    const wanted = WANTED_EVENTS.map((e) => e.name);
+    const probes = buildProbes({
+      now: this.now,
+      username: (a) => this.tokens.get(a)?.username ?? null,
+      tryToken: async (a) => {
+        if (a === "streamer") await this.api.listSubscriptions();
+        else await this.api.channelsBySlugs("bot", [this.channelSlug()]);
+      },
+      missingEvents: async () => {
+        const have = new Set((await this.api.listSubscriptions()).filter((s) => s.method === "webhook").map((s) => s.event));
+        return wanted.filter((e) => !have.has(e));
+      },
+      subscribe: () => ensureSubscriptions(this.api, this.log),
+      tunnel: () => tunnelState(tailscale, config.publicPort),
+      publicPort: config.publicPort,
+      main,
+      link: () => this.eventLink.view(),
+      fixLink: () => this.eventLink.fix(),
+      reachable: opts.reachable ?? ((host) => reachable(host)),
+      botModerator: () => this.botModerator(),
+      site: () => this.site.status(),
+      obs: () => {
+        const o = this.obs.snapshot();
+        return { enabled: this.settings.get().obs.enabled, connected: o.connected, serverOff: o.serverOff === true, version: o.version };
+      },
+      obsInstalled: () => this.obsLauncher.installed(),
+      openObs: async () => {
+        const r = await this.openObs();
+        if (r === "failed" || r === "not-installed" || r === "unsupported") throw new Error(r === "not-installed" ? "OBS is not on this PC." : "OBS did not open.");
+        return r === "running" ? "OBS is already open; CamelBot connects to it." : "OBS opens, minimized to the tray.";
+      },
+      findObs: () => this.obsHelpers.connect(),
+      alertsAnswering: () => this.sounds.playerConnected(),
+      fixAlerts: async () => {
+        const did = await fixAlertsPage(this.obs, config.port, this.activity);
+        return did === "added" ? "The alerts page is added to the current scene in OBS." : did === "repaired" ? "The alerts page pointed at another page: put back and reloaded." : "The alerts page is reloaded in OBS.";
+      },
+      claude: () => {
+        const key = Boolean(this.secrets.get("anthropicApiKey"));
+        return { key, paused: key && this.ai.status().providers.some((p) => p.name === "claude" && !p.available) };
+      },
+      tryClaude: async () => {
+        const key = this.secrets.get("anthropicApiKey");
+        if (!key) throw new Error("no key");
+        if (opts.tryClaude) return opts.tryClaude(key);
+        await new Anthropic({ apiKey: key, maxRetries: 1, timeout: 15_000 }).models.list({ limit: 1 });
+      },
+      discord: () => {
+        const s = this.discord.status();
+        return { configured: s.configured, state: s.state, problem: s.problem, server: s.server?.name ?? null };
+      },
+      restartDiscord: () => this.discord.start(),
+      feeds: [
+        { id: "bynogame", name: "BynoGame donations", status: () => this.bynogame.status(), restart: () => this.bynogame.start() },
+        { id: "streamlabs", name: "Streamlabs donations", status: () => this.streamlabs.status(), restart: () => this.streamlabs.start() },
+        { id: "streamelements", name: "StreamElements donations", status: () => this.streamelements.status(), restart: () => this.streamelements.start() },
+      ],
+      rewardErrors: () => {
+        const status = this.rewards.status();
+        const own = Object.entries(status).flatMap(([kind, v]) => (v.error ? [{ title: this.rewards.look(kind as keyof typeof status).title, error: v.error }] : []));
+        const custom = this.settings.get().rewards.custom.flatMap((c) => {
+          const error = this.rewards.customError(c.id);
+          return error ? [{ title: c.title, error }] : [];
+        });
+        return [...own, ...custom];
+      },
+      syncRewards: () => this.rewards.sync(),
+      databaseCheck: () => {
+        const rows = this.db.prepare("PRAGMA quick_check").all() as Array<Record<string, string>>;
+        const found = rows.map((r) => Object.values(r)[0]).filter((v) => v !== "ok");
+        return found.length ? found.slice(0, 3).join("; ") : "ok";
+      },
+      unreadableSettings: () => [...this.settings.unreadable],
+    });
+    return new Health({ probes, log: this.log, now: this.now, auto: ["events"], note: (text) => this.activity.add("system", text) });
+  }
+
+  private mark(type: "live" | "offline", at: number): void {
+    this.db.prepare("INSERT INTO stream_events (at, type, username, amount) VALUES (?, ?, NULL, NULL)").run(at, type);
+  }
+
+  private streamStarted(at: number): void {
+    this.streamOn = true;
+    this.statusMisses = 0;
+    this.mark("live", at);
+    this.activity.add("kick", `Stream went live · "${this.live.title}"${this.live.category ? ` · ${this.live.category}` : ""}`);
+    void this.discord.wentLive().catch((err: Error) => this.activity.add("error", `Discord live message not posted: ${err.message}`));
+  }
+
+  private streamStopped(): void {
+    this.streamOn = false;
+    this.statusMisses = 0;
+    this.mark("offline", this.now());
+    this.activity.add("kick", "Stream ended");
+    void this.recap.streamEnded().catch((err: Error) => this.log.warn({ err: err.message }, "stream recap failed"));
+    void this.voices.streamEnded().catch((err: Error) => this.log.warn({ err: err.message }, "voice reset failed"));
+    // Background music ends with the stream (requests already in the queue still play).
+    if (this.playlists.background()) {
+      this.playlists.stop();
+      this.songs.backgroundChanged();
+    }
+  }
+
+  /** At start: CamelBot opened (or opened again) while a stream was already running. */
+  private adoptStream(): void {
+    if (!this.live.isLive || this.streamOn) return;
+    const start = this.live.startedAt ?? this.now();
+    const last = this.db.prepare("SELECT at, type FROM stream_events WHERE type IN ('live', 'offline') ORDER BY at DESC, id DESC LIMIT 1").get() as { at: number; type: string } | undefined;
+    if (last?.type === "live" && last.at >= start - 5 * 60_000) this.streamOn = true;
+    else if (this.now() - start < 15 * 60_000) this.streamStarted(start);
+    else {
+      // Well under way: counted from its real start, without announcing it as new.
+      this.streamOn = true;
+      this.mark("live", start);
+      this.activity.add("kick", `Stream is live · "${this.live.title}"`);
+    }
+  }
+
+  /**
+   * Every minute: viewers now (kept for the statistics), and the stream's start and end when Kick's event for them never
+   * came. Kick's answer can lag behind its events, so a change counts after two answers in a row, 3 minutes after the last event.
+   */
+  async refreshLive(): Promise<void> {
+    if (!(await this.live.refresh())) return;
+    const now = this.now();
+    if (this.live.isLive) this.db.prepare("INSERT OR REPLACE INTO viewer_samples (at, viewers) VALUES (?, ?)").run(now, this.live.viewers);
+    if (this.live.isLive === this.streamOn) {
+      this.statusMisses = 0;
+      return;
+    }
+    if (now - this.statusEventAt < 3 * 60_000 || ++this.statusMisses < 2) return;
+    if (this.live.isLive) this.streamStarted(this.live.startedAt ?? now);
+    else this.streamStopped();
   }
 
   /** Follows, subs, gifts, KICKs and stream start/stop: stored for stream stats and shown in Activity. */
@@ -1012,21 +1265,9 @@ export class CamelBot {
         break;
       }
       case "livestream.status.updated": {
-        if (this.live.isLive && !wasLive) {
-          insert("live", null, null);
-          this.activity.add("kick", `Stream went live · "${this.live.title}"${this.live.category ? ` · ${this.live.category}` : ""}`);
-          void this.discord.wentLive().catch((err: Error) => this.activity.add("error", `Discord live message not posted: ${err.message}`));
-        } else if (!this.live.isLive && wasLive) {
-          insert("offline", null, null);
-          this.activity.add("kick", "Stream ended");
-          void this.recap.streamEnded().catch((err: Error) => this.log.warn({ err: err.message }, "stream recap failed"));
-          void this.voices.streamEnded().catch((err: Error) => this.log.warn({ err: err.message }, "voice reset failed"));
-          // Background music ends with the stream (requests already in the queue still play).
-          if (this.playlists.background()) {
-            this.playlists.stop();
-            this.songs.backgroundChanged();
-          }
-        }
+        // The minute check may have seen the change before this event: the stream's own mark decides, not isLive.
+        if (this.live.isLive && !this.streamOn) this.streamStarted(this.now());
+        else if (!this.live.isLive && (this.streamOn || wasLive)) this.streamStopped();
         break;
       }
       default:
@@ -1057,6 +1298,39 @@ export class CamelBot {
     return this.tokens.get("streamer")?.userId;
   }
 
+  /** The King's own words, typed in the app: posted from the streamer's account. */
+  async sayAsStreamer(text: string, replyToMessageId?: string): Promise<void> {
+    const id = await this.chat.sendAsStreamer(text, replyToMessageId ? { replyToMessageId } : {});
+    const me = this.tokens.get("streamer");
+    // Kick sends the line back as an event, which runs its commands; the chat log keeps one copy (by message id).
+    this.chatLog.add({ username: me?.username ?? this.channelSlug(), userId: me?.userId ?? null, role: "patron", content: text, bot: false, ...(id ? { messageId: id } : {}) });
+    this.eventLink.sent();
+  }
+
+  /** Whether CamelBot's own account is a moderator here: its badge on its last chat message (null: not seen yet). */
+  botModerator(): boolean | null {
+    const id = this.tokens.get("bot")?.userId;
+    if (!id) return null;
+    const saved = this.db.prepare("SELECT value FROM kv WHERE key = 'bot_moderator'").get() as { value: string } | undefined;
+    const [user, yes] = saved?.value.split(":") ?? [];
+    if (user === String(id)) return yes === "1";
+    // Before this was kept: its newest message among the stored events.
+    const rows = this.db.prepare("SELECT payload FROM webhook_events WHERE event_type = 'chat.message.sent' ORDER BY received_at DESC LIMIT 500").all() as Array<{ payload: string }>;
+    for (const r of rows) {
+      const p = JSON.parse(r.payload) as ChatMessage;
+      if (p.sender?.user_id === id && p.broadcaster?.user_id === this.homeBroadcasterId()) return this.rememberModerator(p);
+    }
+    return null;
+  }
+
+  private rememberModerator(msg: ChatMessage): boolean {
+    const yes = (msg.sender.identity?.badges ?? []).some((b) => b.type === "moderator");
+    this.db
+      .prepare("INSERT INTO kv (key, value, updated_at) VALUES ('bot_moderator', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at")
+      .run(`${msg.sender.user_id}:${yes ? 1 : 0}`, this.now());
+    return yes;
+  }
+
   /** Posts to chat and records CamelBot's line in the recent chat (so the AI sees its own replies) and the chat log. */
   async say(text: string, replyToMessageId?: string, meta: SayMeta = {}): Promise<void> {
     await this.sayWithIds(text, replyToMessageId, meta);
@@ -1065,6 +1339,7 @@ export class CamelBot {
   /** Like say(); returns Kick's ids of the posted message parts. */
   async sayWithIds(text: string, replyToMessageId?: string, meta: SayMeta = {}): Promise<string[]> {
     const ids = await this.chat.send(text, replyToMessageId ? { replyToMessageId } : {});
+    this.eventLink.sent();
     const name = this.settings.get().bot.name;
     this.recent.push({ at: this.now(), userId: this.services.botUserId() ?? -1, username: name, content: text, bot: true });
     this.chatLog.add({
@@ -1179,7 +1454,11 @@ export class CamelBot {
   async handleChat(msg: ChatMessage): Promise<void> {
     const home = this.homeBroadcasterId();
     if (!home || msg.broadcaster.user_id !== home) return;
-    if (msg.sender.user_id === this.tokens.get("bot")?.userId || this.chat.isOwnMessage(msg.message_id)) return;
+    if (msg.sender.user_id === this.tokens.get("bot")?.userId) {
+      this.rememberModerator(msg);
+      return;
+    }
+    if (this.chat.isOwnMessage(msg.message_id)) return;
 
     const firstMessage = this.rememberViewer(msg);
     this.recent.push({ at: this.now(), userId: msg.sender.user_id, username: msg.sender.username, content: msg.content, bot: false });
@@ -1321,7 +1600,7 @@ export class CamelBot {
   private async speakOnStream(text: string, username: string, given?: VoiceChoice): Promise<void> {
     const t = this.settings.get().rewards.tts;
     const voice = given ? { name: given.name, ...sideFor(given, text) } : this.voices.speakingVoice(text);
-    if (!voice?.voiceId) throw new Error("CamelBot has no voice yet (Voice screen)");
+    if (!voice?.voiceId) throw new Error("CamelBot has no voice yet (Bot Voice screen)");
     const file = await this.speech.speak(text, voice.voiceId, t.model);
     this.overlayHub.send("tts", { url: `/overlay-tts/${file}`, who: username, text });
     const name = voice.name;
@@ -1472,7 +1751,7 @@ export class CamelBot {
     pruneAll();
     const prune = setInterval(pruneAll, 6 * 60 * 60 * 1000);
     // Every minute: keeps the viewer count fresh for the panel (one small API call).
-    const liveRefresh = setInterval(() => void this.live.refresh(), 60 * 1000);
+    const liveRefresh = setInterval(() => void this.refreshLive(), 60 * 1000);
     for (const t of [prune, liveRefresh]) {
       t.unref();
       this.intervals.push(t);
@@ -1489,6 +1768,9 @@ export class CamelBot {
       this.log.warn({ err }, "Kick public key not loaded yet; webhooks will retry it");
     }
 
+    this.goal.start();
+    this.scenes.start();
+    this.sceneSwitch.start();
     this.reportAccount();
     let wasLive = this.live.isLive;
     this.live.subscribe((l) => {
@@ -1523,7 +1805,10 @@ export class CamelBot {
     if (s.streamer) {
       this.log.info({ streamer: s.streamer.username, bot: s.bot?.username ?? "(app bot)" }, "Kick accounts loaded");
       ensureSubscriptions(this.api, this.log).catch((err) => this.log.warn({ err }, "event subscription check failed"));
+      this.eventLink.start();
+      this.health.start();
       await this.live.refresh();
+      this.adoptStream();
     } else {
       this.log.warn(`Streamer not logged in yet. Open http://localhost:${this.config.port}/ to log in.`);
     }
@@ -1553,8 +1838,29 @@ export class CamelBot {
     return result;
   }
 
+  /** "camelbot switch to BRB (in 5 minutes)", "go back", "cancel that switch". */
+  private async sceneOrder(name: string, minutes: number): Promise<string | undefined> {
+    const k = (key: LineKey, vars?: Vars) => this.king(key, vars);
+    // The whole target, not its start: a scene called "Geri Sayım" or "Background" is a scene, not "go back".
+    const w = foldTr(name).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    if (/^(cancel|iptal|vazgec)( (it|that|switch|scene switch|sahne gecisi|gecis))?$/.test(w)) return this.effects.cancel() ? k("king.scene.cancelled") : k("king.scene.nothing");
+    if (!this.effects.connected) return k("king.scene.none");
+    const scenes = this.effects.scenes();
+    const scene = /^(back|go back|geri|geri al|geri don|onceki|onceki sahne|previous|previous scene)$/.test(w) ? this.effects.back() : closestScene(name, scenes);
+    if (!scene) return k("king.scene.unknown", { name, list: scenes.join(", ") });
+    await this.effects.switchTo(scene, minutes, this.now());
+    return minutes > 0 ? t("king.scene.later", { name: scene, n: Math.min(180, minutes) }) : undefined;
+  }
+
   async stop(): Promise<void> {
     for (const t of this.intervals) clearInterval(t);
+    this.eventLink.stop();
+    this.health.stop();
+    this.goal.stop();
+    this.scenes.stop();
+    this.sceneSwitch.stop();
+    // Before OBS is let go: a running effect puts back what it changed (a scene, a filter, a zoom).
+    await this.effects.stop();
     for (const plugin of this.commands.plugins) plugin.stop?.();
     this.channelInfo.stop();
     await this.site.close();

@@ -1,35 +1,29 @@
-import "@fontsource/inter/500.css";
-import "@fontsource/inter/700.css";
-import "@fontsource/jetbrains-mono/600.css";
-import "@fontsource/space-grotesk/500.css";
-import "@fontsource/space-grotesk/700.css";
+import "./fonts";
 import "./overlay.css";
-import { connect, el, icon, loadYouTube, playSound, reportSound, say, YT_ENDED, YT_PLAYING, type Alert, type OverlayConfig, type SoundCue, type YtPlayer } from "./common";
+import { design, connect, el, icon, loadYouTube, playSound, reportSound, say, YT_ENDED, YT_PLAYING, type Alert, type OverlayConfig, type SoundCue, type YtPlayer } from "./common";
 
 /** In the chat language (the server sends the words): the viewers read it. */
-function words(a: Alert): { verb: string; amount: string; sub: string; event: string; line: string } {
+function words(a: Alert): { verb: string; amount: string; sub: string } {
   const n = a.amount ?? 0;
   const w = (key: string, vars?: Record<string, string | number>) => say(cfg, key, vars);
   const num = (x: number) => x.toLocaleString(cfg?.lang);
   switch (a.type) {
     case "follow":
-      return { verb: w("overlay.follow.verb"), amount: "", sub: w("overlay.follow.sub"), event: w("overlay.follow.event"), line: a.who };
+      return { verb: w("overlay.follow.verb"), amount: "", sub: w("overlay.follow.sub") };
     case "sub":
       return {
         verb: w("overlay.sub.verb"),
         amount: n > 1 ? w("overlay.sub.month", { n }) : "",
         sub: n > 1 ? w("overlay.sub.months", { n }) : w("overlay.sub.joined"),
-        event: n > 1 ? w("overlay.sub.eventMonth", { n }) : w("overlay.sub.event"),
-        line: a.who,
       };
     case "gift":
-      return { verb: w("overlay.gift.verb"), amount: w("overlay.gift.amount", { n }), sub: w("overlay.gift.sub"), event: w("overlay.gift.event"), line: `${a.who} · ${n}` };
+      return { verb: w("overlay.gift.verb"), amount: w("overlay.gift.amount", { n }), sub: w("overlay.gift.sub") };
     case "kicks":
-      return { verb: w("overlay.kicks.verb"), amount: `${num(n)} KICK`, sub: a.message ? `“${a.message}”` : "", event: "KICK", line: `${a.who} · ${num(n)}` };
+      return { verb: w("overlay.kicks.verb"), amount: `${num(n)} KICK`, sub: a.message ? `“${a.message}”` : "" };
     case "raid":
-      return { verb: w("overlay.raid.verb"), amount: n ? w("overlay.raid.amount", { n }) : "", sub: w("overlay.raid.sub"), event: w("overlay.raid.event"), line: n ? `${a.who} · ${n}` : a.who };
+      return { verb: w("overlay.raid.verb"), amount: n ? w("overlay.raid.amount", { n }) : "", sub: w("overlay.raid.sub") };
     case "reward":
-      return { verb: w("overlay.reward.verb"), amount: a.title ?? "", sub: a.message ? `“${a.message}”` : "", event: w("overlay.reward.event", { title: a.title ?? "" }), line: a.who };
+      return { verb: w("overlay.reward.verb"), amount: a.title ?? "", sub: a.message ? `“${a.message}”` : "" };
     case "donation": {
       // The title is the amount as given ($5, ₺150); its worth in the King's currency only decides how big the alert is.
       const amt = a.title ?? num(n);
@@ -38,24 +32,76 @@ function words(a: Alert): { verb: string; amount: string; sub: string; event: st
         verb: w("overlay.donation.verb"),
         amount: amt,
         sub: a.message ? `“${a.message}”` : source ? w("overlay.donation.via", { source }) : "",
-        event: source ? w("overlay.donation.eventVia", { source }) : w("overlay.donation.event"),
-        line: `${a.who} · ${amt}`,
       };
     }
   }
 }
 
+/**
+ * Counts the number in an amount up from 0 as the card lands ("500 KICK", "10 subs", "₺1.500"), keeping the text
+ * around it and its thousands mark. Amounts with decimals ($5.50) show as they are.
+ */
+function countUp(node: HTMLElement, text: string): void {
+  const m = /\d{1,3}(?:([.,\u00a0 ])\d{3})+(?![.,]?\d)|\d+(?![.,]\d)/.exec(text);
+  const target = m ? Number(m[0].replace(/\D/g, "")) : 0;
+  if (!m || target < 2) {
+    node.textContent = text;
+    return;
+  }
+  const sep = m[1] ?? "";
+  const show = (n: number) => {
+    const digits = String(n).replace(/\B(?=(\d{3})+(?!\d))/g, sep);
+    node.textContent = text.slice(0, m.index) + digits + text.slice(m.index + m[0].length);
+  };
+  const start = performance.now();
+  const ms = 900;
+  const step = (now: number) => {
+    const p = Math.min(1, (now - start) / ms);
+    show(Math.round(target * (1 - Math.pow(1 - p, 3))));
+    if (p < 1) requestAnimationFrame(step);
+  };
+  show(0);
+  // Starts when the card has landed.
+  setTimeout(() => requestAnimationFrame(step), motionMs().land);
+}
+
+/** How long the design's motion takes to land the card and to take it away, in ms. */
+function motionMs(): { land: number; out: number } {
+  const m = design()?.alerts.motion;
+  const MS: Record<string, { land: number; out: number }> = {
+    slam: { land: 300, out: 300 },
+    shutter: { land: 400, out: 450 },
+    slice: { land: 350, out: 600 },
+    clank: { land: 450, out: 450 },
+    stamp: { land: 300, out: 400 },
+    build: { land: 650, out: 500 },
+  };
+  return (m && MS[m]) || { land: 250, out: 450 };
+}
+
+/** Money (KICKs, donations) gets an amber tile; follows, subs, gifts, raids and rewards stay Kick green. */
+const MONEY = new Set(["kicks", "donation"]);
+
 function controlRoom(a: Alert, seconds: number): HTMLElement {
   const w = words(a);
-  const card = el("div", `alert cr ${a.type}${a.big ? " big" : ""}`);
+  const big = Boolean(a.big);
+  const card = el("div", `alert cr ${a.type}${MONEY.has(a.type) ? " money" : ""}${big ? " big" : ""}`);
+  if (big) card.append(el("div", "cr-top"));
   const body = el("div", "cr-body");
   const tile = el("span", "cr-icon");
-  tile.append(icon(a.type, a.big ? 44 : 34));
+  tile.append(icon(a.type, big ? 50 : 34));
   const text = el("div", "cr-text");
+  text.append(el("span", "cr-label", say(cfg, big ? "overlay.donation.big" : `overlay.${a.type}.label`)));
   const line = el("div", "cr-line");
   line.append(el("b", "", a.who), " ", el("span", "verb", w.verb));
-  if (w.amount) line.append(" ", el("span", "amt", w.amount));
   text.append(line);
+  if (w.amount) {
+    const amt = el("span", big ? "cr-big-amt" : "amt");
+    if (design()?.alerts.countUp !== false) countUp(amt, w.amount);
+    else amt.textContent = w.amount;
+    if (big) text.append(amt);
+    else line.append(" ", amt);
+  }
   if (w.sub) text.append(el("div", `cr-sub${a.message ? " quote" : ""}`, w.sub));
   body.append(tile, text);
   const bar = el("div", "cr-bar");
@@ -63,25 +109,6 @@ function controlRoom(a: Alert, seconds: number): HTMLElement {
   fill.style.animationDuration = `${seconds}s`;
   bar.append(fill);
   card.append(body, bar);
-  return card;
-}
-
-function sandBanner(a: Alert, seconds: number): HTMLElement {
-  const w = words(a);
-  const card = el("div", `alert sb ${a.type}${a.big ? " big" : ""}`);
-  const top = el("div", "sb-top");
-  const tile = el("span", "sb-icon");
-  tile.append(icon(a.type, 44));
-  const text = el("div", "sb-text");
-  text.append(el("div", "sb-event", w.event), el("div", "sb-line", w.line));
-  top.append(tile, text);
-  card.append(top);
-  if (a.message) card.append(el("div", "sb-msg", `“${a.message}”`));
-  const bar = el("div", "sb-bar");
-  const fill = el("span");
-  fill.style.animationDuration = `${seconds}s`;
-  bar.append(fill);
-  card.append(bar);
   return card;
 }
 
@@ -95,9 +122,9 @@ function next(): void {
   const a = queue.shift() as Alert;
   // A big donation stays a little longer.
   const seconds = cfg.alertSeconds + (a.big ? 3 : 0);
-  const card = cfg.theme === "sand-banner" ? sandBanner(a, seconds) : controlRoom(a, seconds);
+  const card = controlRoom(a, seconds);
   stage.append(card);
-  playSound(a.type, cfg);
+  playSound(a.type, cfg, a.big);
   current = { el: card, timer: setTimeout(finish, seconds * 1000) };
 }
 
@@ -110,7 +137,7 @@ function finish(): void {
     card.remove();
     current = undefined;
     setTimeout(next, 400);
-  }, 450);
+  }, motionMs().out);
 }
 
 /** Messages read aloud for the "CamelBot okusun" reward, one after another. */

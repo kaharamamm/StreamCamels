@@ -185,7 +185,7 @@ export function Voice() {
   const menu = d?.settings.menu ?? [];
   return (
     <main className="main">
-      <Header title="Voice" />
+      <Header title="Bot Voice" />
       <div className="split">
         <div className="col-main">
           <section className="panel panel-pad stack" aria-label="Voice now" style={{ gap: 10 }}>

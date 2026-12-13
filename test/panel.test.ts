@@ -1,4 +1,7 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AiProvider, AiRequest } from "../src/ai/types.js";
 import { CamelBot } from "../src/app.js";
 import type { BrainOutput } from "../src/brain/persona.js";
@@ -288,6 +291,49 @@ describe("OBS bridge", () => {
     };
     return { client, calls, handlers };
   }
+
+  it("makes a scene for a scene screen, or adds the page to the scene that is there, at the bottom and filling the canvas", async () => {
+    const fake = fakeObs(() => 0);
+    const db = openDatabase(":memory:");
+    const bridge = new ObsBridge({ settings: new SettingsStore(db), secrets: new SecretStore(db, new SecretBox("k".repeat(40))), activity: new ActivityLog(db), log: silentLogger(), now: () => 1, createClient: () => fake.client as never, pollMs: 60_000 });
+    bridge.start();
+    await new Promise((r) => setTimeout(r, 20));
+    fake.calls.length = 0;
+    expect(await bridge.addSceneScreen("Starting soon", "CamelBot starting soon", "http://localhost:3000/overlay/scene.html?s=starting")).toBe(true);
+    expect(fake.calls.map((c) => c.req)).toEqual(["CreateScene", "CreateInput", "SetSceneItemTransform", "SetSceneItemIndex"]);
+    expect(fake.calls[1]?.data).toMatchObject({ sceneName: "Starting soon", inputName: "CamelBot starting soon", inputKind: "browser_source", inputSettings: { url: "http://localhost:3000/overlay/scene.html?s=starting", width: 1920, height: 1080 } });
+    expect(fake.calls[3]?.data).toMatchObject({ sceneName: "Starting soon", sceneItemIndex: 0 });
+    // A scene that is there gets the page; one already holding it is refused.
+    fake.calls.length = 0;
+    expect(await bridge.addSceneScreen("Mola", "Mic", "http://x")).toBe(false);
+    expect(fake.calls.map((c) => c.req)).toEqual(["GetSceneItemList", "CreateSceneItem", "SetSceneItemTransform", "SetSceneItemIndex"]);
+    await expect(bridge.addSceneScreen("Mola", "Webcam", "http://x")).rejects.toThrow(/already in "Mola"/);
+    await bridge.stop();
+  });
+
+  it("puts the camera frame over the camera in its size with the strip under it, or at the top left without one", async () => {
+    const fake = fakeObs(() => 0);
+    const call = fake.client.call;
+    (fake.client as { call: (req: string, data?: unknown) => Promise<unknown> }).call = async (req, data) =>
+      req === "GetSceneItemTransform" ? { sceneItemTransform: { positionX: 1400, positionY: 700, alignment: 5, scaleX: 0.5, scaleY: 0.5, sourceWidth: 1280, sourceHeight: 720 } } : call(req, data);
+    const db = openDatabase(":memory:");
+    const bridge = new ObsBridge({ settings: new SettingsStore(db), secrets: new SecretStore(db, new SecretBox("k".repeat(40))), activity: new ActivityLog(db), log: silentLogger(), now: () => 1, createClient: () => fake.client as never, pollMs: 60_000 });
+    bridge.start();
+    await new Promise((r) => setTimeout(r, 20));
+    // The webcam is hidden in this scene: no camera to frame.
+    fake.calls.length = 0;
+    expect(await bridge.addCameraFrame("CamelBot camera frame", "http://x/overlay/camera.html", 64)).toBeNull();
+    expect(fake.calls.find((c) => c.req === "CreateInput")?.data).toMatchObject({ inputSettings: { width: 480, height: 334 } });
+    expect(fake.calls.find((c) => c.req === "SetSceneItemTransform")?.data).toMatchObject({ sceneItemTransform: { positionX: 24, positionY: 24 } });
+    // Shown: the frame takes the camera's box on the canvas (1280×720 at half size) plus 64 px.
+    const snap = (bridge as unknown as { snap: { sources: Array<{ name: string; enabled: boolean }> } }).snap;
+    snap.sources.find((s) => s.name === "Webcam")!.enabled = true;
+    fake.calls.length = 0;
+    expect(await bridge.addCameraFrame("CamelBot frame 2", "http://x/overlay/camera.html", 64)).toBe("Webcam");
+    expect(fake.calls.find((c) => c.req === "CreateInput")?.data).toMatchObject({ inputSettings: { width: 640, height: 424 } });
+    expect(fake.calls.find((c) => c.req === "SetSceneItemTransform")?.data).toMatchObject({ sceneItemTransform: { positionX: 1400, positionY: 700, scaleX: 1 } });
+    await bridge.stop();
+  });
 
   it("reads scenes, sources, audio and output, works out the bitrate and never exposes the stream key", async () => {
     let t = 1_000_000;
@@ -588,8 +634,82 @@ describe("People, Commands, Settings and Overlays pages", () => {
     await bot.privateServer.inject({ method: "PATCH", url: "/api/settings/overlays", headers: local, payload: { types: { ...bot.settings.get().overlays.types, raid: false } } });
     expect((await post(bot, "/api/overlay/raid", { who: "x" })).statusCode).toBe(409);
     expect((await post(bot, "/api/overlay/sound", { type: "follow", fileName: "virus.exe", data: "AAAA" })).statusCode).toBe(400);
-    const urls = await get<{ urls: { alerts: string; chat: string } }>(bot, "/api/overlay/alerts");
+    const urls = await get<{ urls: { alerts: string; chat: string; brb: string } }>(bot, "/api/overlay/alerts");
     expect(urls.urls.alerts).toMatch(/^http:\/\/localhost:\d+\/overlay\/alerts\.html$/);
+    expect(urls.urls.brb).toMatch(/\/overlay\/scene\.html\?s=brb$/);
+  });
+
+  it("makes alert sounds with the streamer's ElevenLabs key, keeps the last three takes and uses the one picked", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sc-sounds-"));
+    try {
+      let n = 0;
+      const fake = new FakeFetch().on("POST", "https://api.elevenlabs.io/v1/sound-generation", () => new Response(new Uint8Array([1, 2, 3, ++n]), { headers: { "character-cost": "18" } }));
+      const bot = new CamelBot({ ...testConfig(), dataDir: dir }, { log: silentLogger(), fetchImpl: fake.fetch, dbFile: ":memory:", aiProviders: [new EchoAi()], chatGapMs: 0, obs: false });
+      bots.push(bot);
+      const body = { type: "kicks", prompt: "Coins dropping on a table", seconds: 1.2 };
+      expect((await post(bot, "/api/overlay/sound/make", body)).statusCode).toBe(409); // no key yet
+      bot.secrets.set("elevenLabsApiKey", "el-key");
+      expect((await post(bot, "/api/overlay/sound/make", { ...body, type: "dance" })).statusCode).toBe(400);
+      const takes: string[] = [];
+      for (let i = 0; i < 4; i++) {
+        const r = (await post(bot, "/api/overlay/sound/make", body)).json() as { name: string; credits: number };
+        expect(r.credits).toBe(18);
+        takes.push(r.name);
+        await new Promise((res) => setTimeout(res, 2));
+      }
+      const sent = fake.callsTo("POST", "https://api.elevenlabs.io")[0]!;
+      expect(sent.headers.get("xi-api-key")).toBe("el-key");
+      expect(JSON.parse(sent.body)).toMatchObject({ text: "Coins dropping on a table", duration_seconds: 1.2, model_id: "eleven_text_to_sound_v3" });
+      const sounds = join(dir, "sounds");
+      expect(readdirSync(sounds).sort()).toEqual(takes.slice(1).sort()); // the oldest take is gone
+      expect((await bot.privateServer.inject({ method: "GET", url: `/overlay-sounds/${takes[3]}`, headers: local })).statusCode).toBe(200);
+      expect((await post(bot, "/api/overlay/sound/use", { type: "follow", name: takes[3] })).statusCode).toBe(404); // another sound's take
+      const used = (await post(bot, "/api/overlay/sound/use", { type: "kicks", name: takes[3] })).json() as { name: string };
+      expect(bot.settings.get().overlays.sounds.kicks).toBe(used.name);
+      expect(used.name).toMatch(/^kicks-\d+\.mp3$/);
+      // The big donation has its own slot; going back to StreamCamels' sound deletes the file.
+      expect((await post(bot, "/api/overlay/sound/make", { ...body, type: "donation_big" })).statusCode).toBe(200);
+      await post(bot, "/api/overlay/sound/remove", { type: "kicks" });
+      expect(bot.settings.get().overlays.sounds.kicks).toBeUndefined();
+      expect(existsSync(join(sounds, used.name))).toBe(false);
+      fake.on("POST", "https://api.elevenlabs.io/v1/sound-generation", () => new Response("{}", { status: 401 }));
+      expect((await post(bot, "/api/overlay/sound/make", body)).json()).toEqual({ error: "ElevenLabs refused the key." });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("sends the overlays the design in use, with the streamer's own words, and puts the camera frame over the camera", async () => {
+    const { bot } = harness();
+    const own = { id: "own-1", name: "Mor gece", colors: { accent: "#a970ff" }, alerts: { place: "bottom-right", motion: "pop" }, words: { "overlay.follow.label": "YENİ KERVANCI" } };
+    await bot.privateServer.inject({ method: "PATCH", url: "/api/settings/overlays", headers: local, payload: { designs: [own], design: "own-1" } });
+    const sent = vi.spyOn(bot.overlayHub, "send");
+    await bot.privateServer.inject({ method: "PATCH", url: "/api/settings/overlays", headers: local, payload: { volume: 0.5 } });
+    const cfg = sent.mock.calls.find((c) => c[0] === "settings")?.[1] as { design: { id: string; colors: { accent: string; money: string }; alerts: { place: string; size: number } }; designs?: unknown };
+    expect(cfg.design).toMatchObject({ id: "own-1", colors: { accent: "#a970ff", money: "#f5b53d" }, alerts: { place: "bottom-right", size: 1 } });
+    expect(cfg.designs).toBeUndefined();
+    // A design that is gone falls back to StreamCamels' own.
+    await bot.privateServer.inject({ method: "PATCH", url: "/api/settings/overlays", headers: local, payload: { designs: [] } });
+    expect((sent.mock.calls.filter((c) => c[0] === "settings").at(-1)?.[1] as { design: { id: string } }).design.id).toBe("streamcamels");
+    const bad = await bot.privateServer.inject({ method: "PATCH", url: "/api/settings/overlays", headers: local, payload: { designs: [{ ...own, colors: { accent: "green" } }] } });
+    expect(bad.statusCode).toBe(400);
+
+    const cam = vi.spyOn(bot.obs, "addCameraFrame").mockResolvedValue("Kamera");
+    expect((await post(bot, "/api/overlay/add-to-obs", { kind: "camera" })).json()).toEqual({ ok: true, camera: "Kamera" });
+    expect(cam).toHaveBeenCalledWith("CamelBot camera frame", expect.stringMatching(/\/overlay\/camera\.html$/), 64);
+  });
+
+  it("makes a scene screen's OBS scene and starts the countdowns again from the panel", async () => {
+    const { bot } = harness();
+    const made = vi.spyOn(bot.obs, "addSceneScreen").mockResolvedValue(true);
+    expect((await post(bot, "/api/overlay/add-to-obs", { kind: "brb" })).json()).toEqual({ ok: true, scene: "Be right back" });
+    expect(made).toHaveBeenCalledWith("Be right back", "CamelBot be right back", expect.stringMatching(/\/overlay\/scene\.html\?s=brb$/));
+    made.mockRejectedValueOnce(new Error('"CamelBot ending" is already in "Ending"'));
+    expect((await post(bot, "/api/overlay/add-to-obs", { kind: "ending" })).statusCode).toBe(409);
+    const sent = vi.spyOn(bot.overlayHub, "send");
+    await post(bot, "/api/overlay/scene-timer", { kind: "starting" });
+    await post(bot, "/api/overlay/scene-timer", { kind: "nope" });
+    expect(sent.mock.calls.filter((c) => c[0] === "sceneTimer").map((c) => c[1])).toEqual([{ kind: "starting" }, { kind: null }]);
   });
 });
 

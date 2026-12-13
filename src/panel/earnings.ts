@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import type { Earnings, EarningsGroup, EarningsRange } from "../earnings/earnings.js";
 
-const RANGES: EarningsRange[] = ["stream", "last", "7d", "30d", "all"];
+export const RANGES: EarningsRange[] = ["stream", "last", "7d", "30d", "all"];
 const GROUPS: EarningsGroup[] = ["hour", "day", "week", "month"];
 
 /** The Earnings screen: counts and estimated money for a stream, 7 or 30 days, or everything. */

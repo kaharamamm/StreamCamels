@@ -148,7 +148,7 @@ describe("channel-point rewards run by CamelBot", () => {
 });
 
 describe("Channel points screen", () => {
-  const own = (over: Record<string, unknown> = {}) => ({ id: "c1", title: "Selam ver", description: "", color: "#53fc18", cost: 100, input: false, action: "manual" as const, text: "", enabled: true, paused: false, ...over });
+  const own = (over: Record<string, unknown> = {}) => ({ id: "c1", title: "Selam ver", description: "", color: "#53fc18", cost: 100, input: false, action: "manual" as const, text: "", effect: { kind: "shake" as const, target: "", filter: "", seconds: 5 }, enabled: true, paused: false, ...over });
 
   it("lists every redemption, counts them, and settles CamelBot's own by hand", async () => {
     const { bot, fake, decided, redeem } = harness();
@@ -183,6 +183,15 @@ describe("Channel points screen", () => {
     await redeem(bot.rewards.customKickId("c2")!, "s1", "merhaba Kral", "ali");
     await vi.waitFor(() => expect(decided("accept")).toContain("s1"));
     expect(posts()).toContain("@ali dedi ki: merhaba Kral");
+  });
+
+  it("gives the points back for a stream effect while OBS is closed", async () => {
+    const { bot, posts, decided, redeem } = harness();
+    bot.settings.update("rewards", { custom: [own({ id: "c3", action: "effect", effect: { kind: "shake", target: "Kamera", filter: "", seconds: 5 } })] });
+    await bot.rewards.sync();
+    await redeem(bot.rewards.customKickId("c3")!, "e1", "", "ali");
+    await vi.waitFor(() => expect(decided("reject")).toContain("e1"));
+    await vi.waitFor(() => expect(posts()).toContain("@ali yayın efekti şu an çalışamıyor. Puanın iade edildi."));
   });
 
   it("sends Kick only what changed, and keeps trying a delete Kick refused", async () => {

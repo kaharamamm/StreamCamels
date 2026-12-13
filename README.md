@@ -39,15 +39,18 @@ what breaks in an [issue](https://github.com/kaharamamm/StreamCamels/issues).
   "make a !discord command". Bans, deletions and long timeouts wait for your yes.
 - **Moderation.** Slurs, hate and threats, links, spam, floods and the same question asked over and over, with
   timeouts that grow on repeats. Your banned words, a mod log, and moderators are never touched.
-- **Commands, timers and polls.** Over 40 built-in commands (`!time`, `!weather`, `!uptime`, `!top`, `!roll`, …), your own
-  commands, timed messages, chat polls, and Kick's own polls and predictions.
+- **Commands, timers, polls and giveaways.** Over 40 built-in commands (`!time`, `!weather`, `!uptime`, `!top`, `!roll`, …),
+  your own commands, timed messages, chat polls, Kick's own polls and predictions, and giveaways viewers enter with `!join`.
 - **OBS without opening OBS.** Go live, scenes, sources, the audio mixer, recording and the replay buffer from the app.
-  On-stream alerts, a chat box and a song player go into OBS with one button.
+  On-stream alerts with their own sounds, a chat box, a goal bar, a song player, a camera frame and Starting soon, Be right back and Ending screens go into OBS with one button, in StreamCamels' design or one you make yourself. Mark moments for your video
+  chapters, switch scenes by asking CamelBot, and let channel-point rewards shake, zoom or switch your scenes.
 - **Songs, sounds and videos.** Song requests checked before they play, your own sound board and short videos, and
   YouTube links viewers share after you approve them. Viewers pay with channel points, KICKs, donations or a sub.
 - **Channel points and donations.** Make and edit Kick rewards; BynoGame, Streamlabs and StreamElements donations and
   KICKs in your own currency, read aloud in CamelBot's voice (ElevenLabs).
 - **Earnings.** What each stream, day and hour brought in, and your top supporters.
+- **Statistics.** Average and peak viewers, chat and chatters for every stream, and how far you are from Kick's tick and partner program.
+- **Health check.** Tests every part (Kick, the public address, OBS, AI, Discord, donations, your data) and repairs what it can with one button.
 - **Discord.** CamelBot on your server: it chats, moderates, talks and listens in voice, posts when you go live and
   gives your Kick subs a role.
 - **Dota 2.** Rank, wins and losses, last game and who you play with, reactions to your games in chat, and up-to-date
@@ -57,7 +60,7 @@ what breaks in an [issue](https://github.com/kaharamamm/StreamCamels/issues).
 Every setting has a "?" with an explanation and examples. The whole list is in [docs/FEATURES.md](docs/FEATURES.md).
 
 <p align="center">
-  <img src="docs/images/commands.png" width="49%" alt="The Commands screen">
+  <img src="docs/images/commands.png" width="49%" alt="The Bot Commands screen">
   <img src="docs/images/setup.png" width="34%" alt="The setup screen, step 2: your Kick app">
 </p>
 

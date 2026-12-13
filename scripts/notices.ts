@@ -9,7 +9,7 @@ import { join } from "node:path";
 
 const root = process.cwd();
 /** Packages the panel build puts into panel-dist (devDependencies, so `npm ls --omit=dev` misses them). */
-const BUNDLED_IN_PANEL = ["react", "react-dom", "scheduler", "@fontsource/inter", "@fontsource/jetbrains-mono", "@fontsource/space-grotesk"];
+const BUNDLED_IN_PANEL = ["react", "react-dom", "scheduler", "@fontsource/inter", "@fontsource/jetbrains-mono", "@fontsource/space-grotesk", "@fontsource/montserrat", "@fontsource/bebas-neue", "@fontsource/rubik", "@fontsource/poppins"];
 
 interface Part {
   name: string;
