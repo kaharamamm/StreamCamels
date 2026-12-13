@@ -815,6 +815,8 @@ export const PANEL_HELP: Record<string, HelpEntry> = {
       "Full-screen pages for three OBS scenes: Starting soon (a countdown, your stream title and game, the latest follower and sub, the goal and chat), Be right back (\"Back in\" with a countdown, your line, the song playing and chat) and Ending (thanks, the next stream, this stream's new followers and subs, the top gifter and today's supporters).",
       "Make the scene in OBS builds each scene with its page filling the screen; add your camera on top if you like. A countdown starts when its scene comes on air, or with Start the countdowns again. They follow the design in use, words included.",
       "When a countdown ends the screen says \"Any moment now\" and stays until you change scenes. To have StreamCamels switch for you, pick a scene under When Starting soon ends or When Be right back ends: the screen fades out and OBS goes to that scene. Switching only happens while the scene is still on air.",
+      "Each screen has its own music, looping while its scene is on air: noir jazz for Starting soon, calm rain ambient for Be right back, film strings for Ending. It waits while a song plays and fades out before a scene switch. Listen to it here, turn it off, change the volume, or use your own: Upload a file or Make one with your ElevenLabs key (a paid plan; about 450 credits for every 30 seconds).",
+      "Scenes made with Make the scene in OBS send the music through OBS, so it shows in OBS's audio mixer and you only hear it with monitoring on. A screen added to OBS by hand plays it through your speakers unless you tick Control audio via OBS in its properties.",
     ],
   },
   alertSounds: {

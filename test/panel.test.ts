@@ -301,12 +301,14 @@ describe("OBS bridge", () => {
     fake.calls.length = 0;
     expect(await bridge.addSceneScreen("Starting soon", "CamelBot starting soon", "http://localhost:3000/overlay/scene.html?s=starting")).toBe(true);
     expect(fake.calls.map((c) => c.req)).toEqual(["CreateScene", "CreateInput", "SetSceneItemTransform", "SetSceneItemIndex"]);
-    expect(fake.calls[1]?.data).toMatchObject({ sceneName: "Starting soon", inputName: "CamelBot starting soon", inputKind: "browser_source", inputSettings: { url: "http://localhost:3000/overlay/scene.html?s=starting", width: 1920, height: 1080 } });
+    expect(fake.calls[1]?.data).toMatchObject({ sceneName: "Starting soon", inputName: "CamelBot starting soon", inputKind: "browser_source", inputSettings: { url: "http://localhost:3000/overlay/scene.html?s=starting", width: 1920, height: 1080, reroute_audio: true } });
     expect(fake.calls[3]?.data).toMatchObject({ sceneName: "Starting soon", sceneItemIndex: 0 });
     // A scene that is there gets the page; one already holding it is refused.
     fake.calls.length = 0;
     expect(await bridge.addSceneScreen("Mola", "Mic", "http://x")).toBe(false);
-    expect(fake.calls.map((c) => c.req)).toEqual(["GetSceneItemList", "CreateSceneItem", "SetSceneItemTransform", "SetSceneItemIndex"]);
+    // Its music goes through OBS, so it is heard only while the scene is on air.
+    expect(fake.calls.map((c) => c.req)).toEqual(["GetSceneItemList", "CreateSceneItem", "SetInputSettings", "SetSceneItemTransform", "SetSceneItemIndex"]);
+    expect(fake.calls[2]?.data).toMatchObject({ inputName: "Mic", inputSettings: { reroute_audio: true } });
     await expect(bridge.addSceneScreen("Mola", "Webcam", "http://x")).rejects.toThrow(/already in "Mola"/);
     await bridge.stop();
   });
@@ -674,6 +676,16 @@ describe("People, Commands, Settings and Overlays pages", () => {
       expect(existsSync(join(sounds, used.name))).toBe(false);
       fake.on("POST", "https://api.elevenlabs.io/v1/sound-generation", () => new Response("{}", { status: 401 }));
       expect((await post(bot, "/api/overlay/sound/make", body)).json()).toEqual({ error: "ElevenLabs refused the key." });
+
+      // Scene screen music: ElevenLabs' music model, 30 to 120 s, instrumental; kept per screen like the sounds.
+      fake.on("POST", "https://api.elevenlabs.io/v1/music", () => new Response(new Uint8Array([9, 9, 9])));
+      const song = (await post(bot, "/api/overlay/sound/make", { type: "scene_brb", prompt: "Calm rain ambient", seconds: 600 })).json() as { name: string };
+      expect(JSON.parse(fake.callsTo("POST", "https://api.elevenlabs.io/v1/music").at(-1)!.body)).toMatchObject({ prompt: "Calm rain ambient", music_length_ms: 120_000, model_id: "music_v2_5", force_instrumental: true });
+      const usedSong = (await post(bot, "/api/overlay/sound/use", { type: "scene_brb", name: song.name })).json() as { name: string };
+      expect(bot.settings.get().overlays.sounds.scene_brb).toBe(usedSong.name);
+      expect(bot.settings.get().overlays.scenes).toMatchObject({ music: { starting: true, brb: true, ending: true }, musicVolume: 50 });
+      // Without OBS the page cannot tell whether it is on air.
+      expect((await bot.privateServer.inject({ method: "GET", url: "/api/overlay/scene-on-air?s=brb", headers: local })).json()).toEqual({ onAir: null });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

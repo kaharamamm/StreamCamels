@@ -518,6 +518,10 @@ export const settingsSchema = z.object({
           afterStart: z.string().trim().max(256).default(""),
           /** The same for Be right back. */
           afterBrb: z.string().trim().max(256).default(""),
+          /** Music on each screen while it is on air: StreamCamels' own loop, or the streamer's own (overlays.sounds.scene_<kind>). */
+          music: z.object({ starting: z.boolean().default(true), brb: z.boolean().default(true), ending: z.boolean().default(true) }).prefault({}),
+          /** 0…100. */
+          musicVolume: z.number().int().min(0).max(100).default(50),
         })
         .prefault({}),
     })

@@ -37,14 +37,18 @@ export interface OverlayDeps {
   fetchImpl?: typeof fetch;
 }
 
-/** Each alert's sound, and the big donation's own. */
-const SOUND_KEYS: readonly string[] = [...ALERT_TYPES, "donation_big"];
+/** The scene screens' music (scene_starting, scene_brb, scene_ending): kept and made like the alert sounds. */
+const MUSIC_KEYS: readonly string[] = ["scene_starting", "scene_brb", "scene_ending"];
+/** Each alert's sound, the big donation's own, and the scene screens' music. */
+const SOUND_KEYS: readonly string[] = [...ALERT_TYPES, "donation_big", ...MUSIC_KEYS];
 /** A sound kept for an alert: uploaded or made ("follow-1765530000000.mp3"); removed with it when replaced. */
 const OWN_SOUND = /^[a-z_]+-\d+\.[a-z0-9]+$/;
 /** A take made with ElevenLabs, waiting for "Use this" ("draft-follow-1765530000000.mp3"). */
 const DRAFT = /^draft-([a-z_]+)-(\d+)\.mp3$/;
 /** ElevenLabs' sound-effects model; a short alert costs it a few dozen credits. */
 const SFX_MODEL = "eleven_text_to_sound_v3";
+/** ElevenLabs' music model (about 450 credits for 30 s); v1 is retired on 31 Jan 2027. */
+const MUSIC_MODEL = "music_v2_5";
 
 
 const SOUND_TYPES: Record<string, string> = { ".mp3": "audio/mpeg", ".wav": "audio/wav", ".ogg": "audio/ogg", ".m4a": "audio/mp4", ".webm": "audio/webm" };
@@ -141,7 +145,7 @@ export function registerOverlays(app: FastifyInstance, d: OverlayDeps): void {
     mkdirSync(d.soundsDir, { recursive: true });
     writeFileSync(join(d.soundsDir, name), bytes);
     useSound(type, name);
-    d.activity.add("system", `New ${type} alert sound uploaded from the panel`);
+    d.activity.add("system", MUSIC_KEYS.includes(type) ? `New music for the ${type.slice(6)} screen uploaded from the panel` : `New ${type} alert sound uploaded from the panel`);
     return { ok: true, name };
   });
 
@@ -160,24 +164,32 @@ export function registerOverlays(app: FastifyInstance, d: OverlayDeps): void {
   app.post<{ Body: { type?: string; prompt?: string; seconds?: number } }>("/api/overlay/sound/make", async (req, reply) => {
     const type = String(req.body?.type ?? "");
     const prompt = String(req.body?.prompt ?? "").trim();
-    const seconds = Math.min(5, Math.max(0.5, Number(req.body?.seconds) || 1.5));
+    const music = MUSIC_KEYS.includes(type);
+    const seconds = music ? Math.min(120, Math.max(30, Number(req.body?.seconds) || 60)) : Math.min(5, Math.max(0.5, Number(req.body?.seconds) || 1.5));
     if (!SOUND_KEYS.includes(type)) return reply.code(400).send({ error: "Unknown alert type" });
-    if (prompt.length < 3 || prompt.length > 450) return reply.code(400).send({ error: "Describe the sound in 3 to 450 characters." });
+    if (prompt.length < 3 || prompt.length > (music ? 2000 : 450)) return reply.code(400).send({ error: `Describe the ${music ? "music" : "sound"} in 3 to ${music ? 2000 : 450} characters.` });
     const key = d.elevenKey?.();
     if (!key) return reply.code(409).send({ error: "Add your ElevenLabs key under Settings → Keys first." });
     let res: Response;
     try {
-      res = await (d.fetchImpl ?? fetch)("https://api.elevenlabs.io/v1/sound-generation?output_format=mp3_44100_128", {
-        method: "POST",
-        headers: { "xi-api-key": key, "content-type": "application/json" },
-        body: JSON.stringify({ text: prompt, duration_seconds: seconds, prompt_influence: 0.5, model_id: SFX_MODEL }),
-        signal: AbortSignal.timeout(90_000),
-      });
+      res = music
+        ? await (d.fetchImpl ?? fetch)("https://api.elevenlabs.io/v1/music?output_format=mp3_44100_128", {
+            method: "POST",
+            headers: { "xi-api-key": key, "content-type": "application/json" },
+            body: JSON.stringify({ prompt, music_length_ms: Math.round(seconds * 1000), model_id: MUSIC_MODEL, force_instrumental: true }),
+            signal: AbortSignal.timeout(240_000),
+          })
+        : await (d.fetchImpl ?? fetch)("https://api.elevenlabs.io/v1/sound-generation?output_format=mp3_44100_128", {
+            method: "POST",
+            headers: { "xi-api-key": key, "content-type": "application/json" },
+            body: JSON.stringify({ text: prompt, duration_seconds: seconds, prompt_influence: 0.5, model_id: SFX_MODEL }),
+            signal: AbortSignal.timeout(90_000),
+          });
     } catch {
       return reply.code(502).send({ error: "ElevenLabs did not answer. Try again." });
     }
     if (!res.ok) {
-      const why = res.status === 401 ? "ElevenLabs refused the key." : res.status === 402 || res.status === 429 ? "Your ElevenLabs credits or limit ran out." : `ElevenLabs said no (${res.status}).`;
+      const why = res.status === 401 ? "ElevenLabs refused the key." : music && res.status === 403 ? "Making music needs a paid ElevenLabs plan." : res.status === 402 || res.status === 429 ? "Your ElevenLabs credits or limit ran out." : `ElevenLabs said no (${res.status}).`;
       return reply.code(502).send({ error: why });
     }
     const bytes = Buffer.from(await res.arrayBuffer());
@@ -191,7 +203,7 @@ export function registerOverlays(app: FastifyInstance, d: OverlayDeps): void {
       .reverse();
     for (const old of drafts.slice(3)) unlinkSync(join(d.soundsDir, old));
     const credits = Math.round(Number(res.headers.get("character-cost") ?? 0)) || null;
-    d.activity.add("system", `A ${type} alert sound was made with ElevenLabs${credits ? ` (${credits} credits)` : ""}`);
+    d.activity.add("system", `${music ? `Music for the ${type.slice(6)} screen` : `A ${type} alert sound`} was made with ElevenLabs${credits ? ` (${credits} credits)` : ""}`);
     return { ok: true, name, credits };
   });
 
@@ -202,7 +214,7 @@ export function registerOverlays(app: FastifyInstance, d: OverlayDeps): void {
     const name = `${type}-${m[2]}.mp3`;
     renameSync(join(d.soundsDir, m[0]), join(d.soundsDir, name));
     useSound(type, name);
-    d.activity.add("system", `New ${type} alert sound from ElevenLabs`);
+    d.activity.add("system", MUSIC_KEYS.includes(type) ? `New music for the ${type.slice(6)} screen from ElevenLabs` : `New ${type} alert sound from ElevenLabs`);
     return { ok: true, name };
   });
 
@@ -216,6 +228,15 @@ export function registerOverlays(app: FastifyInstance, d: OverlayDeps): void {
     const type = SOUND_TYPES[extname(file).toLowerCase()];
     if (!(OWN_SOUND.test(file) || DRAFT.test(file)) || !type || !existsSync(join(d.soundsDir, file))) return reply.code(404).send();
     return reply.type(type).header("cache-control", "public, max-age=31536000, immutable").send(createReadStream(join(d.soundsDir, file)));
+  });
+
+  // A scene screen asks, when it loads in OBS, whether it is on air already (OBS only says when that changes).
+  app.get<{ Querystring: { s?: string } }>("/api/overlay/scene-on-air", async (req) => {
+    const kind = req.query.s === "brb" || req.query.s === "ending" ? req.query.s : "starting";
+    if (!d.obs.snapshot().connected) return { onAir: null };
+    const pages = await d.obs.browsersOnAir().catch(() => null);
+    if (!pages) return { onAir: null };
+    return { onAir: pages.some((url) => /\/overlay\/scene\.html/.test(url) && (new URL(url, "http://x").searchParams.get("s") ?? "starting") === kind) };
   });
 
   // The panel's "Start the countdown again": the scene pages restart theirs (one kind, or all).

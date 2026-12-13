@@ -12,8 +12,13 @@ const SUGGEST: Record<string, [string, number]> = {
   reward: ["A soft tactile click and a small clear chime, like pressing a button that worked. No voice, no music.", 0.8],
   donation: ["A classic cash register cha-ching: the drawer bell ring and a coin rattle, bright and clear. Close up, no music, no voice.", 1.2],
   donation_big: ["A big loud cash register cha-ching followed by a shower of many coins pouring and jingling, a jackpot, celebratory. No music, no voice.", 2.5],
+  // The scene screens' music: the descriptions StreamCamels' own loops were made from.
+  scene_starting: ["Instrumental background music for a live stream's Starting soon screen. No vocals, no intro, no ending, no fade in or out, steady tempo throughout so it can loop. Smoky late-night noir jazz trio at 90 BPM: walking upright bass, brushed snare and ride cymbal, sparse muted trumpet phrases and soft piano comping. Mysterious detective-film mood, cool and inviting.", 60],
+  scene_brb: ["Instrumental background music for a live stream's Be right back screen. No vocals, no intro, no ending, no fade in or out, steady tempo throughout so it can loop. Atmospheric ambient at 70 BPM with no drums: slow evolving warm pads, a few soft felt piano notes with space between them, a faint distant rain texture. Calm and floating, a quiet pause.", 60],
+  scene_ending: ["Instrumental background music for a live stream's Ending screen. No vocals, no intro, no ending, no fade in or out, steady tempo throughout so it can loop. Dark cinematic noir at 72 BPM: low cello and viola lines, soft string pads, quiet timpani pulses, a lonely clarinet phrase. Melancholic and atmospheric, a film's closing scene in the rain.", 60],
 };
 const LENGTHS = [0.5, 0.8, 1, 1.2, 1.5, 2, 2.5, 3, 4, 5];
+const MUSIC_LENGTHS = [30, 60, 90, 120];
 
 /**
  * "Make with ElevenLabs" for one alert sound: describe it, make a take with the streamer's own ElevenLabs key, listen,
@@ -21,6 +26,7 @@ const LENGTHS = [0.5, 0.8, 1, 1.2, 1.5, 2, 2.5, 3, 4, 5];
  */
 export function SoundMaker({ type, label, onClose }: { type: string; label: string; onClose: () => void }) {
   const { notify } = useLive();
+  const music = type.startsWith("scene_");
   const [prompt, setPrompt] = useState(SUGGEST[type]?.[0] ?? "");
   const [seconds, setSeconds] = useState(SUGGEST[type]?.[1] ?? 1.5);
   const [busy, setBusy] = useState(false);
@@ -40,7 +46,7 @@ export function SoundMaker({ type, label, onClose }: { type: string; label: stri
   const use = async (name: string) => {
     try {
       await api("/api/overlay/sound/use", { method: "POST", body: { type, name } });
-      notify(`New sound for ${label} saved`);
+      notify(music ? `New music for ${label} saved` : `New sound for ${label} saved`);
       onClose();
     } catch (err) {
       notify((err as Error).message, true);
@@ -50,14 +56,14 @@ export function SoundMaker({ type, label, onClose }: { type: string; label: stri
   return (
     <div className="sound-maker">
       <label className="editor-field full">
-        <span className="label">Describe the sound</span>
-        <textarea className="field" rows={3} maxLength={450} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
+        <span className="label">{music ? "Describe the music" : "Describe the sound"}</span>
+        <textarea className="field" rows={music ? 5 : 3} maxLength={music ? 2000 : 450} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
       </label>
       <div className="row" style={{ flexWrap: "wrap", gap: 10 }}>
         <label className="row" style={{ gap: 8 }}>
           <span className="muted">Length</span>
           <select className="field compact" value={seconds} onChange={(e) => setSeconds(Number(e.target.value))}>
-            {LENGTHS.map((s) => (
+            {(music ? MUSIC_LENGTHS : LENGTHS).map((s) => (
               <option key={s} value={s}>
                 {s} s
               </option>
@@ -70,7 +76,7 @@ export function SoundMaker({ type, label, onClose }: { type: string; label: stri
         <button type="button" className="btn" onClick={onClose}>
           Close
         </button>
-        <span className="faint">Uses your ElevenLabs credits, about 20 a take.</span>
+        <span className="faint">{music ? "Uses your ElevenLabs credits, about 450 for every 30 s, and needs a paid plan." : "Uses your ElevenLabs credits, about 20 a take."}</span>
       </div>
       {takes.map((t, i) => (
         <div key={t.name} className="row sound-take">

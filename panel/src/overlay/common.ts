@@ -182,7 +182,7 @@ export interface SceneState {
   latestFollower: { who: string; at: number } | null;
   latestSub: { who: string; months: number | null; at: number } | null;
   stream: { from: number; follows: number; subs: number; gifted: number; topGifter: { who: string; n: number } | null; supporters: SceneSupporter[] };
-  settings: { startMinutes: number; brbMinutes: number; brbText: string; nextStream: string; footer: string; afterStart: string; afterBrb: string };
+  settings: { startMinutes: number; brbMinutes: number; brbText: string; nextStream: string; footer: string; afterStart: string; afterBrb: string; music?: Record<string, boolean>; musicVolume?: number };
 }
 
 /** Live feed from CamelBot; reconnects by itself (EventSource does). */

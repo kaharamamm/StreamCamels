@@ -25,7 +25,7 @@ export interface SceneState {
   latestSub: { who: string; months: number | null; at: number } | null;
   /** This stream so far (or the last one, while offline). */
   stream: { from: number; follows: number; subs: number; gifted: number; topGifter: { who: string; n: number } | null; supporters: SceneSupporter[] };
-  settings: { startMinutes: number; brbMinutes: number; brbText: string; nextStream: string; footer: string; afterStart: string; afterBrb: string };
+  settings: { startMinutes: number; brbMinutes: number; brbText: string; nextStream: string; footer: string; afterStart: string; afterBrb: string; music: { starting: boolean; brb: boolean; ending: boolean }; musicVolume: number };
 }
 
 export interface SceneDeps {

@@ -2,6 +2,7 @@ import "./fonts";
 import "./overlay.css";
 import "./scene.css";
 import { connect, el, messageNodes, say, type ChatLine, type GoalState, type OverlayConfig, type SceneState, type SceneSupporter, type SongsState } from "./common";
+import { SceneMusic } from "./sceneMusic";
 
 /**
  * The scene screens (owner, 12 Dec 2026): Starting soon, Be right back and Ending, full-screen pages for their own OBS
@@ -45,11 +46,40 @@ function money(n: number): string {
   }
 }
 
+/*
+ * Music (owner, 13 Dec 2026): only inside OBS and only while this scene is on air, so a scene waiting in the
+ * background is never heard. It waits while a song plays and fades out with the page before a scene switch. The
+ * panel's preview stays quiet.
+ */
+const music = new SceneMusic();
+const inObs = "obsstudio" in window;
+let onAir = false;
+let leaving = false;
+function updateMusic(): void {
+  const s = scene?.settings;
+  if (!cfg || !s) return;
+  const own = cfg.sounds[`scene_${kind}`];
+  music.track(own ? `/overlay-sounds/${own}` : `/scene-music/${kind}.ogg`, !own);
+  music.setVolume((s.musicVolume ?? 50) / 100);
+  const songOn = Boolean(song?.current && !song.paused);
+  music.play(inObs && onAir && !leaving && !songOn && s.music?.[kind] !== false);
+}
+if (inObs)
+  void fetch(`/api/overlay/scene-on-air?s=${kind}`)
+    .then((r) => r.json() as Promise<{ onAir: boolean | null }>)
+    .then((r) => {
+      if (r.onAir !== null) onAir = r.onAir;
+      updateMusic();
+    })
+    .catch(() => undefined);
+
 /** Starts the countdown again from the minutes set in the panel. */
 function restart(): void {
   const s = scene?.settings;
   if (!s || kind === "ending") return;
   root.classList.remove("sc-out");
+  leaving = false;
+  updateMusic();
   totalMs = (kind === "starting" ? s.startMinutes : s.brbMinutes) * 60_000;
   endsAt = Date.now() + totalMs;
   tick();
@@ -208,9 +238,12 @@ setInterval(draw, 30_000);
 
 // OBS says when the scene comes on air (browser sources only).
 window.addEventListener("obsSourceActiveChanged", (e) => {
-  if (!(e as CustomEvent<{ active: boolean }>).detail?.active) return;
+  onAir = Boolean((e as CustomEvent<{ active: boolean }>).detail?.active);
+  if (!onAir) return updateMusic();
   root.classList.remove("sc-out");
+  leaving = false;
   restart();
+  updateMusic();
 });
 
 build();
@@ -228,6 +261,7 @@ connect({
         })
         .catch(() => undefined);
     draw();
+    updateMusic();
   },
   scene: (s) => {
     const before = scene?.settings;
@@ -238,6 +272,7 @@ connect({
       restart();
     }
     draw();
+    updateMusic();
   },
   sceneTimer: (t) => {
     if (t.kind === null || t.kind === kind) restart();
@@ -246,9 +281,15 @@ connect({
   sceneOutro: (t) => {
     if (t.kind !== kind) return;
     root.classList.add("sc-out");
+    leaving = true;
+    updateMusic();
     // The switch can fail (OBS busy, the scene deleted): then the page comes back instead of staying on air empty. When
     // it did switch, the page is off air by now, so coming back shows nothing.
-    setTimeout(() => root.classList.remove("sc-out"), 6000);
+    setTimeout(() => {
+      root.classList.remove("sc-out");
+      leaving = false;
+      updateMusic();
+    }, 6000);
   },
   goal: (g) => {
     goal = g;
@@ -257,6 +298,7 @@ connect({
   songs: (s) => {
     song = s;
     if (kind === "brb") draw();
+    updateMusic();
   },
   chat: ({ change, entry }) => {
     const i = lines.findIndex((l) => l.id === entry.id);

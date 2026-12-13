@@ -113,6 +113,9 @@ Each command also answers to its English name (`!saat` = `!time`); chat and the 
   in OBS" builds each scene with its page at the bottom, filling the canvas. When the Starting soon or Be right back
   countdown ends, StreamCamels can switch OBS to a scene the streamer picks, after the page's short outro; it is off
   until a scene is chosen.
+  Each screen has its own music while its scene is on air (StreamCamels' own loops: noir jazz, rain ambient, film
+  strings), waiting while a song plays and fading out before a scene switch; on/off per screen, one volume, and the
+  streamer's own file or one made with ElevenLabs. New scene sources send it through OBS ("Control audio via OBS").
 - **Designs:** every overlay page (alerts, chat box, song card, goal bar, scene screens, camera frame) is drawn in the
   design in use: its colours, fonts (nine bundled: Inter, Space Grotesk, JetBrains Mono, Montserrat, Poppins, Rubik,
   Bebas Neue, Barlow, Barlow Semi Condensed), corners and outline, the alert card style (Control Room, or Kaharamamm:

@@ -1,9 +1,10 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { api, type ObsSnapshot } from "../../api";
-import { Help } from "../../components";
+import { Help, Toggle, useSentSlider } from "../../components";
 import { PANEL_HELP } from "../../help";
 import { useLive } from "../../store";
 import { Seg } from "../settings/parts";
+import { SoundMaker } from "./SoundMaker";
 
 type Kind = "starting" | "brb" | "ending";
 /** The OBS scene and source names the server's button uses (src/panel/overlays.ts SCENE_SCREENS). */
@@ -22,6 +23,83 @@ export interface SceneSettings {
   footer: string;
   afterStart: string;
   afterBrb: string;
+  music: { starting: boolean; brb: boolean; ending: boolean };
+  musicVolume: number;
+}
+
+function MusicVolume({ saved, onSend }: { saved: number; onSend: (v: number) => void }) {
+  const [value, change] = useSentSlider(saved, onSend);
+  return <input type="range" className="slider" style={{ width: 120 }} min={0} max={100} step={5} value={value} onChange={(e) => change(Number(e.target.value))} aria-label="Music volume" />;
+}
+
+/**
+ * The shown screen's music: on or off, a player to listen to it here, the streamer's own file or one made with
+ * ElevenLabs, and back to StreamCamels' own (the files are kept like the alert sounds: overlays.sounds.scene_<kind>).
+ */
+function SceneMusicRow({ kind, name, on, volume, own, onSave }: { kind: Kind; name: string; on: boolean; volume: number; own: string | undefined; onSave: (patch: Partial<SceneSettings>, on?: boolean) => void }) {
+  const { notify } = useLive();
+  const file = useRef<HTMLInputElement>(null);
+  const [making, setMaking] = useState(false);
+  const type = `scene_${kind}`;
+  const post = async (path: string, body: unknown, done: string) => {
+    try {
+      await api(path, { method: "POST", body });
+      notify(done);
+    } catch (err) {
+      notify((err as Error).message, true);
+    }
+  };
+  const upload = (f: File) => {
+    if (f.size > 5 * 1024 * 1024) return notify("The file must be under 5 MB", true);
+    const reader = new FileReader();
+    reader.onload = () => void post("/api/overlay/sound", { type, fileName: f.name, data: String(reader.result).split(",")[1] ?? "" }, `New music for ${name} saved`);
+    reader.readAsDataURL(f);
+  };
+  return (
+    <div className="stack scene-music">
+      <div className="row" style={{ flexWrap: "wrap", gap: 10 }}>
+        <span className="row" style={{ gap: 8 }}>
+          <Toggle checked={on} onChange={(v) => onSave({}, v)} label="" />
+          <span>Music on {name}</span>
+        </span>
+        <span className={own ? "mono" : "faint"} style={{ fontSize: 12 }}>
+          {own ?? "StreamCamels music"}
+        </span>
+        <span className="spacer" />
+        <label className="row" style={{ gap: 8 }}>
+          <span className="muted">Music volume</span>
+          <MusicVolume saved={volume} onSend={(v) => onSave({ musicVolume: v })} />
+        </label>
+      </div>
+      <div className="row" style={{ flexWrap: "wrap", gap: 10 }}>
+        <audio key={own ?? kind} controls loop preload="none" src={own ? `/overlay-sounds/${own}` : `/scene-music/${kind}.ogg`} aria-label={`Music on ${name}`} />
+        <input
+          ref={file}
+          type="file"
+          accept="audio/*,.mp3,.wav,.ogg,.m4a,.webm"
+          className="sr-only"
+          aria-label={`Music for ${name}`}
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) upload(f);
+            e.target.value = "";
+          }}
+        />
+        <button type="button" className="btn small" onClick={() => file.current?.click()}>
+          Upload
+        </button>
+        <button type="button" className="btn small" aria-expanded={making} onClick={() => setMaking(!making)}>
+          Make
+        </button>
+        {own ? (
+          <button type="button" className="btn small" onClick={() => void post("/api/overlay/sound/remove", { type }, "Back to StreamCamels' own music")}>
+            Use StreamCamels music
+          </button>
+        ) : null}
+      </div>
+      {making ? <SoundMaker type={type} label={name} onClose={() => setMaking(false)} /> : null}
+    </div>
+  );
 }
 
 /** "When the countdown ends": stay, or switch to one of the other OBS scenes (src/overlays/sceneSwitch.ts). */
@@ -138,6 +216,16 @@ export function ScenePanel({ obs, preview }: { obs: ObsSnapshot | null; preview:
         </div>
       ) : null}
       </div>
+      {s ? (
+        <SceneMusicRow
+          kind={shown.kind}
+          name={shown.name}
+          on={s.music?.[shown.kind] ?? true}
+          volume={s.musicVolume ?? 50}
+          own={settings?.overlays.sounds[`scene_${shown.kind}`]}
+          onSave={(patch, on) => void save(on === undefined ? patch : { music: { ...s.music, [shown.kind]: on } })}
+        />
+      ) : null}
       <div className="row" style={{ flexWrap: "wrap", gap: 12 }}>
         <button type="button" className="btn" onClick={() => void post("/api/overlay/scene-timer", {}, "Countdowns started again")}>
           Start the countdowns again

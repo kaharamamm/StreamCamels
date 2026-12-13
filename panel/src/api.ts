@@ -283,7 +283,7 @@ export interface Settings {
     chatLines: number;
     chatSeconds: number;
     goal: GoalSettings;
-    scenes: { startMinutes: number; brbMinutes: number; brbText: string; nextStream: string; footer: string; afterStart: string; afterBrb: string };
+    scenes: { startMinutes: number; brbMinutes: number; brbText: string; nextStream: string; footer: string; afterStart: string; afterBrb: string; music: { starting: boolean; brb: boolean; ending: boolean }; musicVolume: number };
     design: string;
     designs: Design[];
     camera: CameraSettings;

@@ -949,10 +949,14 @@ export class ObsBridge {
       if (items.some((i) => i.sourceName === name)) throw new Error(`"${name}" is already in "${sceneName}"`);
     }
     let id: number;
-    if (this.snap.inputs.some((i) => i.name === name)) id = (await c.call("CreateSceneItem", { sceneName, sourceName: name })).sceneItemId;
-    else {
+    // The screen plays music: OBS takes its sound as a source of the scene ("Control audio via OBS"), so it is in the
+    // stream's mix only while the scene is on air and shows in OBS's mixer with its own volume.
+    if (this.snap.inputs.some((i) => i.name === name)) {
+      id = (await c.call("CreateSceneItem", { sceneName, sourceName: name })).sceneItemId;
+      await c.call("SetInputSettings", { inputName: name, inputSettings: { reroute_audio: true } as never });
+    } else {
       const kind = this.versioned("browser_source") ?? "browser_source";
-      const settings = { url, width: 1920, height: 1080, shutdown: false, restart_when_active: false, css: "body { background-color: rgba(0, 0, 0, 0); margin: 0; overflow: hidden; }" };
+      const settings = { url, width: 1920, height: 1080, shutdown: false, restart_when_active: false, reroute_audio: true, css: "body { background-color: rgba(0, 0, 0, 0); margin: 0; overflow: hidden; }" };
       id = (await c.call("CreateInput", { sceneName, inputName: name, inputKind: kind, inputSettings: settings as never, sceneItemEnabled: true })).sceneItemId;
     }
     const v = this.snap.video;
@@ -1056,6 +1060,18 @@ export class ObsBridge {
   /** The address of the first browser source whose address matches (e.g. the BynoGame alert), or null. */
   async findBrowserUrl(match: RegExp): Promise<string | null> {
     return (await this.findBrowser(match))?.url ?? null;
+  }
+
+  /** The addresses of the browser sources shown in the scene on air (OBS's program scene). */
+  async browsersOnAir(): Promise<string[]> {
+    const c = this.need();
+    const out: string[] = [];
+    for (const src of this.snap.sources.filter((x) => x.enabled && /browser/.test(x.kind))) {
+      const res = await this.safe(() => c.call("GetInputSettings", { inputName: src.name }));
+      const url = (res?.inputSettings as { url?: unknown } | undefined)?.url;
+      if (typeof url === "string") out.push(url);
+    }
+    return out;
   }
 
   /** The first browser source (any scene) whose address matches, with its name. */
