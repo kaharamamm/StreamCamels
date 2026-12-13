@@ -112,6 +112,10 @@ describe("channel-point rewards run by CamelBot", () => {
     await vi.waitFor(() => expect(bot.songs.queue()).toHaveLength(1));
     expect([...decided("accept"), ...decided("reject")]).toEqual([]);
     bot.songs.playerEvent({ event: "ready" });
+    // Picked is not played: the points are taken once the player reports the song playing.
+    const s1 = bot.songs.current()!;
+    expect(decided("accept")).toEqual([]);
+    bot.songs.playerEvent({ event: "progress", songId: s1.id, at: 1 });
     await vi.waitFor(() => expect(decided("accept")).toContain("s1"));
 
     // While s1 plays, a second paid request waits in the queue; removing it gives the points back.
@@ -123,6 +127,18 @@ describe("channel-point rewards run by CamelBot", () => {
     bot.songs.remove(bot.songs.queue().find((q) => q.redemptionId === "s2")!.id);
     await vi.waitFor(() => expect(decided("reject")).toContain("s2"));
     expect(decided("accept")).not.toContain("s2");
+  });
+
+  it("gives a song's points back when YouTube refuses it before it plays", async () => {
+    const { bot, decided, redeem } = harness();
+    bot.settings.update("rewards", { song: { enabled: true, cost: 200 } });
+    await bot.rewards.sync();
+    await redeem(bot.rewards.kickId("song")!, "s9", "kuzu kuzu");
+    await vi.waitFor(() => expect(bot.songs.queue()).toHaveLength(1));
+    bot.songs.playerEvent({ event: "ready" });
+    bot.songs.playerEvent({ event: "error", songId: bot.songs.current()!.id, code: 150 });
+    await vi.waitFor(() => expect(decided("reject")).toContain("s9"));
+    expect(decided("accept")).not.toContain("s9");
   });
 
   it("reads messages aloud with the picked voice, and refunds banned words", async () => {

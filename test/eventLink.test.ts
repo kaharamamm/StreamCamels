@@ -76,6 +76,27 @@ describe("Kick's events reach CamelBot", () => {
     expect(await turnOnFunnel(free.run, 3201, false)).toEqual({ ok: true });
   });
 
+  it("shows a test copy no alarm while the real app has the address, also when its own message never comes back", async () => {
+    const t = tailscale(3001);
+    const copy = new EventLink({
+      run: t.run,
+      publicPort: 3201,
+      main: false,
+      signedIn: () => true,
+      lastAt: () => null,
+      resubscribe: vi.fn(async () => undefined),
+      note: () => undefined,
+      log: silentLogger(),
+      listens: async () => true,
+    });
+    await copy.check();
+    expect(copy.view().problem).toBeNull();
+    copy.sent();
+    await copy.echoDue();
+    expect(copy.view().problem).toBeNull();
+    expect(t.moves).toEqual([]);
+  });
+
   it("says off only after two checks (Tailscale can answer late), and nothing without Tailscale", async () => {
     const off = link(tailscale(null));
     await off.l.check();

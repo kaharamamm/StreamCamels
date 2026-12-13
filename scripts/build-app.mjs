@@ -3,6 +3,7 @@
  * and the app itself (desktop/*.ts → dist/desktop/*.cjs). The panel is built separately (npm run panel:build).
  *   node scripts/build-app.mjs
  */
+import { copyFileSync, mkdirSync } from "node:fs";
 import { build } from "esbuild";
 
 await build({
@@ -31,4 +32,15 @@ await build({
   logLevel: "warning",
 });
 
-console.log("dist/server.mjs, dist/desktop/main.cjs, dist/desktop/preload.cjs");
+// The loading screen's fonts (desktop/loading.html), from their npm packages so their licences are in the notices.
+mkdirSync("dist/desktop/fonts", { recursive: true });
+for (const [pkg, file] of [
+  ["barlow", "barlow-latin-500-normal.woff2"],
+  ["barlow", "barlow-latin-600-normal.woff2"],
+  ["barlow-semi-condensed", "barlow-semi-condensed-latin-700-normal.woff2"],
+  ["barlow-semi-condensed", "barlow-semi-condensed-latin-800-normal.woff2"],
+]) {
+  copyFileSync(`node_modules/@fontsource/${pkg}/files/${file}`, `dist/desktop/fonts/${file}`);
+}
+
+console.log("dist/server.mjs, dist/desktop/main.cjs, dist/desktop/preload.cjs, dist/desktop/fonts");

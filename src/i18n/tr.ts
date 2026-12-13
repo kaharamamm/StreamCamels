@@ -563,6 +563,7 @@ export const TR: Readonly<Record<LineKey, Line>> = {
   "overlay.scene.goal": "HEDEF",
   "overlay.scene.nowPlaying": "ŞİMDİ ÇALIYOR",
   "overlay.camera.channel": "KANAL",
+  "overlay.chat.streamer": "YAYINCI",
   "overlay.scene.liveFor": "YAYIN SÜRESİ",
   "overlay.scene.newFollowers": "YENİ TAKİPÇİ",
   "overlay.scene.subs": "ABONE",

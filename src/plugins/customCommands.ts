@@ -20,7 +20,7 @@ const NAME_RE = /^[a-z0-9_]{1,24}$/;
 
 /** Commands the patron and mods create from chat, e.g. !discord. Stored by folded name. */
 export class CustomCommands {
-  /** Called after any change (the panel's Bot Commands page reloads). */
+  /** Called after any change (the panel's Commands page reloads). */
   onChange: (() => void) | undefined;
   private readonly lastUsed = new Map<string, number>();
 
@@ -41,16 +41,20 @@ export class CustomCommands {
     return row ? { name: row.name, response: row.response, minRole: row.min_role, uses: row.uses, cooldown: row.cooldown } : undefined;
   }
 
-  /** Adds or changes a command; `cooldown` left out keeps the one it has (a new one gets DEFAULT_COOLDOWN). */
-  set(name: string, response: string, by: string, minRole: Role = "viewer", cooldown?: number): void {
+  /**
+   * Adds or changes a command. `minRole` and `cooldown` left out keep what it has (a new one: everyone, DEFAULT_COOLDOWN),
+   * so a text edited in chat or by an order never opens a mods-only command to every viewer.
+   */
+  set(name: string, response: string, by: string, minRole?: Role, cooldown?: number): void {
     const wait = cooldown === undefined ? null : Math.max(0, Math.min(3600, Math.round(cooldown)));
+    const role = minRole ?? null;
     this.db
       .prepare(
-        `INSERT INTO custom_commands (name, response, min_role, uses, created_by, updated_at, cooldown) VALUES (?, ?, ?, 0, ?, ?, COALESCE(?, ${DEFAULT_COOLDOWN}))
-         ON CONFLICT(name) DO UPDATE SET response = excluded.response, min_role = excluded.min_role, updated_at = excluded.updated_at,
+        `INSERT INTO custom_commands (name, response, min_role, uses, created_by, updated_at, cooldown) VALUES (?, ?, COALESCE(?, 'viewer'), 0, ?, ?, COALESCE(?, ${DEFAULT_COOLDOWN}))
+         ON CONFLICT(name) DO UPDATE SET response = excluded.response, min_role = COALESCE(?, min_role), updated_at = excluded.updated_at,
            cooldown = COALESCE(?, cooldown)`,
       )
-      .run(name, response.slice(0, 450), minRole, by, this.now(), wait, wait);
+      .run(name, response.slice(0, 450), role, by, this.now(), wait, role, wait);
     this.onChange?.();
   }
 

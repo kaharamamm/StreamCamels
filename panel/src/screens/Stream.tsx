@@ -1,7 +1,7 @@
 import { PANEL_HELP } from "../help";
 import { useEffect, useRef, useState } from "react";
 import { api, type ObsAudio, type ObsSnapshot } from "../api";
-import { Confirm, Header, Tile, Toggle, type TileProps, Help } from "../components";
+import { Confirm, Header, Tile, Toggle, type TileProps, Help, useSentSlider } from "../components";
 import { clock, thousands, timeOf } from "../format";
 import { useLive, useNow } from "../store";
 import { AddSourceDialog, GoLiveDialog } from "./stream/dialogs";
@@ -44,6 +44,7 @@ function AudioRow({ a, act }: { a: ObsAudio; act: ReturnType<typeof useObsAction
   const [db, setDb] = useState<number | null>(null);
   const [more, setMore] = useState(false);
   const [sync, setSync] = useState(String(a.syncMs));
+  const [balance, setBalance] = useSentSlider(a.balance, (v) => void act("balance", { name: a.name, balance: v }));
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => setSync(String(a.syncMs)), [a.syncMs]);
   const shown = db ?? a.db;
@@ -113,7 +114,7 @@ function AudioRow({ a, act }: { a: ObsAudio; act: ReturnType<typeof useObsAction
           </label>
           <label className="row" style={{ justifyContent: "space-between", gap: 10 }}>
             <span className="muted">Balance</span>
-            <input type="range" className="slider" min={0} max={1} step={0.05} value={a.balance} onChange={(e) => void act("balance", { name: a.name, balance: Number(e.target.value) })} />
+            <input type="range" className="slider" min={0} max={1} step={0.05} value={balance} onChange={(e) => setBalance(Number(e.target.value))} />
           </label>
         </div>
       ) : null}

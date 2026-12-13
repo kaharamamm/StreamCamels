@@ -1,5 +1,6 @@
 import type { Logger } from "../logger.js";
 import { backoff, realSocket, type DonationFeed, type IncomingDonation, type SocketFactory } from "./types.js";
+import { t } from "../i18n/i18n.js";
 
 /**
  * Streamlabs donations through its Socket API (dev.streamlabs.com/docs/socket-api, read 6 Dec 2026): socket.io at
@@ -129,7 +130,7 @@ export function donationsIn(data: unknown): IncomingDonation[] {
     const id = String(m._id ?? m.id ?? "");
     const amount = Number(String(m.amount ?? "").replace(",", "."));
     if (!id || !Number.isFinite(amount) || amount <= 0) return [];
-    const sender = String(m.from ?? m.name ?? "").trim() || "Anonim";
+    const sender = String(m.from ?? m.name ?? "").trim() || t("thanks.anonymous");
     return [
       {
         platform: "streamlabs" as const,

@@ -518,7 +518,7 @@ const MIGRATIONS: Migration[] = [
     version: 19,
     name: "giveaways-and-markers",
     sql: `
-      -- Giveaways in chat (owner, 12 Dec 2026): each draw, kept for the Bot Commands screen's recent winners.
+      -- Giveaways in chat (owner, 12 Dec 2026): each draw, kept for the Commands screen's recent winners.
       CREATE TABLE giveaways (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         prize TEXT NOT NULL,

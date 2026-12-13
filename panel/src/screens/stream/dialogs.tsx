@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type ObsSnapshot } from "../../api";
 import { useLive } from "../../store";
 import { Dialog, useObsAction } from "./parts";
@@ -130,10 +130,14 @@ export function AddSourceDialog({ obs, onClose, onCreated }: { obs: ObsSnapshot;
   const inScene = useMemo(() => new Set(obs.sources.map((s) => s.name)), [obs.sources]);
   const existing = obs.inputs.filter((i) => !inScene.has(i.name));
 
+  // OBS sends a new snapshot several times a second (its audio meters): the name and fields are reset only when the
+  // kind changes, never by a snapshot, or what is being typed would snap back.
+  const inputs = useRef(obs.inputs);
+  inputs.current = obs.inputs;
   useEffect(() => {
-    setName(obs.inputs.some((i) => i.name === label) ? `${label} 2` : label);
+    setName(inputs.current.some((i) => i.name === label) ? `${label} 2` : label);
     setValues(Object.fromEntries((QUICK[base(kind)] ?? []).filter((f) => f.initial).map((f) => [f.key, f.initial as string])));
-  }, [kind, label, obs.inputs, QUICK]);
+  }, [kind, label, QUICK]);
 
   const create = async () => {
     const settings: Record<string, unknown> = {};

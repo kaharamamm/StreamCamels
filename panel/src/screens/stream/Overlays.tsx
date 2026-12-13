@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { api, type ObsSnapshot } from "../../api";
-import { Help, Toggle, cols } from "../../components";
+import { Help, Toggle, cols, useSentSlider } from "../../components";
 import { PANEL_HELP } from "../../help";
 import { useLive } from "../../store";
 import { GoalPanel } from "./GoalPanel";
@@ -90,7 +90,7 @@ export function Overlays({ obs }: { obs: ObsSnapshot | null }) {
             </label>
             <label className="row" style={{ gap: 8 }}>
               <span className="muted">Volume</span>
-              <input type="range" className="slider" style={{ width: 120 }} min={0} max={1} step={0.05} value={o?.volume ?? 0.7} onChange={(e) => void set({ volume: Number(e.target.value) })} />
+              <AlertVolume saved={o?.volume ?? 0.7} onSend={(volume) => void set({ volume })} />
             </label>
           </div>
           <div className="overlay-previews">
@@ -252,4 +252,9 @@ export function Overlays({ obs }: { obs: ObsSnapshot | null }) {
       </div>
     </div>
   );
+}
+
+function AlertVolume({ saved, onSend }: { saved: number; onSend: (volume: number) => void }) {
+  const [value, change] = useSentSlider(saved, onSend);
+  return <input type="range" className="slider" style={{ width: 120 }} min={0} max={1} step={0.05} value={value} onChange={(e) => change(Number(e.target.value))} />;
 }

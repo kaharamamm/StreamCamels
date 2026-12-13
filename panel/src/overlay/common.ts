@@ -82,6 +82,18 @@ export function applyDesign(d: Design | null | undefined): void {
 }
 
 /** An overlay word in the chat language (or the design's own word), its {marks} filled in (the key itself when the server sent none). */
+/** A goal's numbers in the chat language; donations as money in the streamer's currency (goal bar, camera strip). */
+export function goalNumber(n: number, s: GoalState, lang: string): string {
+  if (s.currency) {
+    try {
+      return new Intl.NumberFormat(lang, { style: "currency", currency: s.currency, maximumFractionDigits: n % 1 ? 2 : 0 }).format(n);
+    } catch {
+      /* an unknown currency code: plain number */
+    }
+  }
+  return new Intl.NumberFormat(lang, { maximumFractionDigits: 2 }).format(n);
+}
+
 export function say(cfg: OverlayConfig | undefined, key: string, vars: Record<string, string | number> = {}): string {
   const line = active?.words[key] || cfg?.lines[key] || key;
   return line.replace(/\{(\w+)\}/g, (mark, name: string) => (name in vars ? String(vars[name]) : mark));
@@ -323,10 +335,23 @@ export function playSound(type: AlertType, cfg: OverlayConfig, big = false): voi
   // A big donation: its own sound, else the donation's own, else StreamCamels' big sting.
   const bigOne = type === "donation" && big;
   const file = bigOne ? (cfg.sounds.donation_big ?? cfg.sounds.donation) : cfg.sounds[type];
-  const url = file ? `/overlay-sounds/${encodeURIComponent(file)}` : `/alert-sounds/${bigOne ? "donation_big" : type}.mp3`;
-  const a = new Audio(url);
-  a.volume = cfg.volume;
-  void a.play().catch(() => chime(type, cfg));
+  const own = `/alert-sounds/${bigOne ? "donation_big" : type}.mp3`;
+  const play = (url: string, fallback: () => void) => {
+    const a = new Audio(url);
+    a.volume = cfg.volume;
+    // A missing or broken file fails with an error event (or a rejected play): try the next one.
+    let done = false;
+    const next = () => {
+      if (done) return;
+      done = true;
+      fallback();
+    };
+    a.addEventListener("error", next, { once: true });
+    void a.play().catch(next);
+  };
+  const ownThenChime = () => play(own, () => chime(type, cfg));
+  if (file) play(`/overlay-sounds/${encodeURIComponent(file)}`, ownThenChime);
+  else ownThenChime();
 }
 
 function chime(type: AlertType, cfg: OverlayConfig): void {

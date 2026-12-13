@@ -29,7 +29,7 @@ export interface Command {
   en?: string;
   /** Other names, Turkish and English. Matching ignores case and Turkish diacritics. */
   aliases?: string[];
-  /** What it does, in English (the panel's Bot Commands screen). */
+  /** What it does, in English (the panel's Commands screen). */
   description: string;
   /** Lowest role allowed. Default: everyone. */
   minRole?: Role;

@@ -1,5 +1,6 @@
 import type { Logger } from "../logger.js";
 import { backoff, realSocket, type DonationFeed, type IncomingDonation, type SocketFactory } from "./types.js";
+import { t as say } from "../i18n/i18n.js";
 
 /**
  * StreamElements tips through its Astro WebSockets (docs.streamelements.com/websockets, read 6 Dec 2026):
@@ -127,7 +128,7 @@ export function tipIn(data: unknown): IncomingDonation | null {
   if (!id || !Number.isFinite(amount) || amount <= 0) return null;
   if (t.status !== undefined && t.status !== "success") return null;
   if (t.approved === "denied" || t.approved === "rejected") return null;
-  const sender = typeof t.donation?.user?.username === "string" && t.donation.user.username.trim() ? t.donation.user.username.trim() : "Anonim";
+  const sender = typeof t.donation?.user?.username === "string" && t.donation.user.username.trim() ? t.donation.user.username.trim() : say("thanks.anonymous");
   return {
     platform: "streamelements",
     externalId: id,

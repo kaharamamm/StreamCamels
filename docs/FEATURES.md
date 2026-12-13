@@ -68,7 +68,7 @@ is in the [README](../README.md); every screen and setting also has a "?" in the
 | `!hesap` (`!dotabuff`) | everyone | The Dota account in use, with its Dotabuff link |
 
 Commands ignore case and Turkish diacritics (`!YARDIM` = `!yardım` = `!yardim`). The streamer is never hit by cooldowns.
-Each built-in command's wait between uses can be changed on Bot Commands; the streamer's own commands wait 5 s by
+Each built-in command's wait between uses can be changed on Commands; the streamer's own commands wait 5 s by
 default (changeable per command), so a burst of the same command gets one answer.
 Each command also answers to its English name (`!saat` = `!time`); chat and the panel show the chat language's name.
 
@@ -93,10 +93,10 @@ Each command also answers to its English name (`!saat` = `!time`); chat and the 
 
 ## Stream extras
 
-- **Giveaways:** started from Bot Commands, chat (`!cekilis`) or an order, drawn by hand or after N minutes. Viewers
+- **Giveaways:** started from Commands, chat (`!cekilis`) or an order, drawn by hand or after N minutes. Viewers
   enter with `!katil`; subs can get 2–5× the chance and today's winners (12 h) are left out unless nobody else
   entered; Draw again picks someone else. Kick does not let apps give channel points, so the prize is what the
-  streamer names. Recent winners show on Bot Commands.
+  streamer names. Recent winners show on Commands.
 - **Stream markers:** Mark moment on the Stream screen, `!isaret` (mods) or "camelbot şunu işaretle". Saved with the
   time into the stream; while OBS records it is also a chapter in the recording (Hybrid MP4). Stats → Markers lists
   them with Copy as video chapters (YouTube's format) and remove.
@@ -312,7 +312,7 @@ Screens:
   search. A person's card: role, first/last seen, messages, support (follows, subs, gifts, KICKs, rewards), timeout /
   ban / unban, what CamelBot remembers (nickname and facts, editable; Forget / Remember again), strikes (Forgive all),
   their mod record and recent messages.
-- **Bot Commands:** your own commands (add, edit, rename, remove, who may use them, use counts), timed messages (add,
+- **Commands:** your own commands (add, edit, rename, remove, who may use them, use counts), timed messages (add,
   edit, pause, remove; sent only while live), CamelBot's built-in commands (switch off, change who may use them,
   search), and a chat poll (start with 2–5 options, live counts, end now).
 - **Activity:** everything CamelBot did, live, by day; filter by kind, search, pause, open a line for its details,
@@ -350,7 +350,11 @@ Screens:
   top), voice (join where you are or any channel, leave, who is in which channel, listening, listens to everyone or
   only you, the Groq key), the live message, talking and moderation switches, and the Kick sub role with the linked
   accounts (unlink).
-- **Help:** the setup guides, talking to CamelBot, your orders, the chat commands and problems, with a search.
+- **Help:** the setup guides, talking to CamelBot, your orders, the chat commands (built-in and your own) and
+  problems, with a search; at the end About (version, licence, open-source parts, MCVC Games). Every screen has the
+  footer with the version and the licences at the bottom.
+- **Loading screen:** while CamelBot starts, the window shows how far it is and tips; if it cannot start, the reason
+  with Try again and Open the log.
 
 Open screens update by themselves when chat, an order or kick.com changes their data. Narrow windows work: below
 760 px tables drop their less important columns and settings stack; below 640 px the menu becomes a bar on top.

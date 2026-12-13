@@ -166,7 +166,7 @@ export function Commands() {
 
   return (
     <main className="main">
-      <Header title="Bot Commands" />
+      <Header title="Commands" />
 
       <div className="split">
         <div className="col-main">
@@ -421,7 +421,7 @@ export function Commands() {
             )}
           </section>
 
-          <GiveawayPanel joinWord={data?.builtIn.find((c) => c.name === "katil")?.shown ?? "join"} />
+          <GiveawayPanel join={data?.builtIn.find((c) => c.name === "katil")} />
 
           <section className="panel panel-pad stack" aria-label="Words in replies" style={{ gap: 6 }}>
             <h2 className="section-title">Words you can use in replies</h2>

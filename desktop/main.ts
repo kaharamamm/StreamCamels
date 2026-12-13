@@ -16,7 +16,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, safeStorage, session, shell, Tray, utilityProcess, type UtilityProcess } from "electron";
 import { autoUpdater } from "electron-updater";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { AppInfo, ChannelProfile, ToApp, ToBot, UpdateState } from "../src/core/appLink.js";
@@ -547,6 +547,8 @@ function showLoading(): void {
 }
 
 function showProblem(reason: string): void {
+  // Also in the log, so Open the log has something to show when StreamCamels stopped before CamelBot ever started.
+  log.write(`----- ${new Date().toISOString()} could not start: ${reason} -----\n`);
   void win?.loadFile(join(root, "desktop", "loading.html"), { query: { problem: reason } });
   if (win && !win.isVisible()) win.show();
 }
@@ -700,7 +702,16 @@ if (!app.requestSingleInstanceLock() || process.argv.includes("--quit")) {
     }
     showLoading();
   });
-  ipcMain.handle("app:open-log", () => shell.openPath(logFile));
+  ipcMain.handle("app:open-log", async () => {
+    // No log yet (it failed before anything was written): make the file, so the button never does nothing.
+    try {
+      if (!existsSync(logFile)) appendFileSync(logFile, "");
+    } catch {
+      // the folder cannot be written: show the folder instead
+    }
+    const error = await shell.openPath(logFile);
+    if (error) shell.showItemInFolder(existsSync(logFile) ? logFile : dataDir);
+  });
   ipcMain.handle("app:step", () => loading.state());
 
   void app.whenReady().then(async () => {

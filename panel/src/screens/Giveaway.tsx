@@ -16,8 +16,28 @@ const left = (ms: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 
-/** The Bot Commands screen's giveaway box: start one, watch who entered, draw the winner (or draw again). */
-export function GiveawayPanel({ joinWord }: { joinWord: string }) {
+/** The Commands screen's giveaway box: start one, watch who entered, draw the winner (or draw again). */
+/** The !join command as the Commands screen has it: entering works only through it. */
+interface JoinCommand {
+  shown: string;
+  minRole: string;
+  enabled: boolean;
+  removed: boolean;
+  cooldownSeconds: number;
+}
+
+export function GiveawayPanel({ join }: { join: JoinCommand | undefined }) {
+  const joinWord = join?.shown ?? "join";
+  // Entries come only through !join: say so when it is off, removed, not for everyone, or waits between uses.
+  const joinProblem = !join
+    ? null
+    : join.removed || !join.enabled
+      ? `!${joinWord} is switched off on this screen, so nobody can enter.`
+      : join.minRole !== "viewer"
+        ? `Only some viewers may use !${joinWord} (its "Who" below), so the others cannot enter.`
+        : join.cooldownSeconds > 0
+          ? `!${joinWord} waits ${join.cooldownSeconds} s between uses, so most entries will be missed. Set its wait to 0 below.`
+          : null;
   const { notify, changed, settings } = useLive();
   const now = useNow(1000);
   const [s, setS] = useState<State | null>(null);
@@ -32,10 +52,10 @@ export function GiveawayPanel({ joinWord }: { joinWord: string }) {
   }, [notify]);
   useEffect(load, [load, changed.giveaway]);
 
-  const post = async (path: string, body: unknown, done: string) => {
+  const post = async (path: string, body: unknown, done: string | ((r: { state?: State }) => string)) => {
     try {
-      await api(path, { method: "POST", body });
-      notify(done);
+      const r = await api<{ state?: State }>(path, { method: "POST", body });
+      notify(typeof done === "string" ? done : done(r));
       load();
       return true;
     } catch (err) {
@@ -63,7 +83,7 @@ export function GiveawayPanel({ joinWord }: { joinWord: string }) {
             <button type="button" className="btn small" onClick={() => void post("/api/giveaway/cancel", {}, "Giveaway cancelled")}>
               Cancel
             </button>
-            <button type="button" className="btn small primary" onClick={() => void post("/api/giveaway/draw", {}, "Winner posted in chat")}>
+            <button type="button" className="btn small primary" onClick={() => void post("/api/giveaway/draw", {}, (r) => (r.state?.last?.winner ? `@${r.state.last.winner} won · posted in chat` : "Nobody could win (no entries) · posted in chat"))}>
               Draw winner
             </button>
           </span>
@@ -116,6 +136,7 @@ export function GiveawayPanel({ joinWord }: { joinWord: string }) {
             <span className="faint" style={{ fontSize: 12 }}>
               Viewers type !{joinWord} to enter.
             </span>
+            {joinProblem ? <span className="c-warn" style={{ fontSize: 12 }}>{joinProblem}</span> : null}
           </form>
         </>
       )}
@@ -131,7 +152,7 @@ export function GiveawayPanel({ joinWord }: { joinWord: string }) {
               ))}
             </select>
           </label>
-          <Toggle checked={cfg.skipRecentWinners} onChange={(v) => setCfg({ skipRecentWinners: v })} label="Leave out today's winners" />
+          <Toggle checked={cfg.skipRecentWinners} onChange={(v) => setCfg({ skipRecentWinners: v })} label="Leave out winners of the last 12 hours" />
         </span>
       ) : null}
       {s?.recent.length ? (

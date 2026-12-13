@@ -49,6 +49,7 @@ function money(n: number): string {
 function restart(): void {
   const s = scene?.settings;
   if (!s || kind === "ending") return;
+  root.classList.remove("sc-out");
   totalMs = (kind === "starting" ? s.startMinutes : s.brbMinutes) * 60_000;
   endsAt = Date.now() + totalMs;
   tick();
@@ -243,7 +244,11 @@ connect({
   },
   // The countdown ended and CamelBot is about to switch scenes: fade out first.
   sceneOutro: (t) => {
-    if (t.kind === kind) root.classList.add("sc-out");
+    if (t.kind !== kind) return;
+    root.classList.add("sc-out");
+    // The switch can fail (OBS busy, the scene deleted): then the page comes back instead of staying on air empty. When
+    // it did switch, the page is off air by now, so coming back shows nothing.
+    setTimeout(() => root.classList.remove("sc-out"), 6000);
   },
   goal: (g) => {
     goal = g;

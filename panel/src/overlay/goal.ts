@@ -1,23 +1,12 @@
 import "./fonts";
 import "./overlay.css";
-import { connect, el, say, type GoalState, type OverlayConfig } from "./common";
+import { goalNumber, connect, el, say, type GoalState, type OverlayConfig } from "./common";
 
 const root = document.getElementById("goal") as HTMLElement;
 let cfg: OverlayConfig | undefined;
 let state: GoalState | undefined;
 
-/** The goal's numbers in the chat language; donations as money in the streamer's currency. */
-function num(n: number, s: GoalState): string {
-  const lang = cfg?.lang ?? "en";
-  if (s.currency) {
-    try {
-      return new Intl.NumberFormat(lang, { style: "currency", currency: s.currency, maximumFractionDigits: n % 1 ? 2 : 0 }).format(n);
-    } catch {
-      /* an unknown currency code: plain number */
-    }
-  }
-  return new Intl.NumberFormat(lang, { maximumFractionDigits: 2 }).format(n);
-}
+const num = (n: number, s: GoalState) => goalNumber(n, s, cfg?.lang ?? "en");
 
 /** A box shorter than the full card (the old 96 px OBS source) gets the one-line bar without the label and the footer. */
 const compact = () => window.innerHeight < 140;

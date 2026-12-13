@@ -342,7 +342,7 @@ export class CamelBot {
     this.live = new LiveState(this.api, this.log, this.now);
     this.recent = new RecentChat();
     this.memory = new MemoryStore(this.db, this.now);
-    this.budget = new BudgetGuard(this.db, () => this.settings.get().ai.dailyLimitUsd ?? undefined, this.settings.get().bot.timezone, this.now);
+    this.budget = new BudgetGuard(this.db, () => this.settings.get().ai.dailyLimitUsd ?? undefined, () => this.settings.get().bot.timezone, this.now);
     this.ai = new AiRouter(
       opts.aiProviders ?? [
         new ClaudeProvider(() => this.secrets.get("anthropicApiKey"), () => this.settings.get().ai.model, this.log, this.now),
@@ -1130,6 +1130,15 @@ export class CamelBot {
     }
   }
 
+  /** Whether Kick's event check and the background health check run (once a streamer is signed in, once). */
+  private watching = false;
+  private startWatching(): void {
+    if (this.watching) return;
+    this.watching = true;
+    this.eventLink.start();
+    this.health.start();
+  }
+
   /** At start: CamelBot opened (or opened again) while a stream was already running. */
   private adoptStream(): void {
     if (!this.live.isLive || this.streamOn) return;
@@ -1202,7 +1211,7 @@ export class CamelBot {
         const who = name(p.gifter);
         const count = Array.isArray(p.giftees) ? p.giftees.length : 1;
         insert("gift", who, count);
-        this.events.add({ type: "gift", who: who ?? "Anonim", amount: count });
+        this.events.add({ type: "gift", who: who ?? t("thanks.anonymous"), amount: count });
         this.activity.add("kick", `${who ?? "Someone"} gifted ${count} sub${count === 1 ? "" : "s"}`);
         this.thanks.add("gift", who, count);
         const gifterId = (p.gifter as { user_id?: unknown } | undefined)?.user_id;
@@ -1215,7 +1224,7 @@ export class CamelBot {
         for (const g of Array.isArray(p.giftees) ? (p.giftees as Array<{ user_id?: unknown; username?: unknown }>) : []) {
           if (typeof g.user_id === "number" && typeof g.username === "string") this.discord.kickSub(g.user_id, g.username, until);
         }
-        this.alerts.push({ type: "gift", who: who ?? "Anonim", amount: count, message: null, title: null });
+        this.alerts.push({ type: "gift", who: who ?? t("thanks.anonymous"), amount: count, message: null, title: null });
         break;
       }
       case "kicks.gifted": {
@@ -1232,7 +1241,7 @@ export class CamelBot {
           .receive({
             platform: "kicks",
             externalId: messageId || `${this.now()}-${who ?? ""}`,
-            sender: who ?? "Biri",
+            sender: who ?? t("rewards.someone"),
             userId: typeof senderId === "number" ? senderId : null,
             message: gift.message?.trim() ?? "",
             amount: gift.amount,
@@ -1396,7 +1405,13 @@ export class CamelBot {
       } catch (err) {
         notes.push(`Could not set up event subscriptions yet: ${(err as Error).message}`);
       }
-      void this.live.refresh();
+      // A first sign-in (or one after signing out) starts what a start with a signed-in streamer starts; a stream
+      // already running is taken over like at start, without announcing it as new when it is well under way.
+      this.startWatching();
+      void this.live
+        .refresh()
+        .then(() => this.adoptStream())
+        .catch((err: Error) => this.log.warn({ err: err.message }, "live state not read after sign-in"));
     }
     this.reportAccount();
     return { account, username: user.name, notes };
@@ -1476,8 +1491,9 @@ export class CamelBot {
       }
     }
 
-    // Commands (and poll votes) can be switched off while offline; the patron's always work.
-    const commandsOn = role === "patron" || this.live.isLive || this.settings.get().talk.commandsOffline;
+    // Commands (and poll votes) can be switched off while offline; the patron's always work, and so do entries and
+    // votes while a giveaway or poll you started is running (it told chat to type !join or vote).
+    const commandsOn = role === "patron" || this.live.isLive || this.settings.get().talk.commandsOffline || this.giveaways.isOpen || this.polls.state() !== null;
     if (commandsOn) {
       for (const plugin of this.commands.plugins) {
         if (plugin.onMessage && (await plugin.onMessage(msg, role))) return;
@@ -1805,8 +1821,7 @@ export class CamelBot {
     if (s.streamer) {
       this.log.info({ streamer: s.streamer.username, bot: s.bot?.username ?? "(app bot)" }, "Kick accounts loaded");
       ensureSubscriptions(this.api, this.log).catch((err) => this.log.warn({ err }, "event subscription check failed"));
-      this.eventLink.start();
-      this.health.start();
+      this.startWatching();
       await this.live.refresh();
       this.adoptStream();
     } else {

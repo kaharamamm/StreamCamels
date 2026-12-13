@@ -70,8 +70,8 @@ export const SCREEN_HELP: Record<string, HelpEntry> = {
       "Click someone to open their card: edit their nickname and remembered facts, see their recent messages, time them out, ban, forgive strikes or make CamelBot forget them.",
     ],
   },
-  "Bot Commands": {
-    title: "Bot Commands",
+  Commands: {
+    title: "Commands",
     body: [
       "Your own commands (!discord and the like), timed messages, CamelBot's built-in commands (switch each on or off, choose who may use it and how long it waits between uses, or remove the ones you never use), polls and giveaways.",
       "Changes made in chat (!komut ekle…) or by an order show up here at once.",
@@ -786,7 +786,7 @@ export const PANEL_HELP: Record<string, HelpEntry> = {
     title: "Giveaways",
     body: [
       "While a giveaway is open, viewers type !join to enter (once each, no reply). Draw winner picks one fairly and posts it in chat; Draw again picks someone else when the winner does not answer.",
-      "Subs can get extra entries, and today's winners can be left out, so the same people do not win every time. Kick does not let apps give channel points, so the prize is whatever you name.",
+      "Subs can get extra entries, and the last 12 hours' winners can be left out, so the same people do not win every time. Kick does not let apps give channel points, so the prize is whatever you name.",
       "From chat (mods): !giveaway prize, !giveaway draw, !giveaway redraw, !giveaway cancel. By order: “camelbot start a giveaway for a game key, draw in 5 minutes”.",
     ],
     examples: [

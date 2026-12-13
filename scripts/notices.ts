@@ -8,8 +8,8 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const root = process.cwd();
-/** Packages the panel build puts into panel-dist (devDependencies, so `npm ls --omit=dev` misses them). */
-const BUNDLED_IN_PANEL = ["react", "react-dom", "scheduler", "@fontsource/inter", "@fontsource/jetbrains-mono", "@fontsource/space-grotesk", "@fontsource/montserrat", "@fontsource/bebas-neue", "@fontsource/rubik", "@fontsource/poppins"];
+/** Packages the panel build puts into panel-dist, and the loading screen's fonts (scripts/build-app.mjs copies them into dist/desktop/fonts); devDependencies, so `npm ls --omit=dev` misses them. */
+const BUNDLED_IN_PANEL = ["react", "react-dom", "scheduler", "@fontsource/inter", "@fontsource/jetbrains-mono", "@fontsource/space-grotesk", "@fontsource/montserrat", "@fontsource/bebas-neue", "@fontsource/rubik", "@fontsource/poppins", "@fontsource/barlow", "@fontsource/barlow-semi-condensed"];
 
 interface Part {
   name: string;

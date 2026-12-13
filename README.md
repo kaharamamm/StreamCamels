@@ -60,7 +60,7 @@ what breaks in an [issue](https://github.com/kaharamamm/StreamCamels/issues).
 Every setting has a "?" with an explanation and examples. The whole list is in [docs/FEATURES.md](docs/FEATURES.md).
 
 <p align="center">
-  <img src="docs/images/commands.png" width="49%" alt="The Bot Commands screen">
+  <img src="docs/images/commands.png" width="49%" alt="The Commands screen">
   <img src="docs/images/setup.png" width="34%" alt="The setup screen, step 2: your Kick app">
 </p>
 

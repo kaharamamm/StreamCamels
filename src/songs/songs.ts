@@ -284,8 +284,22 @@ export class SongQueue {
     }
     this.d.db.prepare("UPDATE songs SET status = 'playing', started_at = ? WHERE id = ?").run(this.d.now(), next.id);
     this.positionSec = 0;
-    if (next.redemptionId) this.d.played?.(next.redemptionId);
     this.d.activity.add("timer", `Now playing: ${next.title} (for ${next.username})`);
+  }
+
+  /** Songs whose reward redemption was accepted. */
+  private readonly accepted = new Set<number>();
+
+  /**
+   * The channel points are taken once the song really plays (the player's first progress), not when it is picked: a
+   * song YouTube refuses gets its points back, and Kick cannot give back points it already took. A song skipped
+   * before the player reported counts as played.
+   */
+  private accept(song: Song): void {
+    if (!song.redemptionId || this.accepted.has(song.id)) return;
+    this.accepted.add(song.id);
+    if (this.accepted.size > 200) this.accepted.delete(this.accepted.values().next().value as number);
+    this.d.played?.(song.redemptionId);
   }
 
   /** A song is done. A background song leaves no trace (Played lists requests only). */
@@ -319,8 +333,11 @@ export class SongQueue {
   skip(): Song | null {
     const c = this.current();
     if (!c) return null;
+    this.accept(c);
     this.finish(c.id, "skipped");
     this.positionSec = 0;
+    // A song skipped while paused does not leave the next one paused.
+    this.paused = false;
     this.advance();
     this.changed();
     return c;
@@ -417,6 +434,7 @@ export class SongQueue {
       }
       case "progress":
         if (mine && typeof e.at === "number") this.positionSec = e.at;
+        if (mine) this.accept(c);
         if (!wasConnected) {
           if (!c) this.advance();
           this.changed();
@@ -424,6 +442,7 @@ export class SongQueue {
         return;
       case "ended":
         if (!mine) return;
+        this.accept(c);
         this.finish(c.id, "played");
         this.positionSec = 0;
         this.advance();

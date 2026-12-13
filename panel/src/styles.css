@@ -1,5 +1,7 @@
 /* CamelBot panel · Control Room. Tokens from the approved design canvas (Style board). */
 :root {
+  /* The footer's height, kept up to date by the footer itself; screens that fill the window stop above it. */
+  --foot: 45px;
   --ground: #0d0f12;
   --rail: #111418;
   --surface: #14171c;
@@ -120,7 +122,7 @@ textarea {
   text-decoration: none;
   font-size: 10px;
   font-weight: 500;
-  /* Two-word names ("Bot Commands") wrap under the icon. */
+  /* Two-word names ("Bot Voice") wrap under the icon. */
   text-align: center;
   line-height: 1.2;
 }
@@ -499,7 +501,7 @@ a.tile:hover {
   border-left: 1px solid var(--line);
   position: sticky;
   top: 0;
-  height: 100vh;
+  height: calc(100vh - var(--foot));
 }
 .chat-head {
   display: flex;
@@ -640,7 +642,7 @@ a.tile:hover {
 .toasts {
   position: fixed;
   right: 20px;
-  bottom: 20px;
+  bottom: calc(20px + var(--foot));
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -2052,7 +2054,7 @@ textarea.field {
 /* One screen only when the chat sits beside the page and the Overview itself is wide enough (chat open or hidden). */
 @media (min-width: 1101px) and (min-height: 720px) {
   .main.overview {
-    height: 100vh;
+    height: calc(100vh - var(--foot));
     container: overview / inline-size;
   }
   /* Rows keep their own height; only the preview row gives way (and the page scrolls when even that is not enough). */
@@ -3804,11 +3806,16 @@ a.via:hover {
   min-width: 0;
 }
 .app-footer {
+  /* Always in sight at the bottom of the window; at the end of a page it takes its own place, so it covers nothing. */
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 20px;
   padding: 12px 24px 14px;
+  background: var(--ground);
   border-top: 1px solid var(--line-soft);
   color: var(--faint);
   font-size: 12px;
@@ -3846,12 +3853,113 @@ a.via:hover {
 .app-footer a:hover .app-footer-logo {
   opacity: 1;
 }
-@media (max-width: 640px) {
+/* Narrow windows: one short line (the full names are in Help → About). */
+.app-footer .short {
+  display: none;
+}
+@media (max-width: 760px) {
   .app-footer {
-    padding: 12px 12px 16px;
+    flex-wrap: nowrap;
+    gap: 14px;
+    padding: 10px 12px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    white-space: nowrap;
+  }
+  .app-footer .long,
+  .app-footer .wide-only {
+    display: none;
+  }
+  .app-footer .short {
+    display: inline;
   }
 }
 
+/* Help → About: CamelBot, who made it, the licence and the open-source parts. */
+.about-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+  gap: 12px;
+  align-items: start;
+  max-width: 1100px;
+}
+/* The icon and the studio logo line up with the top of the text beside them. */
+.about-card {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  padding: 16px;
+  background: var(--inset);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  min-width: 0;
+}
+.about-card img {
+  flex-shrink: 0;
+}
+/* A long link (github.com/kaharamamm/StreamCamels) wraps inside the card on a phone instead of running past it. */
+.about-card > .stack {
+  min-width: 0;
+}
+.about-card a {
+  overflow-wrap: anywhere;
+}
+.about-logo {
+  height: auto;
+}
+.about-word {
+  display: block;
+  width: 220px;
+  max-width: 100%;
+  height: auto;
+  margin-bottom: 4px;
+}
+.about-box {
+  background: var(--inset);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  min-width: 0;
+}
+.about-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.about-terms {
+  list-style: none;
+  margin: 0;
+  padding: 10px 14px 12px;
+  display: grid;
+  gap: 6px;
+}
+.about-terms li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.about-terms li::before {
+  flex-shrink: 0;
+  width: 16px;
+  text-align: center;
+  font-weight: 700;
+}
+.about-terms li.yes::before {
+  content: "\2713";
+  color: var(--green);
+}
+.about-terms li.no::before {
+  content: "\2715";
+  color: var(--red);
+}
+.about-text {
+  margin: 0;
+  padding: 10px 14px 12px;
+  color: var(--text-2);
+}
 /* A licence opened from the footer. */
 .about-licence {
   margin: 0;
@@ -4823,12 +4931,12 @@ a.via:hover {
 
 /* The Chat screen fills the window, so the box to write in is always in sight (on a phone under the menu bar). */
 .main.chat-main {
-  height: 100vh;
+  height: calc(100vh - var(--foot));
   min-height: 0;
 }
 @media (max-width: 640px) {
   .main.chat-main {
-    height: calc(100dvh - 61px);
+    height: calc(100dvh - 61px - var(--foot));
   }
   .say > .seg {
     flex: 1 0 100%;
@@ -4942,7 +5050,7 @@ a.via:hover {
   }
 }
 
-/* Bot Commands: the giveaway box. */
+/* Commands: the giveaway box. */
 .giveaway-names {
   font-size: 12px;
   overflow-wrap: anywhere;

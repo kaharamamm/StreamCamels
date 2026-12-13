@@ -1560,3 +1560,47 @@ The owner's order for the day: bugs and speed, then the design pass, then commit
 - **No watch in the loading screen picture** (owner, after asking for it to be turned and moved: "remove the watch").
   The wrist is bare there; the alert poses are unchanged.
 
+## 2026-12-13: The Poster loading screen built in, the footer, About back in Help, Commands, and a bug hunt
+
+- **Loading screen "Poster" is in `desktop/loading.html`.** Its pictures are in `desktop/loading/` (the MCVC Games
+  logo, Kaharamamm without the watch). Barlow and Barlow Semi Condensed come from `@fontsource` (OFL; dev
+  dependencies): `scripts/build-app.mjs` copies four woff2 files to `dist/desktop/fonts`, so the screen needs no
+  network. The progress logic is the old screen's. On a narrow or tall window the picture and bubble give way to a
+  tip line. The problem card ("could not start") uses the brand colours.
+- **"Open the log" always opens something:** the reason a start failed is written to the log first, a missing log is
+  created, and if no program opens it the folder is shown instead.
+- **The footer stays on screen** on every page (sticky; its height is a CSS variable the chat and overview screens
+  subtract). On a phone it shortens to name, version, Licence, Open source and the logo. The licence dialog it opens
+  is drawn on the page itself, not inside the footer.
+- **About is back, at the end of Help** (owner: "bring that back"): the app icon and wordmark, the version, the MCVC
+  Games card, the licence and the open-source parts; searching Help for StreamCamels, licence or version finds it.
+  The logos line up with the top of their text (owner).
+- **"Bot Commands" is "Commands" again** (owner), undoing the 12 Dec rename for that one screen.
+- **No address alarm on a test copy:** a copy that is not the main app (`STREAMCAMELS_HOME` set) no longer says
+  "Kick's chat and events go to another program" when the real app has the public address, nor "silent" when its own
+  test message never comes back. The real app still checks both.
+- **Bug hunt before finishing** (owner: "we can't have any bugs, edge case bugs etc."), from two reviews of the
+  server and the panel, each checked before fixing:
+  - The first sign-in starts the event-address and health watchers, and reads the stream status at once.
+  - Kick's start/end event wins over its channel answer for 3 minutes (the answer lags), so AI replies, timers and
+    the goal bar do not switch off right after going live; a live stream always has a start time.
+  - Saving a custom command without a role keeps its role; a restored built-in checks its English name for clashes.
+  - A song bought with points costs them once it really plays; refused or skipped before that, the points come back.
+    Skip also un-pauses.
+  - Giveaway entries and poll votes work offline while one is running, even with commands off offline.
+  - Waiting voice switches are dropped (points back) at stream end even when the default voice is on.
+  - The daily AI budget follows a time zone changed in Settings without a restart.
+  - "Anonymous"/"Someone" and the chat overlay's streamer badge follow the chat language (were Turkish only).
+  - Panel: the add-source dialog no longer snaps the name back while typing; the camera card names the playlist and
+    shows goal money as money; an alert can no longer end twice (cutting the next one short); the scene page comes
+    back if the scene switch fails; Events keeps the older rows shown when a new event arrives; the volume and balance
+    sliders follow the drag and send once; Statistics ignores a slow answer for a range no longer picked; Help hides
+    removed commands and lists your own; an uploaded alert sound that fails falls back to StreamCamels' own before the
+    chime; screens reload after CamelBot restarts.
+  - Giveaways: the panel says who won or that nobody entered, warns when !join is off, restricted or has a wait, and
+    the option says "the last 12 hours" (what it does) instead of "today".
+- **Scene music, in design:** three 30-second ElevenLabs mockups each for Starting soon, Be right back and Ending
+  (relaxed, upbeat, dark and atmospheric directions), levelled to -16 LUFS. Not in the app; the owner picks first.
+- **Title bar, in design:** three mockups (blend with the rail, the wordmark bar, a live strip). Electron can draw its
+  own (`titleBarStyle: hidden` with `titleBarOverlay`); the owner picks first.
+

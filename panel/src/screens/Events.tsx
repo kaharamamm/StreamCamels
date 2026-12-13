@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { ChatText, Header, Help, Tile, Toggle } from "../components";
 import { chatPlain } from "../emotes";
@@ -122,12 +122,21 @@ export function Events() {
     },
     [range, filter, unthanked, q],
   );
+  // New filters start over; a new event or a Thank only refreshes the first page and keeps the older rows already shown.
+  const shownQuery = useRef(query);
   const load = useCallback(() => {
+    const fresh = shownQuery.current !== query;
+    shownQuery.current = query;
     query()
       .then((p) => {
         setPage(p);
-        setOlder([]);
-        setOlderMore(null);
+        if (fresh) {
+          setOlder([]);
+          setOlderMore(null);
+        } else {
+          const first = new Set(p.events.map((x) => x.id));
+          setOlder((o) => o.filter((x) => !first.has(x.id)));
+        }
       })
       .catch(() => undefined);
   }, [query]);

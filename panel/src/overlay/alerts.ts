@@ -129,13 +129,14 @@ function next(): void {
 }
 
 function finish(): void {
-  if (!current) return;
-  const { el: card, timer } = current;
-  clearTimeout(timer);
-  card.classList.add("out");
+  // Once: a skip while the card is already leaving (its own timer ran out) must not end the next card early or start two.
+  if (!current || current.el.classList.contains("out")) return;
+  const shown = current;
+  clearTimeout(shown.timer);
+  shown.el.classList.add("out");
   setTimeout(() => {
-    card.remove();
-    current = undefined;
+    shown.el.remove();
+    if (current === shown) current = undefined;
     setTimeout(next, 400);
   }, motionMs().out);
 }

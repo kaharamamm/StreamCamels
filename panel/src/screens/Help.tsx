@@ -6,6 +6,7 @@ import { COMMAND_EXAMPLES, forPc, inChat, ORDERS, TROUBLE, type HelpEntry } from
 import { useChatLines } from "../lines";
 import { useLive } from "../store";
 import { GuideIndex, guidesMatch } from "../guides";
+import { AboutPart } from "./About";
 
 interface BuiltIn {
   name: string;
@@ -15,6 +16,14 @@ interface BuiltIn {
   description: string;
   minRole: string;
   enabled: boolean;
+  /** Removed on Commands: it answers nothing, and its names are free for your own commands. */
+  removed: boolean;
+}
+/** One of the streamer's own commands (Commands screen). */
+interface Custom {
+  name: string;
+  response: string;
+  minRole: string;
 }
 
 const WHO: Record<string, string> = {
@@ -32,6 +41,7 @@ const PARTS: Array<[string, string]> = [
   ["orders", "Your orders"],
   ["commands", "Chat commands"],
   ["problems", "Problems"],
+  ["about", "About"],
 ];
 
 /** How to use CamelBot: the setup guides, talking to it, your orders, the chat commands and problems, searchable. What each screen and setting does is on its own "?" button. */
@@ -39,9 +49,13 @@ export function Help() {
   const { settings, system } = useLive();
   const [q, setQ] = useState("");
   const [builtIn, setBuiltIn] = useState<BuiltIn[] | null>(null);
+  const [custom, setCustom] = useState<Custom[]>([]);
   useEffect(() => {
-    api<{ builtIn: BuiltIn[] }>("/api/commands")
-      .then((d) => setBuiltIn(d.builtIn))
+    api<{ builtIn: BuiltIn[]; custom: Custom[] }>("/api/commands")
+      .then((d) => {
+        setBuiltIn(d.builtIn);
+        setCustom(d.custom ?? []);
+      })
       .catch(() => setBuiltIn([]));
   }, []);
 
@@ -75,13 +89,18 @@ export function Help() {
     ],
   };
 
-  const commands = (builtIn ?? [])
-    .map((c) => ({ ...c, examples: (COMMAND_EXAMPLES[c.name] ?? []).map((e) => [pick(e), e[2]] as [string, string]) }))
-    .filter((c) => hit(c.shown, ...c.aliases, c.description, ...c.examples.flat()));
+  const commands = [
+    ...(builtIn ?? [])
+      .filter((c) => !c.removed)
+      .map((c) => ({ ...c, examples: (COMMAND_EXAMPLES[c.name] ?? []).map((e) => [pick(e), e[2]] as [string, string]) })),
+    // Your own commands: what each one answers.
+    ...custom.map((c) => ({ name: `custom:${c.name}`, shown: c.name, aliases: [] as string[], description: c.response, minRole: c.minRole, enabled: true, removed: false, examples: [] as Array<[string, string]> })),
+  ].filter((c) => hit(c.shown, ...c.aliases, c.description, ...c.examples.flat()));
   const orders = ORDERS.map((g) => ({ group: g.group, items: g.items.map((e) => [own(pick(e)), filled(e[2])] as [string, string]).filter(([a, b]) => hit(g.group, a, b)) })).filter((g) => g.items.length);
   const problems = TROUBLE.map(([a, b]) => [inChat(forPc(a, system), lang), inChat(forPc(b, system), lang)] as [string, string]).filter(([a, b]) => hit(a, b));
   const guides = guidesMatch(hit);
-  const nothing = needle && !guides && !entryHit(start) && !commands.length && !orders.length && !problems.length;
+  const aboutHit = hit("about", "StreamCamels", "licence", "license", "credits", "version", "MCVC Games", "Ahmet Kadir Zengin");
+  const nothing = needle && !aboutHit && !guides && !entryHit(start) && !commands.length && !orders.length && !problems.length;
 
   return (
     <main className="main">
@@ -134,7 +153,7 @@ export function Help() {
       ) : null}
 
       {commands.length ? (
-        <Part id="commands" title="Chat commands" note="Switch them on or off, or change who may use them, on the Bot Commands screen.">
+        <Part id="commands" title="Chat commands" note="Switch them on or off, or change who may use them, on the Commands screen.">
           <div className="help-cmds">
             {commands.map((c) => (
               <div key={c.name} className="help-cmd" style={{ opacity: c.enabled ? 1 : 0.6 }}>
@@ -159,6 +178,8 @@ export function Help() {
           <HelpExamples items={problems} />
         </Part>
       ) : null}
+
+      {aboutHit ? <AboutPart /> : null}
 
     </main>
   );

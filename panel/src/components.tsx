@@ -648,3 +648,27 @@ export function HelpExamples({ items }: { items: Array<[string, string]> }) {
     </dl>
   );
 }
+
+/**
+ * A slider whose value lives on CamelBot or OBS: it follows the drag at once and sends the value when the drag pauses
+ * (one request, not one per pixel), and takes the saved value again when it changes elsewhere.
+ */
+export function useSentSlider(saved: number, send: (value: number) => void, delayMs = 200): [number, (value: number) => void] {
+  const [value, setValue] = useState(saved);
+  const dragging = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const sendRef = useRef(send);
+  sendRef.current = send;
+  useEffect(() => {
+    if (!dragging.current) setValue(saved);
+  }, [saved]);
+  useEffect(() => () => clearTimeout(dragging.current), []);
+  const change = (v: number) => {
+    setValue(v);
+    clearTimeout(dragging.current);
+    dragging.current = setTimeout(() => {
+      dragging.current = undefined;
+      sendRef.current(v);
+    }, delayMs);
+  };
+  return [value, change];
+}

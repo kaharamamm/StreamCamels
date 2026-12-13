@@ -1,6 +1,7 @@
 import { io, type Socket } from "socket.io-client";
 import type { Logger } from "../logger.js";
 import type { DonationFeed, IncomingDonation } from "./types.js";
+import { t } from "../i18n/i18n.js";
 
 /**
  * BynoGame donations (donate.bynogame.com), the service the owner's viewers donate with. CamelBot listens the way
@@ -74,7 +75,7 @@ export class BynoGame implements DonationFeed {
       this.d.onDonation({
         platform: "bynogame",
         externalId: id,
-        sender: typeof x.senderName === "string" && x.senderName.trim() ? x.senderName.trim().slice(0, 40) : "Anonim",
+        sender: typeof x.senderName === "string" && x.senderName.trim() ? x.senderName.trim().slice(0, 40) : t("thanks.anonymous"),
         message: typeof x.message === "string" ? x.message.trim().slice(0, 300) : "",
         amount: Number.isFinite(amount) ? amount : 0,
         currency: "TRY",

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useRef, useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { Header, Help } from "../components";
 import { clock, thousands } from "../format";
@@ -93,9 +93,12 @@ export function Statistics() {
   const [picked, setPicked] = useState<Range | null>(null);
   const range: Range = picked ?? (isLive ? "stream" : "30d");
   const [r, setR] = useState<Report | null>(null);
+  // Only the answer for the range picked now is shown (a slow 30-day answer must not land over "This stream").
+  const asked = useRef(range);
+  asked.current = range;
   const load = useCallback(() => {
     api<Report>(`/api/stats?range=${range}`)
-      .then(setR)
+      .then((report) => asked.current === range && setR(report))
       .catch((err: Error) => notify(err.message, true));
   }, [range, notify]);
   useEffect(load, [load, changed.events, changed.stats, isLive]);

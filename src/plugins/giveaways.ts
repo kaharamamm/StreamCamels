@@ -46,7 +46,7 @@ const RECENT_MS = 12 * 3_600_000;
 export class Giveaways {
   private open: Open | undefined;
   private drawn: Drawn | undefined;
-  /** Called when a giveaway starts, gets an entry or ends (the panel's Bot Commands screen reloads). */
+  /** Called when a giveaway starts, gets an entry or ends (the panel's Commands screen reloads). */
   onChange: (() => void) | undefined;
 
   constructor(

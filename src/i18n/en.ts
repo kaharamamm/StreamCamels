@@ -568,6 +568,7 @@ export const EN = {
   "overlay.scene.goal": "GOAL",
   "overlay.scene.nowPlaying": "NOW PLAYING",
   "overlay.camera.channel": "CHANNEL",
+  "overlay.chat.streamer": "STREAMER",
   "overlay.scene.liveFor": "LIVE FOR",
   "overlay.scene.newFollowers": "NEW FOLLOWERS",
   "overlay.scene.subs": "SUBS",

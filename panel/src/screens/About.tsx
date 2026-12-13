@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { api } from "../api";
 
 interface About {
@@ -22,10 +23,21 @@ const SOURCE = "https://github.com/kaharamamm/StreamCamels";
 export function Footer() {
   const [about, setAbout] = useState<About | null>(null);
   const [reading, setReading] = useState<{ title: string; text: string } | null>(null);
+  const foot = useRef<HTMLElement>(null);
   useEffect(() => {
     api<About>("/api/about")
       .then(setAbout)
       .catch(() => setAbout(null));
+  }, []);
+  // Screens that fill the window (Overview, Chat, the live chat column) stop above the footer: they read --foot.
+  useLayoutEffect(() => {
+    const el = foot.current;
+    if (!el) return;
+    const set = () => document.documentElement.style.setProperty("--foot", `${Math.ceil(el.getBoundingClientRect().height)}px`);
+    set();
+    const watch = new ResizeObserver(set);
+    watch.observe(el);
+    return () => watch.disconnect();
   }, []);
 
   const openNotices = async () => {
@@ -38,35 +50,130 @@ export function Footer() {
   };
 
   return (
-    <footer className="app-footer">
+    <footer className="app-footer" ref={foot}>
       <span className="app-footer-part">
         <strong>StreamCamels</strong>
         <span className="mono">{about?.version ?? "…"}</span>
       </span>
       <span className="app-footer-part">
         <button type="button" disabled={!about?.licence} onClick={() => about?.licence && setReading({ title: "MCVC Games License 1.0", text: about.licence })}>
-          MCVC Games License 1.0
+          <span className="long">MCVC Games License 1.0</span>
+          <span className="short">Licence</span>
         </button>
         <button type="button" onClick={() => void openNotices()}>
-          Open-source licences
+          <span className="long">Open-source licences</span>
+          <span className="short">Open source</span>
         </button>
-        <a href={SOURCE} target="_blank" rel="noreferrer">
+        <a className="wide-only" href={SOURCE} target="_blank" rel="noreferrer">
           Source on GitHub
         </a>
       </span>
       <span className="spacer" />
       <span className="app-footer-part">
-        <span>© 2026</span>
+        <span className="wide-only">© 2026</span>
         <a href={STUDIO_SITE} target="_blank" rel="noreferrer" aria-label="MCVC Games">
           <img className="app-footer-logo" src="/brand/mcvc-games.svg" alt="MCVC Games" width={47} height={18} />
         </a>
-        <a href={PERSONAL_SITE} target="_blank" rel="noreferrer">
+        <a className="wide-only" href={PERSONAL_SITE} target="_blank" rel="noreferrer">
           Ahmet Kadir Zengin
         </a>
       </span>
 
       {reading ? <TextDialog title={reading.title} text={reading.text} onClose={() => setReading(null)} /> : null}
     </footer>
+  );
+}
+
+/** Help → About: StreamCamels' icon, name and version, who made it, its licence and the open-source parts. */
+export function AboutPart() {
+  const [about, setAbout] = useState<About | null>(null);
+  const [reading, setReading] = useState<{ title: string; text: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api<About>("/api/about")
+      .then(setAbout)
+      .catch(() => setAbout(null));
+  }, []);
+
+  const openNotices = async () => {
+    try {
+      const r = await api<{ text: string }>("/api/about/notices");
+      setReading({ title: `Open-source licences${about?.parts ? ` (${about.parts} parts)` : ""}`, text: r.text });
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
+  return (
+    <section id="h-about" className="panel panel-pad stack help-part" aria-label="About">
+      <h2 className="section-title" style={{ fontSize: 15 }}>
+        About
+      </h2>
+      <div className="about-grid">
+        <div className="about-card">
+          <img src="/icons/icon-192.png" alt="" width={64} height={64} />
+          <div className="stack" style={{ gap: 2 }}>
+            <img className="about-word" src="/brand/streamcamels-wordmark.svg" alt="StreamCamels" width={220} height={25} />
+            <span className="mono muted">Version {about?.version ?? "…"}</span>
+            <a href={SOURCE} target="_blank" rel="noreferrer">
+              github.com/kaharamamm/
+              <wbr />
+              StreamCamels
+            </a>
+          </div>
+        </div>
+
+        <div className="about-card">
+          {/* The studio's logo (the same file as on mcvcgames.com) spells its name. */}
+          <img className="about-logo" src="/brand/mcvc-games.svg" alt="MCVC Games" width={122} height={47} />
+          <div className="stack" style={{ gap: 2 }}>
+            <span className="tile-label">Made by</span>
+            <a href={STUDIO_SITE} target="_blank" rel="noreferrer">
+              mcvcgames.com
+            </a>
+            <span style={{ color: "var(--text-2)", marginTop: 6 }}>Ahmet Kadir Zengin</span>
+            <a href={PERSONAL_SITE} target="_blank" rel="noreferrer">
+              ahmetkadirzengin.com
+            </a>
+          </div>
+        </div>
+
+        <div className="about-box">
+          <div className="about-head">
+            <h3 className="section-title">Licence</h3>
+            <span className="muted">MCVC Games License 1.0</span>
+            <span className="spacer" />
+            <button type="button" className="btn small" disabled={!about?.licence} onClick={() => about?.licence && setReading({ title: "MCVC Games License 1.0", text: about.licence })}>
+              Read the licence
+            </button>
+          </div>
+          <ul className="about-terms">
+            <li className="yes">Free to use, also on streams that earn money</li>
+            <li className="yes">The code is open to read</li>
+            <li className="no">No changing, copying or selling it</li>
+          </ul>
+        </div>
+
+        <div className="about-box">
+          <div className="about-head">
+            <h3 className="section-title">Open-source parts</h3>
+            <span className="spacer" />
+            <button type="button" className="btn small" onClick={() => void openNotices()}>
+              Their licences
+            </button>
+          </div>
+          <p className="about-text">
+            Electron, Node.js, discord.js, React{about?.parts && about.parts > 4 ? ` and ${about.parts - 4} more` : " and more"}, each under its own licence.
+          </p>
+          {error ? <span className="c-warn">{error}</span> : null}
+        </div>
+      </div>
+      <span className="faint" style={{ fontSize: 12 }}>
+        © 2026 MCVC Games · Ahmet Kadir Zengin
+      </span>
+
+      {reading ? <TextDialog title={reading.title} text={reading.text} onClose={() => setReading(null)} /> : null}
+    </section>
   );
 }
 
@@ -77,7 +184,8 @@ function TextDialog({ title, text, onClose }: { title: string; text: string; onC
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
-  return (
+  // On the page itself, not inside the footer (sticky, with its own small button style) that opened it.
+  return createPortal(
     <div className="backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="dialog wide" role="dialog" aria-modal="true" aria-label={title}>
         <div className="row">
@@ -89,6 +197,7 @@ function TextDialog({ title, text, onClose }: { title: string; text: string; onC
         </div>
         <pre className="about-licence">{text}</pre>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

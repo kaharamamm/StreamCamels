@@ -19,7 +19,7 @@ export interface CommandsDeps {
 const ROLES: Role[] = ["viewer", "subscriber", "og", "vip", "moderator", "patron"];
 const isRole = (r: unknown): r is Role => ROLES.includes(r as Role);
 
-/** The Bot Commands page: built-in commands (on/off, who may use them), custom commands, timed messages and polls. */
+/** The Commands page: built-in commands (on/off, who may use them), custom commands, timed messages and polls. */
 export function registerCommands(app: FastifyInstance, d: CommandsDeps): void {
   app.get("/api/commands", async () => ({
     builtIn: d.registry.all().map(({ command: c, enabled, removed, minRole }) => ({
@@ -51,7 +51,7 @@ export function registerCommands(app: FastifyInstance, d: CommandsDeps): void {
     const removed = req.body?.removed ?? current.removed ?? false;
     if (!removed) {
       // Bringing a command back while a custom command uses one of its names would hide that custom command.
-      const clash = [cmd.command.name, ...(cmd.command.aliases ?? [])].find((n) => d.custom.get(CustomCommands.normalizeName(n) ?? ""));
+      const clash = [cmd.command.name, ...(cmd.command.en ? [cmd.command.en] : []), ...(cmd.command.aliases ?? [])].find((n) => d.custom.get(CustomCommands.normalizeName(n) ?? ""));
       if (current.removed && clash) return reply.code(409).send({ error: `Your own !${clash} uses that name; rename or remove it first.` });
     }
     // Removing switches it off; bringing it back switches it on.
@@ -81,7 +81,7 @@ export function registerCommands(app: FastifyInstance, d: CommandsDeps): void {
     if (old !== name && d.custom.get(name)) return reply.code(409).send({ error: `!${name} already exists.` });
     if (old && old !== name) d.custom.rename(old, name);
     const wait = Number(req.body?.cooldown);
-    d.custom.set(name, response, "you", isRole(req.body?.minRole) ? req.body.minRole : "viewer", Number.isFinite(wait) ? wait : undefined);
+    d.custom.set(name, response, "you", isRole(req.body?.minRole) ? req.body.minRole : undefined, Number.isFinite(wait) ? wait : undefined);
     d.activity.add("order", `!${name} ${old ? "changed" : "added"} from the panel`);
     return { ok: true, name };
   });

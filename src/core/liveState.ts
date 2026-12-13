@@ -23,6 +23,8 @@ export class LiveState {
   viewers = 0;
   peak = 0;
   private readonly listeners = new Set<(s: LiveState) => void>();
+  /** When Kick's last stream start/end event came: its channel answer can lag behind it for a few minutes. */
+  private statusAt = -Infinity;
 
   constructor(
     private readonly api: KickApi,
@@ -33,11 +35,13 @@ export class LiveState {
   onEvent(e: KickEventEnvelope): void {
     if (e.type === "livestream.status.updated") {
       const p = e.payload as StatusPayload;
-      if (Boolean(p.is_live) && !this.isLive) this.peak = 0;
+      const was = this.isLive;
+      if (Boolean(p.is_live) && !was) this.peak = 0;
       this.isLive = Boolean(p.is_live);
+      this.statusAt = this.now();
       if (!this.isLive) this.viewers = 0;
       if (p.title) this.title = p.title;
-      this.startedAt = this.isLive && p.started_at ? Date.parse(p.started_at) : undefined;
+      this.startedAt = this.isLive ? (time(p.started_at) ?? (was ? this.startedAt : undefined) ?? this.now()) : undefined;
       this.log.info({ live: this.isLive, title: this.title }, "stream status changed");
     } else if (e.type === "livestream.metadata.updated") {
       const m = (e.payload as MetadataPayload).metadata;
@@ -53,13 +57,20 @@ export class LiveState {
       const ch = await this.api.myChannel();
       if (!ch) return false;
       const live = Boolean(ch.stream?.is_live);
-      if (live && !this.isLive) this.peak = 0;
+      this.title = ch.stream_title ?? this.title;
+      this.category = ch.category?.name ?? this.category;
+      // Within 3 minutes of Kick's start/end event its channel answer may still say the opposite: the event wins, so
+      // AI replies, timers and the goal bar do not switch off (or on) for those minutes.
+      if (live !== this.isLive && this.now() - this.statusAt < 3 * 60_000) {
+        this.changed();
+        return true;
+      }
+      const was = this.isLive;
+      if (live && !was) this.peak = 0;
       this.isLive = live;
       this.viewers = live ? (ch.stream?.viewer_count ?? this.viewers) : 0;
       this.peak = Math.max(this.peak, this.viewers);
-      this.title = ch.stream_title ?? this.title;
-      this.category = ch.category?.name ?? this.category;
-      this.startedAt = this.isLive && ch.stream?.start_time ? Date.parse(ch.stream.start_time) : undefined;
+      this.startedAt = live ? (time(ch.stream?.start_time) ?? (was ? this.startedAt : undefined) ?? this.now()) : undefined;
       this.changed();
       return true;
     } catch (err) {
@@ -85,6 +96,12 @@ export class LiveState {
   uptimeMs(): number | undefined {
     return this.isLive && this.startedAt && Number.isFinite(this.startedAt) ? Math.max(0, this.now() - this.startedAt) : undefined;
   }
+}
+
+/** A time from Kick (ISO text), or undefined when it is missing or unreadable. */
+function time(text: string | null | undefined): number | undefined {
+  const at = text ? Date.parse(text) : NaN;
+  return Number.isFinite(at) ? at : undefined;
 }
 
 export function formatDuration(ms: number): string {

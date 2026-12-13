@@ -1,6 +1,6 @@
 import "./fonts";
 import "./overlay.css";
-import { connect, el, say, type GoalState, type OverlayConfig, type SceneState, type SongsState } from "./common";
+import { connect, el, goalNumber, say, type GoalState, type OverlayConfig, type SceneState, type SongsState } from "./common";
 
 /**
  * The camera frame (/overlay/camera.html): a frame the camera shows through, and in the "strip" style a bar under it
@@ -49,7 +49,8 @@ function content(item: Item): { label: string; line: string } | null {
     case "song": {
       const c = songs?.current;
       if (!c || songs?.paused) return null;
-      return { label: say(cfg, "overlay.scene.nowPlaying"), line: `${c.title} · ${say(cfg, "overlay.song.by", { user: c.username })}` };
+      // Background music names its playlist; a request names who asked for it (as the song card does).
+      return { label: say(cfg, "overlay.scene.nowPlaying"), line: `${c.title} · ${c.source === "playlist" ? c.username : say(cfg, "overlay.song.by", { user: c.username })}` };
     }
     case "channel":
       return scene?.channel ? { label: say(cfg, "overlay.camera.channel"), line: scene.channel } : null;
@@ -61,7 +62,7 @@ function content(item: Item): { label: string; line: string } | null {
       return { label: say(cfg, "overlay.scene.latestSub"), line: s.months && s.months > 1 ? `${s.who} · ${say(cfg, "overlay.scene.month", { n: s.months })}` : s.who };
     }
     case "goal":
-      return goal && goal.title ? { label: say(cfg, "overlay.scene.goal"), line: `${goal.title} · ${goal.have} / ${goal.need}` } : null;
+      return goal && goal.title ? { label: say(cfg, "overlay.scene.goal"), line: `${goal.title} · ${goalNumber(goal.have, goal, cfg?.lang ?? "en")} / ${goalNumber(goal.need, goal, cfg?.lang ?? "en")}` } : null;
     case "text":
       return cfg?.camera?.text ? { label: "", line: cfg.camera.text } : null;
   }

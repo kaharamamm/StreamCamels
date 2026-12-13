@@ -18,7 +18,7 @@ export interface StreamToolsDeps {
 
 const KINDS = ["scene", "source", "filter", "shake", "zoom"];
 
-/** Giveaways (Bot Commands), stream markers (Stream, Statistics), the goal bar (Overlays) and trying a reward effect (Channel points). */
+/** Giveaways (Commands), stream markers (Stream, Statistics), the goal bar (Overlays) and trying a reward effect (Channel points). */
 export function registerStreamTools(app: FastifyInstance, d: StreamToolsDeps): void {
   app.get("/api/giveaway", async () => d.giveaways.state());
 

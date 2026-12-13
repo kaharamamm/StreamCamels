@@ -44,9 +44,15 @@ const ECHO_MS = 90_000;
 export class EventLink {
   private problem: LinkProblem | null = null;
   private waitingSince: number | null = null;
+  /** The one echo timer (a new one only after the last came back or ran out). */
+  private echo: NodeJS.Timeout | null = null;
+  /** Events so far: one arriving while echoDue looks at the address cancels the alarm. */
+  private arrivals = 0;
   private ticks = 0;
   /** Checks in a row that found the address off: one can be Tailscale answering late. */
   private offChecks = 0;
+  /** A test copy while the address leads to another StreamCamels (the real app): hearing nothing is expected then. */
+  private lent = false;
   private readonly timers: NodeJS.Timeout[] = [];
   private readonly listeners = new Set<(v: LinkView) => void>();
   private readonly now: () => number;
@@ -67,6 +73,8 @@ export class EventLink {
 
   stop(): void {
     for (const t of this.timers.splice(0)) clearInterval(t);
+    if (this.echo) clearTimeout(this.echo);
+    this.echo = null;
   }
 
   view(): LinkView {
@@ -80,7 +88,10 @@ export class EventLink {
 
   /** An event came in: the link works, whatever was wrong. */
   arrived(): void {
+    this.arrivals += 1;
     this.waitingSince = null;
+    if (this.echo) clearTimeout(this.echo);
+    this.echo = null;
     this.set(null);
   }
 
@@ -88,17 +99,19 @@ export class EventLink {
   sent(): void {
     if (this.waitingSince !== null) return;
     this.waitingSince = this.now();
-    const t = setTimeout(() => void this.echoDue(), ECHO_MS);
-    t.unref();
-    this.timers.push(t);
+    this.echo = setTimeout(() => void this.echoDue(), ECHO_MS);
+    this.echo.unref();
   }
 
   /** Nothing came back in time: look at the address first, and only blame the silence when it is right. */
   async echoDue(): Promise<void> {
+    if (this.echo) clearTimeout(this.echo);
+    this.echo = null;
     if (this.waitingSince === null) return;
     this.waitingSince = null;
+    const seen = this.arrivals;
     await this.check();
-    if (this.problem === null) {
+    if (this.problem === null && !this.lent && this.arrivals === seen) {
       this.d.log.warn("a message sent to chat never came back from Kick as an event");
       this.set("silent");
       await this.d.resubscribe().catch((err: Error) => this.d.log.warn({ err: err.message }, "event subscription check failed"));
@@ -107,6 +120,7 @@ export class EventLink {
 
   /** Reads Tailscale's state; an address that leads to a port nobody listens on is put back by itself. */
   async check(): Promise<void> {
+    this.lent = false;
     if (!this.d.signedIn()) return this.set(null);
     const s = await tunnelState(this.d.run, this.d.publicPort);
     // No Tailscale: another tunnel may be in use, so only silence counts as a problem.
@@ -121,7 +135,13 @@ export class EventLink {
       if (this.problem !== "silent") this.set(null);
       return;
     }
-    if (this.d.main && !(await (this.d.listens ?? listens)(s.port))) {
+    // A test copy never takes the address (turnOnFunnel refuses), so a button to take it would only fail: while the
+    // address leads to the real app (running or not), the copy is deaf on purpose and shows no alarm.
+    if (!this.d.main) {
+      this.lent = true;
+      return this.set(null);
+    }
+    if (!(await (this.d.listens ?? listens)(s.port))) {
       const r = await this.fix();
       if (r.ok) this.d.note(`Kick's events went to port ${s.port}, where nothing listens. Sent them back to CamelBot.`);
       return;

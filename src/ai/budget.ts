@@ -43,7 +43,9 @@ export function costUsd(model: string, usage: AiUsage, paid: boolean): number {
 
 /** Tracks paid AI spend per calendar day (streamer's time zone), with an optional daily cap (none by default). */
 export class BudgetGuard {
-  private readonly dayFormat: Intl.DateTimeFormat;
+  private dayFormat: Intl.DateTimeFormat;
+  private zone: string;
+  private readonly timezone: () => string;
 
   private readonly limit: () => number | undefined;
 
@@ -51,14 +53,30 @@ export class BudgetGuard {
   constructor(
     private readonly db: Database,
     dailyLimitUsd: number | undefined | (() => number | undefined),
-    timezone: string,
+    timezone: string | (() => string),
     private readonly now: () => number = Date.now,
   ) {
     this.limit = typeof dailyLimitUsd === "function" ? dailyLimitUsd : () => dailyLimitUsd;
-    this.dayFormat = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" });
+    this.timezone = typeof timezone === "function" ? timezone : () => timezone;
+    this.zone = this.timezone();
+    this.dayFormat = BudgetGuard.format(this.zone);
   }
 
+  private static format(zone: string): Intl.DateTimeFormat {
+    try {
+      return new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" });
+    } catch {
+      return new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" });
+    }
+  }
+
+  /** The day in the streamer's time zone; a zone changed in Settings applies at once (no restart). */
   today(): string {
+    const zone = this.timezone();
+    if (zone !== this.zone) {
+      this.zone = zone;
+      this.dayFormat = BudgetGuard.format(zone);
+    }
     return this.dayFormat.format(this.now());
   }
 

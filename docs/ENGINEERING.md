@@ -31,8 +31,9 @@ the licence page and Start menu and desktop shortcuts. The app keeps its data in
 CamelBot in the background and lives in the taskbar tray; its first start walks through the webhook address, the
 Kick app keys and signing in, then (optional) CamelBot's language, he or she, the Claude and ElevenLabs keys and its
 voice, and OBS, so no `.env` is needed. The app's files are packed in `resources/app.asar` (native modules
-unpacked next to it), so an install or update writes a few dozen files. While CamelBot starts, the window shows the loading screen with what it is
-doing. `npm run app` runs it from the repository instead (data in
+unpacked next to it), so an install or update writes a few dozen files. While CamelBot starts, the window shows the loading screen (`desktop/loading.html`, its pictures in
+`desktop/loading/`, its fonts copied from `@fontsource` to `dist/desktop/fonts` by `scripts/build-app.mjs`) with what
+it is doing. `npm run app` runs it from the repository instead (data in
 `data/`). For a test copy next to a running CamelBot, set `STREAMCAMELS_HOME` to a scratch folder and `PORT` and
 `PUBLIC_PORT` to spare ports; `StreamCamels.exe --quit` closes a running copy. Electron 45, electron-builder 26;
 details and reasons in docs/DECISIONS.md (7 Dec 2026).

@@ -81,6 +81,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
           /* a broken frame is skipped */
         }
       });
+    let greeted = false;
     on<{ live: LiveView; link?: LinkView; health?: HealthSummary; obs: ObsSnapshot; settings: Settings; system?: PcSystem }>("hello", (h) => {
       setLive(h.live);
       setLink(h.link ?? null);
@@ -88,6 +89,9 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       setObs(h.obs);
       setSettings(h.settings);
       setSystem(h.system === "linux" ? "linux" : "windows");
+      // A hello after the first one is a reconnect (CamelBot restarted): every open screen reloads its lists.
+      if (greeted) setChanged((c) => Object.fromEntries(Object.keys(NO_CHANGES).map((k) => [k, (c[k as ChangeTopic] ?? 0) + 1])) as Record<ChangeTopic, number>);
+      greeted = true;
     });
     on<LiveView>("live", setLive);
     on<LinkView>("link", setLink);

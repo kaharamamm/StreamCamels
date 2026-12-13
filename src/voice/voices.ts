@@ -281,7 +281,10 @@ export class VoiceBox {
 
   /** When the stream ends: back to the default if the King wants that. */
   async streamEnded(): Promise<void> {
-    if (this.d.settings.get().voice.resetAtStreamEnd && !this.current()?.isDefault) await this.reset("the stream ended", true);
+    if (!this.d.settings.get().voice.resetAtStreamEnd) return;
+    // Switches still waiting are dropped (their points given back) even when the default voice is already on.
+    if (!this.current()?.isDefault) await this.reset("the stream ended", true);
+    else this.dropQueue();
   }
 
   /** A new sub or gift: that person may switch the voice once, for a few minutes. */
