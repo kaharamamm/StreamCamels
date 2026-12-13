@@ -1597,10 +1597,15 @@ The owner's order for the day: bugs and speed, then the design pass, then commit
     sliders follow the drag and send once; Statistics ignores a slow answer for a range no longer picked; Help hides
     removed commands and lists your own; an uploaded alert sound that fails falls back to StreamCamels' own before the
     chime; screens reload after CamelBot restarts.
+  - KICKs alerts and the scene pages say "500 KICKs" in English ("500 KICK" in Turkish) instead of a fixed "KICK";
+    the footer, About and the notices file take the licence name from LICENSE's first line (1.1 since 13 Dec) instead
+    of a fixed 1.0; a malformed pending-rewards reply from Kick is skipped instead of breaking the check.
   - Giveaways: the panel says who won or that nobody entered, warns when !join is off, restricted or has a wait, and
     the option says "the last 12 hours" (what it does) instead of "today".
 - **Scene music, in design:** three 30-second ElevenLabs mockups each for Starting soon, Be right back and Ending
   (relaxed, upbeat, dark and atmospheric directions), levelled to -16 LUFS. Not in the app; the owner picks first.
 - **Title bar, in design:** three mockups (blend with the rail, the wordmark bar, a live strip). Electron can draw its
   own (`titleBarStyle: hidden` with `titleBarOverlay`); the owner picks first.
-
+- **README pictures** come from a demo CamelBot (in-memory database, fake Kick and AI, made-up names, OBS shown as
+  connected only in the picture with StreamCamels' own Be right back scene), never from a real channel's data:
+  `docs/images/panel-*.png` and `alerts.gif`.
