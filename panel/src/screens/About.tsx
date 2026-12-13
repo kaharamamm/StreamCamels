@@ -126,15 +126,20 @@ export function AboutPart() {
         <div className="about-card">
           {/* The studio's logo (the same file as on mcvcgames.com) spells its name. */}
           <img className="about-logo" src="/brand/mcvc-games.svg" alt="MCVC Games" width={122} height={47} />
-          <div className="stack" style={{ gap: 2 }}>
-            <span className="tile-label">Made by</span>
-            <a href={STUDIO_SITE} target="_blank" rel="noreferrer">
-              mcvcgames.com
-            </a>
-            <span style={{ color: "var(--text-2)", marginTop: 6 }}>Ahmet Kadir Zengin</span>
-            <a href={PERSONAL_SITE} target="_blank" rel="noreferrer">
-              ahmetkadirzengin.com
-            </a>
+          {/* The studio and its maker side by side (owner); on a narrow card the maker goes below. */}
+          <div className="about-makers">
+            <div className="stack" style={{ gap: 2 }}>
+              <span className="tile-label">Made by</span>
+              <a href={STUDIO_SITE} target="_blank" rel="noreferrer">
+                mcvcgames.com
+              </a>
+            </div>
+            <div className="stack" style={{ gap: 2 }}>
+              <span style={{ color: "var(--text-2)" }}>Ahmet Kadir Zengin</span>
+              <a href={PERSONAL_SITE} target="_blank" rel="noreferrer">
+                ahmetkadirzengin.com
+              </a>
+            </div>
           </div>
         </div>
 

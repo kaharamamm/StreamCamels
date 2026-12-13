@@ -3888,6 +3888,8 @@ a.via:hover {
   display: flex;
   gap: 16px;
   align-items: flex-start;
+  /* The two cards in a row are the same height (the licence boxes below keep their own). */
+  align-self: stretch;
   padding: 16px;
   background: var(--inset);
   border: 1px solid var(--line);
@@ -3906,6 +3908,12 @@ a.via:hover {
 }
 .about-logo {
   height: auto;
+}
+.about-makers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  min-width: 0;
 }
 .about-word {
   display: block;

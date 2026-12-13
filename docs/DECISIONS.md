@@ -1574,7 +1574,7 @@ The owner's order for the day: bugs and speed, then the design pass, then commit
   is drawn on the page itself, not inside the footer.
 - **About is back, at the end of Help** (owner: "bring that back"): the app icon and wordmark, the version, the MCVC
   Games card, the licence and the open-source parts; searching Help for StreamCamels, licence or version finds it.
-  The logos line up with the top of their text (owner).
+  The logos line up with the top of their text, and the maker sits beside the studio link (owner).
 - **"Bot Commands" is "Commands" again** (owner), undoing the 12 Dec rename for that one screen.
 - **No address alarm on a test copy:** a copy that is not the main app (`STREAMCAMELS_HOME` set) no longer says
   "Kick's chat and events go to another program" when the real app has the public address, nor "silent" when its own
