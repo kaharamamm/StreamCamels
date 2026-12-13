@@ -1684,3 +1684,9 @@ example kick, test sub etc."
   OBS source's edge doesn't cut it. The style select now names all of them, not only the alert card.
 - **Test alerts say they are tests:** "Test viewer" (Turkish "Test izleyici") with "This is an example donation /
   KICKs alert / reward"; a big test donation is worth the bigger-alert amount.
+- **The frames stay ours** (owner: "for the frames this is ours, if the other users want different things they should
+  create their own"): the MCVC Games logo and the Kaharamamm print are part of the built-in room; nothing in the app
+  swaps them.
+- **No watch on the poster** (owner: "remove the watch from the poster"): the Kaharamamm print in the room was redrawn
+  with a bare wrist and pasted back into the three rooms the same way as before (the library's preview pictures too).
+  The alert poses are unchanged.
