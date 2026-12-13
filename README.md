@@ -44,7 +44,7 @@ what breaks in an [issue](https://github.com/kaharamamm/StreamCamels/issues).
 - **Commands, timers, polls and giveaways.** Over 40 built-in commands (`!time`, `!weather`, `!uptime`, `!top`, `!roll`, …),
   your own commands, timed messages, chat polls, Kick's own polls and predictions, and giveaways viewers enter with `!join`.
 - **OBS without opening OBS.** Go live, scenes, sources, the audio mixer, recording and the replay buffer from the app.
-  On-stream alerts with their own sounds, a chat box, a goal bar, a song player, a camera frame and Starting soon, Be right back and Ending screens go into OBS with one button, in StreamCamels' design or one you make yourself. Mark moments for your video
+  On-stream alerts with their own sounds, a chat box, a goal bar, a song player, a camera frame and Starting soon, Be right back and Ending screens (each with its own music while it is on air) go into OBS with one button, in StreamCamels' design or one you make yourself. Mark moments for your video
   chapters, switch scenes by asking CamelBot, and let channel-point rewards shake, zoom or switch your scenes.
 - **Songs, sounds and videos.** Song requests checked before they play, your own sound board and short videos, and
   YouTube links viewers share after you approve them. Viewers pay with channel points, KICKs, donations or a sub.
