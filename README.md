@@ -13,7 +13,7 @@
   <a href="https://github.com/kaharamamm/StreamCamels/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/kaharamamm/StreamCamels?label=download&color=53FC18&labelColor=14171C"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-53FC18?labelColor=14171C">
   <img alt="Linux: test build" src="https://img.shields.io/badge/Linux-test%20build-53FC18?labelColor=14171C">
-  <a href="LICENSE"><img alt="Licence: MCVC Games License 1.0" src="https://img.shields.io/badge/licence-MCVC%20Games%201.0-53FC18?labelColor=14171C"></a>
+  <a href="LICENSE"><img alt="Licence: MCVC Games License 1.1" src="https://img.shields.io/badge/licence-MCVC%20Games%201.1-53FC18?labelColor=14171C"></a>
 </p>
 
 ![The Earnings screen with sample data](docs/images/earnings.png)
@@ -154,7 +154,7 @@ so use it at your own risk; everything else uses the official API.
 
 StreamCamels is free to use, also on streams that earn money, and its code is open to read: check how it works and
 that it is safe. Changing, copying, sharing or selling it needs written permission. The full text is in
-[LICENSE](LICENSE) (MCVC Games License 1.0). The open-source parts it is built with keep their own licences
+[LICENSE](LICENSE) (MCVC Games License 1.1; product details in [NOTICE](NOTICE)). The open-source parts it is built with keep their own licences
 ([THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)).
 
 Found a bug or have an idea? Open an [issue](https://github.com/kaharamamm/StreamCamels/issues).
