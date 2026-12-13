@@ -19,7 +19,7 @@ function words(a: Alert): { verb: string; amount: string; sub: string } {
     case "gift":
       return { verb: w("overlay.gift.verb"), amount: w("overlay.gift.amount", { n }), sub: w("overlay.gift.sub") };
     case "kicks":
-      return { verb: w("overlay.kicks.verb"), amount: `${num(n)} KICK`, sub: a.message ? `“${a.message}”` : "" };
+      return { verb: w("overlay.kicks.verb"), amount: w("overlay.kicks.amount", { n: num(n) }), sub: a.message ? `“${a.message}”` : "" };
     case "raid":
       return { verb: w("overlay.raid.verb"), amount: n ? w("overlay.raid.amount", { n }) : "", sub: w("overlay.raid.sub") };
     case "reward":

@@ -52,7 +52,7 @@ const out = [
   "Open-source parts of StreamCamels",
   "=================================",
   "",
-  "StreamCamels itself is under the MCVC Games License 1.0 (see LICENSE). It is built with the software below, each part",
+  `StreamCamels itself is under the ${readFileSync(join(root, "LICENSE"), "utf8").split("\n")[0]!.trim()} (see LICENSE). It is built with the software below, each part`,
   "under its own licence. Electron also ships Chromium and Node.js; their licences are in LICENSES.chromium.html next",
   "to StreamCamels.exe.",
   "",

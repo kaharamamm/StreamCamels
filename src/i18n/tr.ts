@@ -531,6 +531,7 @@ export const TR: Readonly<Record<LineKey, Line>> = {
   "overlay.gift.amount": "{n} abonelik",
   "overlay.gift.sub": "Cömertlik develerin hası",
   "overlay.kicks.verb": "gönderdi",
+  "overlay.kicks.amount": "{n} KICK",
   "overlay.raid.verb": "baskın yaptı",
   "overlay.raid.amount": "{n} kişiyle",
   "overlay.raid.sub": "Kervan büyüdü",

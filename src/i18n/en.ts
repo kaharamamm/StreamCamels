@@ -536,6 +536,7 @@ export const EN = {
   "overlay.gift.amount": "{n} subs",
   "overlay.gift.sub": "Generosity, camel style",
   "overlay.kicks.verb": "sent",
+  "overlay.kicks.amount": "{n} KICKs",
   "overlay.raid.verb": "raided",
   "overlay.raid.amount": "with {n} people",
   "overlay.raid.sub": "The caravan grew",

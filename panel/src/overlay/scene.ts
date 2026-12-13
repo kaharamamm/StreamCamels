@@ -142,7 +142,7 @@ function supporterText(p: SceneSupporter): string {
     case "donation":
       return p.title ?? money(n);
     case "kicks":
-      return `${num(n)} KICK`;
+      return w("kicks.amount", { n: num(n) });
     case "sub":
       return n > 1 ? w("scene.subbed", { n }) : w("scene.subbedNew");
     case "raid":

@@ -2,6 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../api";
 
+/** The licence's name and version, from its first line (the LICENSE file decides, so a new version needs no code change). */
+function licenceName(about: { licence: string | null } | null): string {
+  return about?.licence?.split("\n")[0]?.trim() || "MCVC Games License";
+}
+
 interface About {
   version: string;
   licence: string | null;
@@ -56,8 +61,8 @@ export function Footer() {
         <span className="mono">{about?.version ?? "…"}</span>
       </span>
       <span className="app-footer-part">
-        <button type="button" disabled={!about?.licence} onClick={() => about?.licence && setReading({ title: "MCVC Games License 1.0", text: about.licence })}>
-          <span className="long">MCVC Games License 1.0</span>
+        <button type="button" disabled={!about?.licence} onClick={() => about?.licence && setReading({ title: licenceName(about), text: about.licence })}>
+          <span className="long">{licenceName(about)}</span>
           <span className="short">Licence</span>
         </button>
         <button type="button" onClick={() => void openNotices()}>
@@ -146,9 +151,9 @@ export function AboutPart() {
         <div className="about-box">
           <div className="about-head">
             <h3 className="section-title">Licence</h3>
-            <span className="muted">MCVC Games License 1.0</span>
+            <span className="muted">{licenceName(about)}</span>
             <span className="spacer" />
-            <button type="button" className="btn small" disabled={!about?.licence} onClick={() => about?.licence && setReading({ title: "MCVC Games License 1.0", text: about.licence })}>
+            <button type="button" className="btn small" disabled={!about?.licence} onClick={() => about?.licence && setReading({ title: licenceName(about), text: about.licence })}>
               Read the licence
             </button>
           </div>

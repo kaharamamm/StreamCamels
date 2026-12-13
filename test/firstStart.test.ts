@@ -142,7 +142,7 @@ describe("desktop app mode", () => {
     expect(inApp.body).not.toContain("opens in its own window");
     const wrong = await bot.privateServer.inject({ method: "GET", url: "/index.html", headers: { host: "localhost:3000", "x-camelbot-app": "guess" } });
     expect(wrong.body).toContain("opens in its own window");
-    expect((await bot.privateServer.inject({ method: "GET", url: "/api/about", headers: { host: "localhost:3000" } })).json().licence).toMatch(/^MCVC Games License 1\.0/);
+    expect((await bot.privateServer.inject({ method: "GET", url: "/api/about", headers: { host: "localhost:3000" } })).json().licence).toMatch(/^MCVC Games License \d+\.\d+/);
   });
 });
 

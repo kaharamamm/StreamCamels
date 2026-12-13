@@ -356,7 +356,7 @@ export class Rewards {
     const known = this.d.db.prepare("SELECT 1 FROM redemptions WHERE id = ?");
     const name = this.d.db.prepare("SELECT username FROM viewers WHERE user_id = ?");
     for (const g of groups)
-      for (const r of g.redemptions) {
+      for (const r of g.redemptions ?? []) {
         if (known.get(r.id)) continue;
         const username = (name.get(r.redeemer.user_id) as { username?: string } | undefined)?.username ?? `#${r.redeemer.user_id}`;
         this.store({ id: r.id, at: Date.parse(r.redeemed_at) || this.d.now(), rewardId: g.reward.id, rewardTitle: g.reward.title, cost: g.reward.cost, userId: r.redeemer.user_id, username, input: r.user_input ?? "", status: "pending" });
