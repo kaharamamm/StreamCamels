@@ -1716,3 +1716,9 @@ the default ones, or create their own, we created this feature for them anyway."
   was ever in a release (0.3.5 has none).
 - **The scene music stays everyone's default** (owner: "if we do not have music for our default scenes, make them
   default"): StreamCamels has no other scene music.
+- **Released in 0.3.6 (13 Dec 2026)** with the Linux files, from one commit (333dfd0), with everything since 0.3.5
+  (Statistics, health check, giveaways, the goal bar, camera frame and scene screens with their music, designs, the
+  new icon, title bar and loading screen, licence 1.1). The README gained the scene music; it lists nothing of the
+  owner's private design. The owner's StreamCamels went from 0.3.5 to 0.3.6 by installing the release's installer
+  over it (checked against latest.yml's sha512): every table kept its row count, CamelBot started signed in with OBS
+  and the donations connected, and his design pack loads (`/api/overlay/pack` lists Kaharamamm).
