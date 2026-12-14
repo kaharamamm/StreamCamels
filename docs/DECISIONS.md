@@ -1960,3 +1960,17 @@ new `source-order` action, which keeps the place inside the list). The arrows st
 - Only sources, not scenes (owner's choice on the design page). Groups move as one row; what is inside a group is
   not listed here.
 - Tests: `test/sourceOrder.test.ts`, the OBS call in `test/panel.test.ts`.
+
+## 2026-12-14: Kick steps: subs open, the counting date, Refresh
+
+Owner: "i have my subs open but you are saying otherwise", and "counted since 14 Dec" on 14 Dec. The Streamer step
+only knew the hours CamelBot counted, and the date came from the first viewer count alone, so before any counted
+stream it showed today's date every day.
+
+- Kick gives apps no "subs open" flag (docs.kick.com, GET /public/v1/channels, read 14 Dec 2026), only the
+  subscriber counts. Any active, gifted or canceled subscriber marks the Streamer step "Subs open"; before anyone
+  subscribes, "My subs are already open" keeps the streamer's word (kv `kick_subs_open`, with Undo).
+- "Counted since" is the first chat line, viewer count or stream, whichever came first; with nothing counted the line
+  says it starts with the next stream.
+- Refresh reads the channel from Kick at once (otherwise every 10 minutes); "Kick read at" shows when.
+- Tests: `test/stats.test.ts`.

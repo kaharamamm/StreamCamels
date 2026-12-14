@@ -6,6 +6,7 @@ import { PANEL_HELP } from "../help";
 import { useLive } from "../store";
 import { Delta, fmt, hm, niceMax, plural } from "./Earnings";
 import { ICON, Svg } from "./clips";
+import { P, Path } from "./stream/parts";
 
 type Range = "stream" | "last" | "7d" | "30d" | "all";
 
@@ -46,7 +47,7 @@ interface Report {
   timeline: { step: number; points: Point[] } | null;
   streams: StreamRow[];
   top: Array<{ userId: number; name: string; messages: number }>;
-  kick: { tiers: Tier[]; since: number | null };
+  kick: { tiers: Tier[]; since: number | null; empty: boolean; subsOpen: "kick" | "you" | null; checkedAt: number | null };
   markers: Marker[];
 }
 interface Marker {
@@ -107,6 +108,21 @@ export function Statistics() {
     return () => clearInterval(t);
   }, [load]);
 
+  // Kick's numbers (subs) are read every 10 minutes; the button reads them now.
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = () => {
+    setRefreshing(true);
+    api("/api/stats/refresh", { method: "POST" })
+      .then(load)
+      .catch((err: Error) => notify(err.message, true))
+      .finally(() => setRefreshing(false));
+  };
+  const markSubsOpen = (open: boolean) => {
+    api("/api/stats/subs-open", { method: "POST", body: { open } })
+      .then(load)
+      .catch((err: Error) => notify(err.message, true));
+  };
+
   const ranges: Array<[Range, string]> = [
     ["stream", isLive ? "This stream" : "Last stream"],
     ["last", isLive ? "Last stream" : "Stream before"],
@@ -149,15 +165,24 @@ export function Statistics() {
           <h2 className="section-title">
             Your next steps on Kick <Help entry={PANEL_HELP.kickSteps} />
           </h2>
-          {r?.kick.since ? <span className="muted">counted since {fmt(tz, { day: "numeric", month: "short" }).format(r.kick.since)}</span> : null}
+          {r?.kick.empty ? (
+            <span className="muted">nothing counted yet: it starts with your next stream</span>
+          ) : r?.kick.since ? (
+            <span className="muted">counted since {fmt(tz, { day: "numeric", month: "short" }).format(r.kick.since)}</span>
+          ) : null}
           <span className="spacer" />
+          {r?.kick.checkedAt ? <span className="faint small">Kick read at {fmt(tz, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(r.kick.checkedAt)}</span> : null}
+          <button type="button" className="btn small" onClick={refresh} disabled={refreshing} aria-label="Read Kick's numbers again">
+            <Path d={P.refresh} size={14} />
+            {refreshing ? "Reading…" : "Refresh"}
+          </button>
           <a href={KICK_ACHIEVEMENTS} target="_blank" rel="noreferrer">
             Kick's own count (Achievements) ↗
           </a>
         </div>
         <div className="stat-tiers">
           {r?.kick.tiers.map((x) => (
-            <TierCard key={x.id} tier={x} />
+            <TierCard key={x.id} tier={x} subsOpen={x.id === "streamer" ? (r?.kick.subsOpen ?? null) : null} onSubsOpen={markSubsOpen} />
           ))}
         </div>
       </section>
@@ -204,19 +229,21 @@ function StatTile({ label, value, now, before, note, big }: { label: string; val
   );
 }
 
-function TierCard({ tier }: { tier: Tier }) {
+function TierCard({ tier, subsOpen, onSubsOpen }: { tier: Tier; subsOpen: "kick" | "you" | null; onSubsOpen: (open: boolean) => void }) {
   const x = TIER[tier.id];
-  const met = tier.goals.every((g) => g.have !== null && g.have >= g.need);
+  const counted = tier.goals.every((g) => g.have !== null && g.have >= g.need);
+  // Subs open on Kick means the first step is done, whatever CamelBot counted (it only counts while it runs).
+  const met = counted || subsOpen !== null;
   return (
     <div className="stat-tier">
       <div className="stack" style={{ gap: 2 }}>
         <span className="row" style={{ gap: 8, justifyContent: "space-between" }}>
           <h3>{x.name}</h3>
-          {met ? <span className="pill p-green">{tier.id === "streamer" ? "Reached" : "Numbers reached"}</span> : null}
+          {met ? <span className="pill p-green">{tier.id !== "streamer" ? "Numbers reached" : counted ? "Reached" : "Subs open"}</span> : null}
         </span>
         <span className="muted">{x.gives}</span>
       </div>
-      {tier.goals.map((g) => {
+      {(met && !counted ? [] : tier.goals).map((g) => {
         const done = g.have !== null && g.have >= g.need;
         return (
           <div key={g.key} className="stat-goal">
@@ -231,6 +258,24 @@ function TierCard({ tier }: { tier: Tier }) {
           </div>
         );
       })}
+      {tier.id === "streamer" && !counted ? (
+        subsOpen === "kick" ? (
+          <span className="muted small">Kick shows subscribers on your channel, so subs are open.</span>
+        ) : subsOpen === "you" ? (
+          <span className="muted small">
+            You marked subs as open.{" "}
+            <button type="button" className="btn tiny" onClick={() => onSubsOpen(false)}>
+              Undo
+            </button>
+          </span>
+        ) : (
+          <span className="row" style={{ gap: 8 }}>
+            <button type="button" className="btn small" onClick={() => onSubsOpen(true)}>
+              My subs are already open
+            </button>
+          </span>
+        )
+      ) : null}
       <span className="stat-own">
         {x.own}{" "}
         <a href={x.href} target="_blank" rel="noreferrer">

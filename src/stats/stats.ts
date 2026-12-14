@@ -1,4 +1,5 @@
 import type { Database } from "../db/database.js";
+import { kvGet } from "../db/kv.js";
 import type { Earnings, EarningsRange, StreamSession } from "../earnings/earnings.js";
 import type { RecapStats } from "../stream/recap.js";
 
@@ -10,7 +11,14 @@ export interface StatsDeps {
   live: () => { isLive: boolean; viewers: number; peak: number };
   /** Active subs, from Kick's channel info; null when Kick has not answered. */
   activeSubs: () => number | null;
+  /** Kick shows subscribers (so subs are open); null when Kick has not answered. */
+  hasSubscribers?: () => boolean | null;
+  /** When Kick's channel info was last read (0: not yet). */
+  kickCheckedAt?: () => number;
 }
+
+/** The streamer's own word that Kick opened subscriptions (kv), for a channel nobody has subscribed to yet. */
+export const SUBS_OPEN_KEY = "kick_subs_open";
 
 /** What one stream, or a stretch of days, looked like. Average and peak are null where no viewer count was kept. */
 export interface Numbers {
@@ -139,8 +147,13 @@ export class Stats {
       .all(from, to) as Array<{ userId: number; name: string; messages: number }>;
   }
 
-  /** Kick's three steps against what CamelBot counted; `since` is set while it has counted for less than 30 days. */
-  private kick(now: number, sessions: StreamSession[]): { tiers: Tier[]; since: number | null } {
+  /**
+   * Kick's three steps against what CamelBot counted. `since` is set while it has counted for less than 30 days (from
+   * its first chat line, viewer count or stream, whichever came first); `empty` when it has counted nothing yet.
+   * `subsOpen` says how the first step is known done without 5 counted hours: Kick shows subscribers, or the streamer
+   * said so.
+   */
+  private kick(now: number, sessions: StreamSession[]): { tiers: Tier[]; since: number | null; empty: boolean; subsOpen: "kick" | "you" | null; checkedAt: number | null } {
     const from = now - GOAL_DAYS * DAY;
     const n = this.numbers(from, now, []);
     const hours = (minutes: number) => Math.round((minutes / 60) * 10) / 10;
@@ -158,10 +171,19 @@ export class Stats {
         ],
       };
     };
-    const first = (this.d.db.prepare("SELECT MIN(at) AS at FROM viewer_samples").get() as { at: number | null }).at;
+    const firsts = [
+      (this.d.db.prepare("SELECT MIN(at) AS at FROM viewer_samples").get() as { at: number | null }).at,
+      (this.d.db.prepare("SELECT MIN(at) AS at FROM chat_log WHERE bot = 0").get() as { at: number | null }).at,
+      sessions[0]?.start ?? null,
+    ].filter((x): x is number => x !== null);
+    const first = firsts.length ? Math.min(...firsts) : null;
+    const subsOpen = this.d.hasSubscribers?.() ? "kick" : kvGet(this.d.db, SUBS_OPEN_KEY) === "1" ? "you" : null;
     return {
       tiers: [{ id: "streamer", goals: [{ key: "hours", need: KICK_TIERS.streamer.hours, have: hours(this.d.earnings.minutesLive(sessions, 0, now)) }] }, tier("verified"), tier("partner")],
-      since: first === null || first > from ? (first ?? now) : null,
+      since: first !== null && first > from ? first : null,
+      empty: first === null,
+      subsOpen,
+      checkedAt: this.d.kickCheckedAt?.() || null,
     };
   }
 }

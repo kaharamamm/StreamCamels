@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { openDatabase } from "../src/db/database.js";
 import { Earnings } from "../src/earnings/earnings.js";
+import { kvSet } from "../src/db/kv.js";
 import { Stats } from "../src/stats/stats.js";
 
 const MIN = 60_000;
@@ -8,7 +9,7 @@ const H = 60 * MIN;
 const DAY = 24 * H;
 const T0 = Date.UTC(2026, 11, 12, 17, 0);
 
-function setup(now: number, liveSince: number | null = null) {
+function setup(now: number, liveSince: number | null = null, kick: { subscribers?: boolean | null } = {}) {
   const db = openDatabase(":memory:");
   const ev = (at: number, type: string, amount: number | null = null) => db.prepare("INSERT INTO stream_events (at, type, username, amount) VALUES (?, ?, 'x', ?)").run(at, type, amount);
   const watch = (at: number, viewers: number) => db.prepare("INSERT INTO viewer_samples (at, viewers) VALUES (?, ?)").run(at, viewers);
@@ -24,7 +25,7 @@ function setup(now: number, liveSince: number | null = null) {
     liveSince: () => liveSince,
     blerpRewards: () => [],
   });
-  const stats = new Stats({ db, now: () => now, earnings, live: () => ({ isLive: liveSince !== null, viewers: 0, peak: 0 }), activeSubs: () => 7 });
+  const stats = new Stats({ db, now: () => now, earnings, live: () => ({ isLive: liveSince !== null, viewers: 0, peak: 0 }), activeSubs: () => 7, hasSubscribers: () => kick.subscribers ?? null, kickCheckedAt: () => now - MIN });
   return { db, ev, watch, chat, person, report: (r: Parameters<Stats["report"]>[0]) => stats.report(r) as any };
 }
 
@@ -90,7 +91,21 @@ describe("Statistics", () => {
   it("is empty but whole before the first stream", () => {
     const r = setup(T0).report("30d");
     expect(r.totals).toMatchObject({ avg: null, peak: null, messages: 0, streams: 0 });
-    expect(r.kick.since).toBe(T0);
+    expect(r.kick).toMatchObject({ since: null, empty: true, subsOpen: null, checkedAt: T0 - MIN });
     expect(setup(T0).report("stream").timeline).toBeNull();
+  });
+
+  it("counts since its first chat line, before any stream was seen", () => {
+    const s = setup(T0 + 5 * DAY);
+    s.chat(T0, 1);
+    expect(s.report("30d").kick).toMatchObject({ since: T0, empty: false });
+  });
+
+  it("knows subs are open when Kick shows subscribers, or when the streamer says so", () => {
+    expect(setup(T0, null, { subscribers: true }).report("30d").kick.subsOpen).toBe("kick");
+    const s = setup(T0, null, { subscribers: false });
+    expect(s.report("30d").kick.subsOpen).toBeNull();
+    kvSet(s.db, "kick_subs_open", "1", T0);
+    expect(s.report("30d").kick.subsOpen).toBe("you");
   });
 });

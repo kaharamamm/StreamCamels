@@ -972,7 +972,8 @@ export const PANEL_HELP: Record<string, HelpEntry> = {
     title: "Your next steps on Kick",
     body: [
       "Kick's own requirements for opening subs, the verified tick and the partner program, next to what StreamCamels counted. Reaching the numbers lets you apply; Kick still decides.",
-      "StreamCamels counts only while it runs, so for the first 30 days it can show less than Kick. Your Achievements page on Kick has the official count.",
+      "StreamCamels counts only while it runs, so for the first 30 days it can show less than Kick; the date beside the title is when it started counting. Your Achievements page on Kick has the official count.",
+      "Subs: Kick tells apps how many subscribe, not whether subscriptions are on. Once Kick shows a subscriber, the first step shows Subs open by itself; before anyone subscribes, press “My subs are already open”. Kick's numbers are read every 10 minutes; Refresh reads them now.",
       "Followers, VODs, 2-step sign-in and rule breaks are not given to apps: check those on Kick. Viewers or chatters from bots never count there.",
       "Kick can change these numbers. They were last read on its help pages on 12 December 2026.",
     ],

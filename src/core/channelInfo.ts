@@ -88,6 +88,21 @@ export class ChannelInfo {
     if (this.timer) clearInterval(this.timer);
   }
 
+  /** When Kick last answered (0: not yet). */
+  checkedAt(): number {
+    return this.fetchedAt;
+  }
+
+  /**
+   * True when Kick shows the channel has or had subscribers, so subscriptions are open; null before Kick answers.
+   * Kick gives no "subs open" flag to apps (docs.kick.com, GET /public/v1/channels, read 14 Dec 2026), only the counts.
+   */
+  hasSubscribers(): boolean | null {
+    const ch = this.channel;
+    if (!ch) return null;
+    return (ch.active_subscribers_count ?? 0) + (ch.canceled_subscribers_count ?? 0) + (ch.active_gifted_subscribers_count ?? 0) > 0;
+  }
+
   /** Active subs (own and gifted) as Kick last gave them. */
   activeSubs(): number | null {
     return this.channel?.active_subscribers_count ?? null;

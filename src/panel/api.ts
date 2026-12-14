@@ -419,7 +419,19 @@ export async function registerPanel(app: FastifyInstance, ctx: PanelContext): Pr
     blerpRewards: () => ctx.settings.get().sounds.blerpRewards,
   });
   registerEarnings(app, { earnings, ratesDate: () => ctx.rates.date() });
-  registerStats(app, new Stats({ db: ctx.db, now: ctx.now, earnings, live: () => ctx.live.view(), activeSubs: () => ctx.channelInfo.activeSubs() }));
+  registerStats(
+    app,
+    new Stats({
+      db: ctx.db,
+      now: ctx.now,
+      earnings,
+      live: () => ctx.live.view(),
+      activeSubs: () => ctx.channelInfo.activeSubs(),
+      hasSubscribers: () => ctx.channelInfo.hasSubscribers(),
+      kickCheckedAt: () => ctx.channelInfo.checkedAt(),
+    }),
+    { db: ctx.db, now: ctx.now, refreshKick: () => ctx.channelInfo.refresh() },
+  );
   registerSounds(app, {
     sounds: ctx.sounds,
     share: ctx.share,
