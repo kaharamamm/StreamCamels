@@ -1482,7 +1482,6 @@ label:has(> .label) {
 }
 .row-btn[aria-pressed="true"] {
   background: var(--green-bg);
-  box-shadow: inset 2px 0 0 var(--green);
 }
 /* Label / value pairs */
 .kv {
@@ -1635,7 +1634,6 @@ textarea.field {
 .settings-nav a[aria-current="true"] {
   background: var(--green-bg);
   color: var(--text);
-  box-shadow: inset 2px 0 0 var(--green);
 }
 @media (max-width: 1240px) {
   .settings-layout {
@@ -4375,7 +4373,6 @@ a.via:hover {
   border-bottom: 1px solid var(--line-soft);
 }
 .ev-row.open {
-  box-shadow: inset 3px 0 0 var(--green);
   background: #141914;
 }
 .ev-time {
@@ -4496,7 +4493,7 @@ a.via:hover {
   border-top: 1px solid var(--line-soft);
 }
 .re-row.open {
-  box-shadow: inset 3px 0 0 var(--green);
+  background: var(--raised);
 }
 .re-line {
   overflow: hidden;
@@ -5332,7 +5329,7 @@ details.design-group > summary {
 .alert-kinds button[aria-pressed="true"] {
   background: var(--raised);
   color: var(--text);
-  box-shadow: inset 2px 0 0 var(--green);
+  font-weight: 600;
 }
 .alert-kinds svg {
   flex: none;
