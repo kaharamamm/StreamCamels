@@ -1,6 +1,6 @@
 import type { Database } from "../db/database.js";
 import type { EventLog, StreamEvent } from "../core/events.js";
-import type { SettingsStore } from "../settings/settings.js";
+import type { SceneLook, SettingsStore } from "../settings/settings.js";
 
 /** One line of "Today's supporters" on the Ending screen; the page words it in the chat language. */
 export interface SceneSupporter {
@@ -25,7 +25,18 @@ export interface SceneState {
   latestSub: { who: string; months: number | null; at: number } | null;
   /** This stream so far (or the last one, while offline). */
   stream: { from: number; follows: number; subs: number; gifted: number; topGifter: { who: string; n: number } | null; supporters: SceneSupporter[] };
-  settings: { startMinutes: number; brbMinutes: number; brbText: string; nextStream: string; footer: string; afterStart: string; afterBrb: string; music: { starting: boolean; brb: boolean; ending: boolean }; musicVolume: number };
+  settings: {
+    startMinutes: number;
+    brbMinutes: number;
+    brbText: string;
+    nextStream: string;
+    footer: string;
+    afterStart: string;
+    afterBrb: string;
+    music: { starting: boolean; brb: boolean; ending: boolean };
+    musicVolume: number;
+    screens: { starting: SceneLook; brb: SceneLook; ending: SceneLook };
+  };
 }
 
 export interface SceneDeps {

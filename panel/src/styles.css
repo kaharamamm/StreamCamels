@@ -5411,3 +5411,8 @@ details.design-group > summary {
   outline-offset: 4px;
   border-radius: 8px;
 }
+.scene-look {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  gap: 12px;
+}

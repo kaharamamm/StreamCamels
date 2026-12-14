@@ -205,6 +205,20 @@ export interface SceneSupporter {
   amount: number | null;
   title: string | null;
 }
+/** One scene screen's background and parts (src/settings/settings.ts sceneLook). */
+export interface SceneLook {
+  background: "design" | "color" | "picture" | "video";
+  color: string;
+  file: string | null;
+  darken: number;
+  countdown: "s" | "m" | "l" | "off";
+  nowPlaying: boolean;
+  goal: boolean;
+  chat: boolean;
+  latest: boolean;
+  footer: boolean;
+}
+
 export interface SceneState {
   channel: string;
   title: string;
@@ -216,7 +230,7 @@ export interface SceneState {
   latestFollower: { who: string; at: number } | null;
   latestSub: { who: string; months: number | null; at: number } | null;
   stream: { from: number; follows: number; subs: number; gifted: number; topGifter: { who: string; n: number } | null; supporters: SceneSupporter[] };
-  settings: { startMinutes: number; brbMinutes: number; brbText: string; nextStream: string; footer: string; afterStart: string; afterBrb: string; music?: Record<string, boolean>; musicVolume?: number };
+  settings: { startMinutes: number; brbMinutes: number; brbText: string; nextStream: string; footer: string; afterStart: string; afterBrb: string; music?: Record<string, boolean>; musicVolume?: number; screens?: Partial<Record<string, SceneLook>> };
 }
 
 /** Live feed from CamelBot; reconnects by itself. */

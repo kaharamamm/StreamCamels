@@ -25,6 +25,173 @@ export interface SceneSettings {
   afterBrb: string;
   music: { starting: boolean; brb: boolean; ending: boolean };
   musicVolume: number;
+  screens: Record<Kind, SceneLook>;
+}
+
+/** One screen's background and parts (src/settings/settings.ts sceneLook). */
+export interface SceneLook {
+  background: "design" | "color" | "picture" | "video";
+  color: string;
+  file: string | null;
+  darken: number;
+  countdown: "s" | "m" | "l" | "off";
+  nowPlaying: boolean;
+  goal: boolean;
+  chat: boolean;
+  latest: boolean;
+  footer: boolean;
+}
+const MAX_MEDIA = 30 * 1024 * 1024;
+
+function Darken({ saved, onSend }: { saved: number; onSend: (v: number) => void }) {
+  const [value, change] = useSentSlider(saved, onSend);
+  return (
+    <label className="row" style={{ gap: 8 }}>
+      <span className="muted">Darken</span>
+      <input type="range" className="slider" style={{ width: 140 }} min={0} max={90} step={5} value={value} onChange={(e) => change(Number(e.target.value))} aria-label="Darken the background" />
+      <span className="mono faint" style={{ width: 36 }}>
+        {value}%
+      </span>
+    </label>
+  );
+}
+
+/** A colour saved once picking stops (the picker sends every colour it passes through). */
+function ColourPick({ saved, onSave }: { saved: string; onSave: (c: string) => void }) {
+  const [c, setC] = useState(saved);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  return (
+    <input
+      type="color"
+      aria-label="Background colour"
+      value={c}
+      onChange={(e) => {
+        const v = e.target.value;
+        setC(v);
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => onSave(v), 400);
+      }}
+    />
+  );
+}
+
+/**
+ * The shown screen's own background and parts (owner, 14 Dec 2026, approved design page): the design's room, a colour,
+ * or the streamer's picture or video, and switches for what shows. Fixed spots per design: no free dragging.
+ */
+function SceneLookEditor({ kind, name, look, starting, onSave }: { kind: Kind; name: string; look: SceneLook; starting: SceneLook; onSave: (patch: Partial<SceneLook>) => void }) {
+  const { notify } = useLive();
+  const file = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const media = look.background === "picture" || look.background === "video";
+  const upload = (f: File) => {
+    if (f.size > MAX_MEDIA) return notify("The file must be under 30 MB", true);
+    setBusy(true);
+    const reader = new FileReader();
+    reader.onload = () =>
+      void api<{ name: string }>("/api/overlay/media", { method: "POST", body: { fileName: f.name, data: String(reader.result).split(",")[1] ?? "" } })
+        .then((r) => {
+          onSave({ file: r.name });
+          notify(`New background for ${name} saved`);
+        })
+        .catch((err: Error) => notify(err.message, true))
+        .finally(() => setBusy(false));
+    reader.readAsDataURL(f);
+  };
+  const wrongKind = look.file && (look.background === "video") !== /\.(mp4|webm)$/i.test(look.file);
+  const parts: Array<[keyof SceneLook, string]> =
+    kind === "ending"
+      ? [
+          ["chat", "Chat"],
+          ["footer", "Bottom line"],
+        ]
+      : [
+          ["nowPlaying", "Now playing"],
+          ["goal", "Goal bar"],
+          ["chat", "Chat"],
+          ["latest", "Latest follower and sub"],
+          ["footer", "Bottom line"],
+        ];
+  return (
+    <div className="stack scene-look">
+      <div className="row" style={{ flexWrap: "wrap", gap: 10 }}>
+        <span className="label" style={{ minWidth: 96 }}>
+          Background
+        </span>
+        <Seg
+          label="Background"
+          value={look.background}
+          onChange={(v) => onSave({ background: v })}
+          options={[
+            ["design", "Design's"],
+            ["color", "Colour"],
+            ["picture", "My picture"],
+            ["video", "My video"],
+          ]}
+        />
+        {look.background === "color" ? <ColourPick key={kind} saved={look.color} onSave={(c) => onSave({ color: c })} /> : null}
+        {kind !== "starting" ? (
+          <>
+            <span className="spacer" />
+            <button type="button" className="btn small" onClick={() => onSave({ ...starting })}>
+              Same as Starting soon
+            </button>
+          </>
+        ) : null}
+      </div>
+      {media ? (
+        <div className="row" style={{ flexWrap: "wrap", gap: 10, paddingLeft: 106 }}>
+          <input
+            ref={file}
+            type="file"
+            className="sr-only"
+            accept={look.background === "video" ? "video/mp4,video/webm" : "image/png,image/jpeg,image/gif,image/webp"}
+            aria-label={`Background for ${name}`}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) upload(f);
+              e.target.value = "";
+            }}
+          />
+          <button type="button" className="btn small" disabled={busy} onClick={() => file.current?.click()}>
+            {busy ? "Uploading…" : look.file && !wrongKind ? "Change" : "Upload"}
+          </button>
+          <span className={look.file && !wrongKind ? "mono faint" : "faint"} style={{ fontSize: 12 }}>
+            {look.file && !wrongKind ? look.file : look.background === "video" ? "mp4 or webm, under 30 MB, plays muted" : "png, jpg, gif or webp, under 30 MB"}
+          </span>
+          <span className="spacer" />
+          <Darken key={kind} saved={look.darken} onSend={(v) => onSave({ darken: v })} />
+        </div>
+      ) : null}
+      <div className="row" style={{ flexWrap: "wrap", gap: 10 }}>
+        <span className="label" style={{ minWidth: 96 }}>
+          Shows
+        </span>
+        {kind !== "ending" ? (
+          <span className="row" style={{ gap: 8 }}>
+            <span className="muted">Countdown</span>
+            <Seg
+              label="Countdown size"
+              value={look.countdown}
+              onChange={(v) => onSave({ countdown: v })}
+              options={[
+                ["s", "S"],
+                ["m", "M"],
+                ["l", "L"],
+                ["off", "Off"],
+              ]}
+            />
+          </span>
+        ) : null}
+        {parts.map(([k, l]) => (
+          <span key={k} className="row" style={{ gap: 6 }}>
+            <Toggle checked={Boolean(look[k])} onChange={(v) => onSave({ [k]: v })} label="" />
+            <span>{l}</span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 function MusicVolume({ saved, onSend }: { saved: number; onSend: (v: number) => void }) {
@@ -216,6 +383,16 @@ export function ScenePanel({ obs, preview }: { obs: ObsSnapshot | null; preview:
         </div>
       ) : null}
       </div>
+      {s?.screens ? (
+        <SceneLookEditor
+          key={shown.kind}
+          kind={shown.kind}
+          name={shown.name}
+          look={s.screens[shown.kind]}
+          starting={s.screens.starting}
+          onSave={(patch) => void save({ screens: { ...s.screens, [shown.kind]: { ...s.screens[shown.kind], ...patch } } })}
+        />
+      ) : null}
       {s ? (
         <SceneMusicRow
           kind={shown.kind}

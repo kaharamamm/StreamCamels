@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import type { Database } from "../db/database.js";
-import { designSchema } from "../overlays/designs.js";
+import { designSchema, MEDIA_FILE } from "../overlays/designs.js";
 import { CURRENCIES } from "../util/money.js";
 import type { SecretBox } from "../util/secretBox.js";
 
@@ -19,6 +19,31 @@ const effort = z.enum(["low", "medium", "high"]);
  * and out; a missing or broken group falls back to these defaults. Defaults are the owner's decisions so far.
  */
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+
+/**
+ * One scene screen's own look (owner, 14 Dec 2026, approved design page): its background and which parts show. The
+ * defaults are the screens as they were: Starting soon without the song, Be right back without the goal bar.
+ */
+export const SCENE_BACKGROUNDS = ["design", "color", "picture", "video"] as const;
+export const COUNTDOWN_SIZES = ["s", "m", "l", "off"] as const;
+const sceneLook = z.object({
+  /** The design's own (its room, or plain), one colour, or the streamer's picture or video (in alert-media). */
+  background: z.enum(SCENE_BACKGROUNDS).default("design"),
+  color: hexColor.default("#0d0f12"),
+  file: z.string().regex(MEDIA_FILE).nullable().default(null),
+  /** How much darker a picture or video is drawn, so the words stay readable: 0…90 %. */
+  darken: z.number().int().min(0).max(90).default(40),
+  /** The countdown's size, or none (the scene still switches when it ends). */
+  countdown: z.enum(COUNTDOWN_SIZES).default("l"),
+  nowPlaying: z.boolean().default(true),
+  goal: z.boolean().default(true),
+  chat: z.boolean().default(true),
+  /** The latest follower and sub. */
+  latest: z.boolean().default(true),
+  /** The bottom line (channel and the commands line). */
+  footer: z.boolean().default(true),
+});
+export type SceneLook = z.infer<typeof sceneLook>;
 /** What a paid message may do, from what price in the King's currency (bot.currency) and in KICKs. */
 const paidRule = (enabled: boolean, min: number, minKicks: number) =>
   z
@@ -532,6 +557,14 @@ export const settingsSchema = z.object({
           music: z.object({ starting: z.boolean().default(true), brb: z.boolean().default(true), ending: z.boolean().default(true) }).prefault({}),
           /** 0…100. */
           musicVolume: z.number().int().min(0).max(100).default(50),
+          /** Each screen's background and parts. */
+          screens: z
+            .object({
+              starting: sceneLook.prefault({ nowPlaying: false }),
+              brb: sceneLook.prefault({ goal: false }),
+              ending: sceneLook.prefault({ nowPlaying: false, goal: false }),
+            })
+            .prefault({}),
         })
         .prefault({}),
     })

@@ -283,7 +283,7 @@ export interface Settings {
     chatLines: number;
     chatSeconds: number;
     goal: GoalSettings;
-    scenes: { startMinutes: number; brbMinutes: number; brbText: string; nextStream: string; footer: string; afterStart: string; afterBrb: string; music: { starting: boolean; brb: boolean; ending: boolean }; musicVolume: number };
+    scenes: { startMinutes: number; brbMinutes: number; brbText: string; nextStream: string; footer: string; afterStart: string; afterBrb: string; music: { starting: boolean; brb: boolean; ending: boolean }; musicVolume: number; screens: Record<"starting" | "brb" | "ending", import("./screens/stream/ScenePanel").SceneLook> };
     design: string;
     designs: Design[];
     shadow: number | null;

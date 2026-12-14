@@ -1904,3 +1904,20 @@ change the design on stream.
   `nosniff`.
 - Tests: `test/designFile.test.ts`, the routes in `test/panel.test.ts`. Not tried in the desktop app's window yet
   (the download there is Electron's own save dialog).
+
+## 2026-12-14: Each scene screen's own background and parts
+
+From the approved design page. Starting soon, Be right back and Ending each keep their own look in
+`overlays.scenes.screens`: a background (the design's own room or plain layout, one colour, or the streamer's picture
+or video with a darken slider) and switches for what shows (countdown S/M/L/off, now playing, goal, chat, latest
+follower and sub, bottom line). "Same as Starting soon" copies Starting soon's look. No free dragging: the parts keep
+their places.
+
+- The defaults are the screens as they were (Starting soon without the song, Be right back without the goal), so
+  nothing changes until the streamer picks something.
+- A picture or video background replaces the design's room on that screen; the room shows only with "Design's".
+  Files are uploaded like alert pictures (`alert-media`, under 30 MB); a video plays muted and loops.
+- The looks live in the settings, not in the design, so a shared `.streamcamels` file does not carry them.
+- The Ending screen has only Chat and Bottom line: its countdown, song and goal were never on it, and its supporters
+  stay when chat is off.
+- Tests: `test/sceneLook.test.ts`.
