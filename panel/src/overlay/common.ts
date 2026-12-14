@@ -1,3 +1,4 @@
+import { capsLang } from "./capitals";
 import { chatParts } from "../emotes";
 import { FONT_STACKS } from "./fonts";
 
@@ -135,6 +136,12 @@ export function icon(type: AlertType, size: number): SVGSVGElement {
   path.setAttribute("d", ICONS[type]);
   svg.append(path);
   return svg;
+}
+
+/** Sets an element's capitals to its own text's language (capitals.ts); chatLang defaults to the page's. */
+export function caps<E extends HTMLElement>(e: E, chatLang: string | undefined = document.documentElement.lang): E {
+  e.lang = capsLang(e.textContent ?? "", chatLang) ?? "";
+  return e;
 }
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {

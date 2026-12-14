@@ -1736,7 +1736,7 @@ scopes; asking for more would mean signing CamelBot in again. Released in 0.3.7 
 The owner, setting up the scene screens: "the scenes in my StreamCamels are in turkish ? where are the english ones?".
 Overlay words follow the chat language, and a design's own words replace them; with English words in the design on a
 Turkish stream, the page's Turkish capitals drew "THANKS FOR WATCHİNG", and every Turkish stream already showed its
-address as "KİCK.COM/...". Song titles would get the same dotted İ. The noir room's title, next-stream line and bottom
-line (song, footer, address) now take Turkish capitals only when the text has a letter only Turkish uses, else English
+address as "KİCK.COM/...". Song titles would get the same dotted İ. The noir room's title, next-stream line, bottom
+line (song, footer, address), the monitor labels, and the Kaharamamm alert card's unit line (a reward's own name) now take Turkish capitals only when the text has a letter only Turkish uses, else English
 ones (`panel/src/overlay/capitals.ts`, test `test/capitals.test.ts`). Not chosen: a language setting per design, which
 needs a new field and an editor row for something the text itself shows.

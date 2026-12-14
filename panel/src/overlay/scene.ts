@@ -1,7 +1,7 @@
 import "./fonts";
 import "./overlay.css";
 import "./scene.css";
-import { connect, design, el, messageNodes, say, type ChatLine, type GoalState, type OverlayConfig, type SceneState, type SceneSupporter, type SongsState } from "./common";
+import { caps, connect, design, el, messageNodes, say, type ChatLine, type GoalState, type OverlayConfig, type SceneState, type SceneSupporter, type SongsState } from "./common";
 import { SceneMusic } from "./sceneMusic";
 import { capsLang } from "./capitals";
 import { NoirRoom, type RoomStat } from "./sceneRoom";
@@ -199,12 +199,6 @@ function draw(): void {
   drawRoom(s);
   drawSide();
   tick();
-}
-
-/** Capitals in the text's own language (src: capitals.ts), not always the chat language's. */
-function caps<E extends HTMLElement>(e: E): E {
-  e.lang = capsLang(e.textContent ?? "", cfg?.lang) ?? "";
-  return e;
 }
 
 /** The noir room's words and second screen (the countdown is tick()'s). */

@@ -8,3 +8,4 @@ export function capsLang(text: string, chatLang: string | undefined): string | u
   if (!chatLang?.toLowerCase().startsWith("tr")) return chatLang;
   return /[çğıöşüÇĞİÖŞÜ]/.test(text) ? chatLang : "en";
 }
+

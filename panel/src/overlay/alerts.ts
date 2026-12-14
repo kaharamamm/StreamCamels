@@ -1,6 +1,6 @@
 import "./fonts";
 import "./overlay.css";
-import { design, connect, el, icon, loadYouTube, playSound, reportSound, say, YT_ENDED, YT_PLAYING, type Alert, type AlertType, type OverlayConfig, type SoundCue, type YtPlayer } from "./common";
+import { caps, design, connect, el, icon, loadYouTube, playSound, reportSound, say, YT_ENDED, YT_PLAYING, type Alert, type AlertType, type OverlayConfig, type SoundCue, type YtPlayer } from "./common";
 
 /** In the chat language (the server sends the words): the viewers read it. */
 function words(a: Alert): { verb: string; amount: string; sub: string } {
@@ -230,7 +230,7 @@ function kaharamamm(a: Alert): HTMLElement {
       else b.textContent = big;
       v.append(b);
     }
-    if (unit) v.append(el("span", big ? "kh-unit" : "kh-line", unit));
+    if (unit) v.append(caps(el("span", big ? "kh-unit" : "kh-line", unit), cfg?.lang));
     plate.append(v);
   }
   const msg = a.message ?? (a.type === "donation" && a.source ? w("overlay.donation.via", { source: a.source }) : "");
