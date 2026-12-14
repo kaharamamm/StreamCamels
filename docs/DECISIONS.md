@@ -1888,3 +1888,19 @@ two pieces.
   yet. A tier has no read-aloud setting: that stays on the Donations screen.
 - A picture over the whole screen fills it (cover), so it suits screen-shaped clips; a small square GIF is blown up.
 - Tests: `test/alertTiers.test.ts` (which tier plays), the editor's routes in `test/panel.test.ts`.
+
+## 2026-12-14: Share designs as a file
+
+From the approved design page. "Save as file" on the streamer's own designs gives one `.streamcamels` file: the
+design's settings plus the pictures, videos and sounds its alerts use (base64 in JSON, format `streamcamels-design`
+version 1). "Import a design", or dropping the file on the Design list, adds it as a new own design; it does not
+change the design on stream.
+
+- An import only reads settings and media: the design goes through the same schema as a saved design (unknown fields
+  dropped), files are taken only under names a design can use (media-…, sound-…) within the size limits (30 MB a
+  picture or video, 5 MB a sound, 150 MB together), and each gets a new name so nothing on this PC is replaced. A
+  tier whose file was not in the file loses that file. A file from a newer StreamCamels is refused with a message.
+- StreamCamels' own design and private-pack designs have no Save as file. The served pictures and sounds now carry
+  `nosniff`.
+- Tests: `test/designFile.test.ts`, the routes in `test/panel.test.ts`. Not tried in the desktop app's window yet
+  (the download there is Electron's own save dialog).

@@ -1,4 +1,4 @@
-import { createReadStream, existsSync, mkdirSync, readdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import type { ActivityLog } from "../core/activity.js";
@@ -9,6 +9,7 @@ import { EN } from "../i18n/en.js";
 import { chatLang, t, type LineKey } from "../i18n/i18n.js";
 import { ALERT_TYPES, AlertCenter, type AlertType } from "../overlays/alerts.js";
 import { cameraFrameSize } from "../overlays/cameraFrame.js";
+import { DESIGN_FILE_EXT, MAX_DESIGN_BYTES, packDesign, unpackDesign } from "../overlays/designFile.js";
 import { activeDesign, MEDIA_FILE } from "../overlays/designs.js";
 import { money } from "../util/money.js";
 import { NO_PACK, type DesignPack } from "../overlays/designPack.js";
@@ -267,7 +268,42 @@ export function registerOverlays(app: FastifyInstance, d: OverlayDeps): void {
   app.get<{ Params: { file: string } }>("/alert-media/:file", async (req, reply) => {
     const file = req.params.file;
     if (!MEDIA_FILE.test(file) || !existsSync(join(mediaDir, file))) return reply.code(404).send();
-    return reply.type(MEDIA_TYPES[extname(file).toLowerCase()]!).header("cache-control", "public, max-age=31536000, immutable").send(createReadStream(join(mediaDir, file)));
+    return reply.type(MEDIA_TYPES[extname(file).toLowerCase()]!).header("cache-control", "public, max-age=31536000, immutable").header("x-content-type-options", "nosniff").send(createReadStream(join(mediaDir, file)));
+  });
+
+  // A design as one file, with the pictures, videos and sounds it uses (src/overlays/designFile.ts). Only the
+  // streamer's own designs: StreamCamels' and a private pack's are not saved out.
+  app.get<{ Querystring: { id?: string } }>("/api/overlay/design-file", async (req, reply) => {
+    const design = d.settings.get().overlays.designs.find((x) => x.id === req.query.id);
+    if (!design) return reply.code(404).send({ error: "Only your own designs can be saved as a file." });
+    const { text, missing } = packDesign(design, (kind, name) => {
+      const path = join(kind === "media" ? mediaDir : d.soundsDir, name);
+      return existsSync(path) ? readFileSync(path) : null;
+    });
+    const file = `${design.name.replace(/[^\p{L}\p{N} _-]+/gu, "").trim() || "design"}${DESIGN_FILE_EXT}`;
+    return reply
+      .type("application/json")
+      .header("content-disposition", `attachment; filename="design${DESIGN_FILE_EXT}"; filename*=UTF-8''${encodeURIComponent(file)}`)
+      .header("x-missing-files", String(missing))
+      .send(text);
+  });
+  app.post<{ Body: { text?: string } }>("/api/overlay/design-file", { bodyLimit: Math.ceil(MAX_DESIGN_BYTES * 1.4) + 1024 * 1024 }, async (req, reply) => {
+    const designs = d.settings.get().overlays.designs;
+    if (designs.length >= 30) return reply.code(409).send({ error: "You have 30 designs, the most there can be. Delete one first." });
+    let unpacked;
+    try {
+      unpacked = unpackDesign(String(req.body?.text ?? ""), designs.map((x) => x.name), Date.now(), `own-${Date.now().toString(36)}`);
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+    for (const f of unpacked.files) {
+      const dir = f.kind === "media" ? mediaDir : d.soundsDir;
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, f.name), f.bytes);
+    }
+    d.settings.update("overlays", { designs: [...designs, unpacked.design] });
+    d.activity.add("system", `Design "${unpacked.design.name}" imported from a file`);
+    return { ok: true, id: unpacked.design.id, name: unpacked.design.name, files: unpacked.files.length };
   });
 
   // "Make with ElevenLabs": one take from the streamer's own description, with their own key. It waits as a draft
@@ -345,7 +381,7 @@ export function registerOverlays(app: FastifyInstance, d: OverlayDeps): void {
     const file = req.params.file;
     const type = SOUND_TYPES[extname(file).toLowerCase()];
     if (!(OWN_SOUND.test(file) || DRAFT.test(file)) || !type || !existsSync(join(d.soundsDir, file))) return reply.code(404).send();
-    return reply.type(type).header("cache-control", "public, max-age=31536000, immutable").send(createReadStream(join(d.soundsDir, file)));
+    return reply.type(type).header("cache-control", "public, max-age=31536000, immutable").header("x-content-type-options", "nosniff").send(createReadStream(join(d.soundsDir, file)));
   });
 
   // Scene music on air: songs wait while any screen's music plays, and go on once none does.

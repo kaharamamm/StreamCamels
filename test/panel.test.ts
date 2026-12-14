@@ -695,6 +695,20 @@ describe("People, Commands, Settings and Overlays pages", () => {
       expect((await bot.privateServer.inject({ method: "GET", url: "/api/overlay/sample?type=dance", headers: local })).statusCode).toBe(400);
       expect((await post(bot, "/api/overlay/test", { type: "gift", amount: 25 })).statusCode).toBe(200);
       expect(bot.alerts.list()[0]).toMatchObject({ type: "gift", amount: 25 });
+
+      // Save as file and import: only the streamer's own designs go out; the import is a new design with new files.
+      expect((await bot.privateServer.inject({ method: "GET", url: "/api/overlay/design-file?id=streamcamels", headers: local })).statusCode).toBe(404);
+      const saved = await bot.privateServer.inject({ method: "GET", url: "/api/overlay/design-file?id=own-x", headers: local });
+      expect(saved.headers["content-disposition"]).toContain("Mine.streamcamels");
+      const imported = (await post(bot, "/api/overlay/design-file", { text: saved.body })).json() as { id: string; name: string; files: number };
+      expect(imported).toMatchObject({ name: "Mine 2", files: 2 });
+      const copy = bot.settings.get().overlays.designs.find((x) => x.id === imported.id)!;
+      const tierCopy = copy.alerts.kinds.follow?.[0];
+      expect(tierCopy?.media?.file).not.toBe(media.name);
+      expect(existsSync(join(dir, "alert-media", tierCopy!.media!.file))).toBe(true);
+      expect(existsSync(join(dir, "sounds", tierCopy!.sound!))).toBe(true);
+      expect(bot.settings.get().overlays.design).toBe("own-x"); // importing does not change the design on stream
+      expect((await post(bot, "/api/overlay/design-file", { text: "{}" })).json()).toEqual({ error: "This file is not a StreamCamels design, or it is damaged." });
     } finally {
       for (const b of bots.splice(0)) await b.stop();
       rmSync(dir, { recursive: true, force: true });

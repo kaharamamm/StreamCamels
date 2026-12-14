@@ -5382,3 +5382,34 @@ details.design-group > summary {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.design-drop {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 6px;
+  min-height: 104px;
+  padding: 12px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.design-drop svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.design-drop:hover,
+.design-list.dragging .design-drop {
+  border-color: var(--green);
+  color: var(--text);
+}
+.design-list.dragging {
+  outline: 1px dashed var(--green);
+  outline-offset: 4px;
+  border-radius: 8px;
+}

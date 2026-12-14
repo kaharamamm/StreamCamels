@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../../api";
 import { Confirm, Help, Toggle } from "../../components";
 import { PANEL_HELP } from "../../help";
@@ -134,6 +134,8 @@ export function DesignPanel({ onTest }: { onTest: (which: string) => void }) {
   const [edit, setEdit] = useState<Design | null>(null);
   const [lines, setLines] = useState<Record<string, string>>({});
   const [deleting, setDeleting] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     api<Pack>("/api/overlay/pack")
@@ -159,6 +161,35 @@ export function DesignPanel({ onTest }: { onTest: (which: string) => void }) {
       return false;
     }
   };
+  // A design as one file (src/overlays/designFile.ts): saved with its pictures and sounds, read back as a new design.
+  const importFile = async (file: File) => {
+    if (!file.name.toLowerCase().endsWith(".streamcamels")) return notify("Pick a .streamcamels design file", true);
+    if (file.size > 220 * 1024 * 1024) return notify("This design file is too big", true);
+    try {
+      const r = await api<{ name: string; files: number }>("/api/overlay/design-file", { method: "POST", body: { text: await file.text() } });
+      notify(`"${r.name}" added to your designs${r.files ? ` with ${r.files} ${r.files === 1 ? "file" : "files"}` : ""}`);
+    } catch (err) {
+      notify((err as Error).message, true);
+    }
+  };
+  const saveFile = async (d: Design) => {
+    try {
+      const res = await fetch(`/api/overlay/design-file?id=${encodeURIComponent(d.id)}`);
+      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "The design could not be saved");
+      const missing = Number(res.headers.get("x-missing-files") ?? 0);
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${d.name.replace(/[\\/:*?"<>|]+/g, "").trim() || "design"}.streamcamels`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+      notify(missing ? `Saved; ${missing} of its files were gone and are left out` : `"${d.name}" saved as a file`);
+    } catch (err) {
+      notify((err as Error).message, true);
+    }
+  };
+  const isFileDrag = (e: React.DragEvent) => e.dataTransfer.types.includes("Files");
+
   const builtins = [STREAMCAMELS, ...pack.designs];
   const all = [...builtins, ...own];
   // A design picked on a PC with a pack and gone here: StreamCamels' own is drawn instead (src/overlays/designs.ts).
@@ -180,11 +211,44 @@ export function DesignPanel({ onTest }: { onTest: (which: string) => void }) {
           Design <Help entry={PANEL_HELP.designs} />
         </h2>
         <span className="spacer" />
+        <input
+          ref={fileInput}
+          type="file"
+          className="sr-only"
+          accept=".streamcamels"
+          aria-label="Design file to import"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void importFile(f);
+            e.target.value = "";
+          }}
+        />
+        <button type="button" className="btn small" disabled={own.length >= 30} onClick={() => fileInput.current?.click()}>
+          Import a design
+        </button>
         <button type="button" className="btn small" disabled={own.length >= 30} onClick={() => setEdit(copyOf(all.find((d) => d.id === inUse) ?? STREAMCAMELS, "My design"))}>
           New design
         </button>
       </div>
-      <div className="design-list">
+      <div
+        className={`design-list${dragging ? " dragging" : ""}`}
+        onDragOver={(e) => {
+          if (!isFileDrag(e)) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "copy";
+          setDragging(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+        }}
+        onDrop={(e) => {
+          if (!isFileDrag(e)) return;
+          e.preventDefault();
+          setDragging(false);
+          const f = e.dataTransfer.files[0];
+          if (f) void importFile(f);
+        }}
+      >
         {all.map((d) => {
           const builtin = builtins.some((b) => b.id === d.id);
           return (
@@ -203,14 +267,25 @@ export function DesignPanel({ onTest }: { onTest: (which: string) => void }) {
                     Copy
                   </button>
                 ) : (
-                  <button type="button" className="btn small" onClick={() => setEdit(structuredClone(d))}>
-                    Edit
-                  </button>
+                  <>
+                    <button type="button" className="btn small" onClick={() => setEdit(structuredClone(d))}>
+                      Edit
+                    </button>
+                    <button type="button" className="btn small" onClick={() => void saveFile(d)}>
+                      Save as file
+                    </button>
+                  </>
                 )}
               </span>
             </div>
           );
         })}
+        <button type="button" className="design-drop" disabled={own.length >= 30} onClick={() => fileInput.current?.click()}>
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
+          </svg>
+          {dragging ? "Drop it to add the design" : "Drop a .streamcamels design here"}
+        </button>
       </div>
 
       {edit ? (

@@ -834,6 +834,7 @@ export const PANEL_HELP: Record<string, HelpEntry> = {
     body: [
       "A design is how every overlay looks: its colours, fonts, corners and outline, where alerts appear, how big they are, how they come in and leave (ten motions, from a plain drop to Build, which puts the card together piece by piece), and its own words on stream. StreamCamels' own design is the default; Copy it (or New design) to make your own, and Use picks the one on stream.",
       "While you edit, the previews on this tab show the design before you save; Test plays the alert you pick in it, or All alerts, one after another. Words left empty stay in the chat language. Test alerts come from \"Test viewer\" with example words, so nobody mistakes them for real ones.",
+      "Save as file puts one of your own designs in a .streamcamels file, with the pictures, videos and sounds its alerts use, to share or keep. Import a design (or drop the file on the list) adds it as a new design of yours; StreamCamels only reads its settings and media from it, and nothing in it runs. StreamCamels' own design is not saved out.",
     ],
   },
   cameraFrame: {
