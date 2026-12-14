@@ -1865,6 +1865,8 @@ and the frame had no options. What looked like missing sides was the shadow.
 - Owner approved the look from sample pictures (6 px frame, 4 px shadow). Tests: the OBS fit cases in
   `test/panel.test.ts`.
 
+Released in 0.3.9 (14 Dec 2026).
+
 ## 2026-12-14: Alerts editor: each alert's own look and tiers by amount
 
 Owner: "Add all kind of controls over these alerts, scenes, etc. Make them as customizable as possible". He approved
@@ -1889,6 +1891,8 @@ two pieces.
 - A picture over the whole screen fills it (cover), so it suits screen-shaped clips; a small square GIF is blown up.
 - Tests: `test/alertTiers.test.ts` (which tier plays), the editor's routes in `test/panel.test.ts`.
 
+Released in 0.3.9 (14 Dec 2026).
+
 ## 2026-12-14: Share designs as a file
 
 From the approved design page. "Save as file" on the streamer's own designs gives one `.streamcamels` file: the
@@ -1904,6 +1908,8 @@ change the design on stream.
   `nosniff`.
 - Tests: `test/designFile.test.ts`, the routes in `test/panel.test.ts`. Not tried in the desktop app's window yet
   (the download there is Electron's own save dialog).
+
+Released in 0.3.9 (14 Dec 2026).
 
 ## 2026-12-14: Each scene screen's own background and parts
 
@@ -1923,6 +1929,8 @@ their places.
 - With chat off (and no Ending supporters) the words move to the middle of the screen and the boxes centre along
   the bottom (owner: Be right back "looks empty" with the left-aligned layout). S and M are 70 % and 85 % of L.
 - Tests: `test/sceneLook.test.ts`.
+
+Released in 0.3.9 (14 Dec 2026).
 
 ## 2026-12-14: Global shortcuts
 
@@ -1947,6 +1955,8 @@ the streamer can switch scenes or skip a song from inside a game. None are set a
   they are only listed.
 - Tests: `test/shortcuts.test.ts`. Not tried in the desktop app's window yet.
 
+Released in 0.3.9 (14 Dec 2026).
+
 ## 2026-12-14: Drag sources into order
 
 From the approved design page. Stream → Control's list of the scene's sources has a dotted handle on each row: drag
@@ -1961,6 +1971,8 @@ new `source-order` action, which keeps the place inside the list). The arrows st
   not listed here.
 - Tests: `test/sourceOrder.test.ts`, the OBS call in `test/panel.test.ts`.
 
+Released in 0.3.9 (14 Dec 2026).
+
 ## 2026-12-14: Kick steps: subs open, the counting date, Refresh
 
 Owner: "i have my subs open but you are saying otherwise", and "counted since 14 Dec" on 14 Dec. The Streamer step
@@ -1974,3 +1986,5 @@ stream it showed today's date every day.
   says it starts with the next stream.
 - Refresh reads the channel from Kick at once (otherwise every 10 minutes); "Kick read at" shows when.
 - Tests: `test/stats.test.ts`.
+
+Released in 0.3.9 (14 Dec 2026).
