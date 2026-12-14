@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api";
 import { Confirm, Help, Toggle } from "../../components";
+import { GuideButton } from "../../guides";
 import { PANEL_HELP } from "../../help";
 import { useLive } from "../../store";
 import type { AlertTier } from "../../overlay/tiers";
@@ -266,10 +267,12 @@ export function AlertsEditor() {
           Alerts <Help entry={PANEL_HELP.alertEditor} />
         </h2>
         <span className="muted">in {active.name}</span>
+        <span className="spacer" />
+        <GuideButton id="alerts" />
       </div>
       {!mine ? (
         <div className="row alert-notice" style={{ gap: 10, flexWrap: "wrap" }}>
-          <span className="muted">{active.name} comes with StreamCamels and can't be changed. Copy it to make the alerts your own.</span>
+          <span className="muted">{active.name} is a built-in design and can't be changed. Copy it to make the alerts your own.</span>
           <button type="button" className="btn small" disabled={own.length >= 30} onClick={() => void copyDesign()}>
             Copy and change
           </button>
@@ -353,6 +356,7 @@ export function AlertsEditor() {
                 + Add tier
               </button>
             ) : null}
+            {kind !== "follow" ? <GuideButton id="tiers" label="How tiers work" /> : null}
           </div>
 
           <div className="alert-editor-body">

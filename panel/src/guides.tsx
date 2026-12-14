@@ -167,9 +167,9 @@ function GuideSheet({ guide, onClose, onSaved }: { guide: Guide; onClose: () => 
         ) : null}
 
         <footer className="guide-foot">
-          <span className="faint">Steps checked {GUIDES_CHECKED}.</span>
+          <span className="faint">Steps checked {guide.checked ?? GUIDES_CHECKED}.</span>
           <a href={report} target="_blank" rel="noreferrer">
-            Site looks different? Tell us
+            {guide.site === "StreamCamels" ? "Screen" : "Site"} looks different? Tell us
           </a>
         </footer>
       </aside>
@@ -320,9 +320,9 @@ function Zoom({ shot, site, onClose }: { shot: Shot; site: string; onClose: () =
   );
 }
 
-const ORDER: Array<Guide["group"]> = ["Kick", "AI and voice", "Discord", "Games"];
+const ORDER: Array<Guide["group"]> = ["Kick", "AI and voice", "Discord", "Games", "Overlays"];
 
-/** Help → Setup guides: every guide, with Done once its key is saved and To do on what StreamCamels needs. */
+/** Help → Guides: every guide, with Done once its key is saved and To do on what StreamCamels needs. */
 export function GuideIndex({ hit }: { hit: (...texts: string[]) => boolean }) {
   const { open } = useGuide();
   const [secrets, setSecrets] = useState<Status["secrets"]>(null);
@@ -334,7 +334,7 @@ export function GuideIndex({ hit }: { hit: (...texts: string[]) => boolean }) {
     void api<{ destination: { keySet: boolean } }>("/api/obs/config").then((r) => setKeySet(r.destination.keySet), () => setKeySet(undefined));
   }, []);
   useEffect(load, [load]);
-  const shown = GUIDES.filter((g) => hit(g.title, g.site, g.group, "guide setup key"));
+  const shown = GUIDES.filter((g) => hit(g.title, g.site, g.group, "guide setup key tutorial how"));
   if (!shown.length) return null;
   return (
     <div className="guide-index">
@@ -370,4 +370,4 @@ export function GuideIndex({ hit }: { hit: (...texts: string[]) => boolean }) {
 }
 
 /** For Help's search: does any guide match? */
-export const guidesMatch = (hit: (...texts: string[]) => boolean) => GUIDES.some((g) => hit(g.title, g.site, g.group, "guide setup key"));
+export const guidesMatch = (hit: (...texts: string[]) => boolean) => GUIDES.some((g) => hit(g.title, g.site, g.group, "guide setup key tutorial how"));

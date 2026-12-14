@@ -31,11 +31,11 @@ export interface GuideStep {
   shots?: Shot[];
 }
 
-export type GuideId = "discord" | "claude" | "elevenlabs" | "gemini" | "groq" | "steam" | "kick-app" | "stream-key" | "mod";
+export type GuideId = "discord" | "claude" | "elevenlabs" | "gemini" | "groq" | "steam" | "kick-app" | "stream-key" | "mod" | "alerts" | "tiers" | "share-design";
 
 export interface Guide {
   id: GuideId;
-  group: "Kick" | "AI and voice" | "Discord" | "Games";
+  group: "Kick" | "AI and voice" | "Discord" | "Games" | "Overlays";
   title: string;
   site: string;
   minutes: number;
@@ -47,6 +47,8 @@ export interface Guide {
   /** StreamCamels cannot work without it (Help shows "To do" until it is saved). */
   needed?: boolean;
   steps: GuideStep[];
+  /** When this guide was last checked, when not GUIDES_CHECKED. */
+  checked?: string;
   /** A problem only some people meet, folded shut at the end. */
   trouble?: { title: string; text: string; shots?: Shot[] };
 }
@@ -56,7 +58,7 @@ export const GUIDES_CHECKED = "8 Dec 2026";
 
 const shot = (src: string, w: number, h: number, ...marks: Box[]): Shot => ({ src: `/guides/${src}.webp`, w, h, marks });
 
-/** The step-by-step guides for everything set up on another site, in Help's order. */
+/** The step-by-step guides: everything set up on another site, and StreamCamels' own overlay tools, in Help's order. */
 export const GUIDES: Guide[] = [
   {
     id: "kick-app",
@@ -332,6 +334,103 @@ export const GUIDES: Guide[] = [
     ],
   },
 ];
+
+/** Guides for StreamCamels' own screens (site "StreamCamels"): pictures from the panel with sample data. */
+GUIDES.push(
+  {
+    id: "alerts",
+    group: "Overlays",
+    title: "Make an alert your own",
+    site: "StreamCamels",
+    checked: "14 Dec 2026",
+    minutes: 3,
+    note: "On **Stream → Overlays**, in the **Alerts** section. Every change plays in the preview at once and is saved by itself.",
+    steps: [
+      {
+        title: "Use a design of your own",
+        text: "StreamCamels' own design can't be changed. Press **Copy and change**: you get a copy that is on stream right away, and its alerts are yours to change.",
+        shots: [shot("alerts-1-copy", 702, 98, [18, 45, 147, 81])],
+      },
+      {
+        title: "Pick an alert",
+        text: "Pick the alert on the left (on a phone, in the list at the top). The switch next to its name turns it on or off; the first tab, **Any**, is how it always plays.",
+        shots: [shot("alerts-2-pick", 702, 295, [5, 245, 211, 289], [288, 10, 355, 36])],
+      },
+      {
+        title: "Write its words",
+        text: "Change the **Small label**, the **Main line** and the **Second line**. Press a word like **{name}** or **{amount}** to put it where the cursor is; it is filled in on stream. Leave a line empty for StreamCamels' own words in your chat language.",
+        shots: [shot("alerts-3-words", 486, 255, [5, 120, 160, 156])],
+      },
+      {
+        title: "Choose how it comes in",
+        text: "**Comes in with** (ten motions), **Place**, **On screen** (seconds), **Size** and **Colour**. The first choice in each list keeps the design's own.",
+        shots: [shot("alerts-4-look", 486, 187)],
+      },
+      {
+        title: "Add a picture, video or sound",
+        text: "**Upload** a png, jpg, gif, webp, mp4 or webm and pick where it shows: at the top of the card, in its tile or over the whole screen. Under **Sound** pick one of StreamCamels' sounds or **No sound**, **Upload** your own, or **Make** one with ElevenLabs (with your key). **Listen** plays it here.",
+        shots: [shot("alerts-5-media", 486, 127, [5, 25, 74, 61], [225, 85, 353, 121])],
+      },
+      {
+        title: "Try it on stream",
+        text: "**Test in OBS** plays this alert in OBS, at the tab's amount, from \"Test viewer\". **Reset** puts the alert back to the design's own; your uploaded files stay.",
+        shots: [shot("alerts-6-test", 486, 47, [323, 5, 417, 41])],
+      },
+    ],
+  },
+  {
+    id: "tiers",
+    group: "Overlays",
+    title: "Bigger alerts for bigger amounts",
+    site: "StreamCamels",
+    checked: "14 Dec 2026",
+    minutes: 2,
+    note: "A tier is a second look for the same alert that plays from an amount: money for donations, KICKs, gifted subs, raid viewers, sub months or reward points.",
+    steps: [
+      {
+        title: "Add a tier",
+        text: "Pick the alert, then press **+ Add tier**. A new tab appears next to **Any**.",
+        shots: [shot("tiers-1-add", 486, 53, [280, 8, 364, 44])],
+      },
+      {
+        title: "Set where it starts",
+        text: "Type the amount in **Plays from**. The highest tier an alert reaches plays: with tiers at 50 and 200, a 120 donation plays the 50 one.",
+        shots: [shot("tiers-2-from", 244, 67, [5, 26, 121, 62])],
+      },
+      {
+        title: "Change only what should be different",
+        text: "Everything says **Same as first** until you change it: a tier can keep the words and only bring a bigger motion, a GIF or its own sound.",
+        shots: [shot("tiers-3-same", 486, 187)],
+      },
+      {
+        title: "The big donation",
+        text: "Donations always have a **Big one** tab. It starts at the big amount from the **Donations** screen; changing it here changes it there too. **Remove this tier** (or **Back to the first tier's look**) takes a tier away.",
+        shots: [shot("tiers-4-big", 486, 53, [135, 6, 276, 46])],
+      },
+    ],
+  },
+  {
+    id: "share-design",
+    group: "Overlays",
+    title: "Share a design",
+    site: "StreamCamels",
+    checked: "14 Dec 2026",
+    minutes: 1,
+    note: "A design is how all your overlays look, with your alerts, tiers, pictures, videos and sounds. It fits in one file.",
+    steps: [
+      {
+        title: "Save it as a file",
+        text: "On **Stream → Overlays → Design**, press **Save as file** on one of your own designs. You get a **.streamcamels** file to keep or send to a friend. StreamCamels' own design isn't saved out.",
+        shots: [shot("share-1-save", 239, 157, [69, 102, 162, 138])],
+      },
+      {
+        title: "Add a design someone sent you",
+        text: "Press **Import a design**, or drop the file on the dashed box. It is added as a new design of yours and the one on stream stays; press **Use** to put it on stream. StreamCamels only reads settings, pictures and sounds from the file: nothing in it runs.",
+        shots: [shot("share-2-import", 702, 199, [478, 6, 595, 42], [469, 48, 697, 193])],
+      },
+    ],
+  },
+);
 
 /** The guide for a key field, if there is one. */
 export const GUIDE_FOR_KEY: Partial<Record<SecretName, Guide["id"]>> = {

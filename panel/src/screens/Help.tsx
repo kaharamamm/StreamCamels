@@ -36,7 +36,7 @@ const WHO: Record<string, string> = {
 };
 
 const PARTS: Array<[string, string]> = [
-  ["guides", "Setup guides"],
+  ["guides", "Guides"],
   ["start", "Start here"],
   ["orders", "Your orders"],
   ["commands", "Chat commands"],
@@ -130,7 +130,7 @@ export function Help() {
       {nothing ? <section className="panel panel-pad faint">Nothing matches “{q}”. Try another word.</section> : null}
 
       {guides ? (
-        <Part id="guides" title="Setup guides">
+        <Part id="guides" title="Guides">
           <GuideIndex hit={hit} />
         </Part>
       ) : null}

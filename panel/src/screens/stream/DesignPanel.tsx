@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../api";
 import { Confirm, Help, Toggle } from "../../components";
+import { GuideButton } from "../../guides";
 import { PANEL_HELP } from "../../help";
 import { useLive } from "../../store";
 import type { AlertTier } from "./AlertsEditor";
@@ -223,6 +224,7 @@ export function DesignPanel({ onTest }: { onTest: (which: string) => void }) {
             e.target.value = "";
           }}
         />
+        <GuideButton id="share-design" label="How to share" />
         <button type="button" className="btn small" disabled={own.length >= 30} onClick={() => fileInput.current?.click()}>
           Import a design
         </button>

@@ -214,7 +214,7 @@ export const SCREEN_HELP: Record<string, HelpEntry> = {
     title: "Help",
     body: [
       "How to set up and use CamelBot: the setup guides, how people talk to it, your orders and the chat commands, and what to do when something does not work. Each screen and setting has its own ? too.",
-      "Setup guides walks you through everything you set up on another site (your Kick app, stream key, AI keys, Discord bot and more), step by step with pictures of each site. Done marks what is already set; To do marks what StreamCamels still needs.",
+      "Guides walks you through everything you set up on another site (your Kick app, stream key, AI keys, Discord bot and more), step by step with pictures of each site, and through StreamCamels' own overlay tools: your own alerts, tiers for bigger amounts, sharing a design. Done marks what is already set; To do marks what StreamCamels still needs.",
     ],
   },
 };

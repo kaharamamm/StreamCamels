@@ -5309,6 +5309,7 @@ details.design-group > summary {
 .alert-kinds {
   display: flex;
   flex-direction: column;
+  align-self: start;
   gap: 2px;
 }
 .alert-kinds button {
