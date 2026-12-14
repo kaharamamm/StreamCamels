@@ -1062,6 +1062,8 @@ body {
 }
 .kh-pl {
   position: relative;
+  /* The sizes count the padding: the picture's 292px is inside the 620px, not added to it. */
+  box-sizing: border-box;
   min-width: 620px;
   max-width: 1000px;
   min-height: 200px;

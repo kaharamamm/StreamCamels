@@ -63,6 +63,13 @@ function media(file: string, look: Look, className: string): HTMLElement {
   return img;
 }
 
+/**
+ * The Kaharamamm card is drawn about twice the default card's height (its character stands over it), so at size 1 it
+ * takes about the same room on stream as the default card (owner, 14 Dec 2026: "too big ... our default alerts sizes
+ * are actually good").
+ */
+const LOOK_SCALE: Record<string, number> = { kaharamamm: 0.7 };
+
 /** Where the card shows, how it moves and its size, for this alert only (one card plays at a time). */
 let motionNow: string | null = null;
 function stageLook(look: Look | null): void {
@@ -70,7 +77,7 @@ function stageLook(look: Look | null): void {
   const r = document.documentElement;
   r.dataset.place = look?.place ?? d?.alerts.place ?? "top";
   r.dataset.motion = look?.motion ?? d?.alerts.motion ?? "drop";
-  r.style.setProperty("--sc-scale", String(look?.size ?? d?.alerts.size ?? 1));
+  r.style.setProperty("--sc-scale", String((look?.size ?? d?.alerts.size ?? 1) * (LOOK_SCALE[d?.look ?? ""] ?? 1)));
   motionNow = look?.motion ?? null;
 }
 
