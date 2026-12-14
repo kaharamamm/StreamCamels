@@ -1762,6 +1762,8 @@ connection through a SharedWorker, which OBS's browser sources do not reliably s
 
 ## 2026-12-14: Before release: a check of every alert, scene, command, reward and effect
 
+Released in 0.3.8 (14 Dec 2026), with the Linux files.
+
 The owner: "check all the alerts, scenes, bot commands, channel points etc. basically all the effect stuff ... check
 all the edge cases etc. so that we can finally release it after cleaning all the bugs." Four independent code reviews
 (commands; rewards, effects and sounds; overlay pages; scene screens and songs), every finding checked in the code, and
@@ -1806,6 +1808,8 @@ taken before the wait and given back when nothing changed. Tests:
 `test/qaFixes.test.ts`, and new cases in `test/songs.test.ts` and `test/rewards.test.ts`.
 
 ## 2026-12-14: Before release, part two: a check of the rest of the app
+
+Released in 0.3.8 (14 Dec 2026), with the Linux files.
 
 The owner asked for the same check over everything the first one left out. Five independent reviews read the Kick
 connection, donations and Earnings, chat moderation and the AI character, Discord and Dota, and OBS setup, Health,
