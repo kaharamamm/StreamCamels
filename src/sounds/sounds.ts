@@ -485,7 +485,10 @@ export class Sounds {
   recover(): void {
     // A shared link he approved but that had not started waits for him again (approving it again is one click).
     this.d.db.prepare("UPDATE sound_plays SET status = 'waiting' WHERE kind = 'link' AND status = 'queued'").run();
+    // Paid plays still in line never started: their points or donation are given back (a playing one may have).
+    const unplayed = this.d.db.prepare("SELECT ref FROM sound_plays WHERE status = 'queued' AND ref IS NOT NULL").all() as Array<{ ref: string }>;
     this.d.db.prepare("UPDATE sound_plays SET status = 'failed', detail = 'CamelBot restarted before it played' WHERE status IN ('queued', 'playing')").run();
+    for (const { ref } of unplayed) this.d.settle(ref, false, "CamelBot restarted before it played");
   }
 
   stop(): void {

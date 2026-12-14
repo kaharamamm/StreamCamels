@@ -1,4 +1,4 @@
-import { caps, el, messageNodes, type ChatLine } from "./common";
+import { capsWord, el, messageNodes, type ChatLine } from "./common";
 
 /*
  * The noir room behind the scene screens (owner, 13 Dec 2026: the room laid out in Blender, painted over in the noir
@@ -167,7 +167,7 @@ export class NoirRoom {
       row.append(el("b", "", p.who), el("span", p.money ? "nr-a" : "", p.what));
       return row;
     });
-    this.mon.replaceChildren(caps(el("div", "nr-k", title)), ...rows);
+    this.mon.replaceChildren(capsWord(el("div", "nr-k", title)), ...rows);
   }
 
   /** The second screen: up to three numbers. */
@@ -178,7 +178,7 @@ export class NoirRoom {
         const box = el("div");
         const v = el("div", `nr-v${s.tone ? ` ${s.tone}` : ""}`, s.value);
         if (s.live) this.live = v;
-        box.append(caps(el("div", "nr-k", s.name)), v);
+        box.append(capsWord(el("div", "nr-k", s.name)), v);
         return box;
       }),
     );

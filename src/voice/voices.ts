@@ -302,6 +302,18 @@ export class VoiceBox {
     return Boolean(g && g.until > this.d.now());
   }
 
+  /** The person's sub switch as it is (to give it back unchanged), or null. */
+  grantOf(userId: number): { username: string; until: number } | null {
+    const g = this.grants.get(userId);
+    return g ? { ...g } : null;
+  }
+
+  /** Gives back a switch taken with useGrant that changed nothing, with its own end time. */
+  giveBack(userId: number, g: { username: string; until: number }): void {
+    this.grants.set(userId, g);
+    this.d.onChange?.();
+  }
+
   hasGrant(userId: number): boolean {
     const g = this.grants.get(userId);
     return Boolean(g && g.until > this.d.now());

@@ -149,6 +149,11 @@ describe("channel-point rewards run by CamelBot", () => {
     await bot.rewards.sync();
     const sent: unknown[] = [];
     vi.spyOn(bot.overlayHub, "send").mockImplementation((event, data) => void sent.push([event, data]));
+    // The alerts page is not open in OBS: the points go back before ElevenLabs is asked.
+    await redeem(bot.rewards.kickId("tts")!, "t0", "selam Kral");
+    await vi.waitFor(() => expect(decided("reject")).toContain("t0"));
+    expect(fake.callsTo("POST", "https://api.elevenlabs.io/v1/text-to-speech/voice-1")).toHaveLength(0);
+    bot.sounds.playerEvent({ event: "ready" });
     await redeem(bot.rewards.kickId("tts")!, "t1", "selam Kral, maç nasıl?");
     await vi.waitFor(() => expect(decided("accept")).toContain("t1"));
     const tts = fake.callsTo("POST", "https://api.elevenlabs.io/v1/text-to-speech/voice-1")[0]!;
@@ -160,6 +165,11 @@ describe("channel-point rewards run by CamelBot", () => {
     await redeem(bot.rewards.kickId("tts")!, "t2", "bu yasakkelime içeriyor", "veli");
     await vi.waitFor(() => expect(posts().at(-1)).toBe("@veli bu mesajı yayında okuyamam. Puanın iade edildi."));
     expect(decided("reject")).toContain("t2");
+
+    // Kick refuses the refund (already handled on kick.com…): chat is not told the points are back.
+    fake.on("POST", `${API}/channels/rewards/redemptions/reject`, () => json({ data: [{ id: "t3", reason: "ALREADY_ACCEPTED" }] }));
+    await redeem(bot.rewards.kickId("tts")!, "t3", "bu da yasakkelime", "can");
+    await vi.waitFor(() => expect(posts().at(-1)).toBe("@can bu mesajı yayında okuyamam. Puanını geri vermeyi denedim ama Kick şu an izin vermedi; yayıncı halledecek."));
   });
 });
 

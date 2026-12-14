@@ -1,4 +1,6 @@
 import type { Plugin } from "../core/commands.js";
+import type { Database } from "../db/database.js";
+import { kvGet, kvSet } from "../db/kv.js";
 import { chatLang, t } from "../i18n/i18n.js";
 
 interface ActivePoll {
@@ -10,6 +12,7 @@ interface ActivePoll {
 }
 
 export const MAX_POLL_OPTIONS = 5;
+const POLL_KEY = "poll_open";
 
 /** Chat polls run by CamelBot (Kick's public API has no polls): vote by typing the option number. */
 export class Polls {
@@ -20,7 +23,40 @@ export class Polls {
   constructor(
     private readonly say: (text: string) => Promise<void>,
     private readonly now: () => number = Date.now,
-  ) {}
+    /** Where the open poll is kept, so a restart in the middle of it keeps the poll and its votes. */
+    private readonly db?: Database,
+  ) {
+    this.restore();
+  }
+
+  private restore(): void {
+    if (!this.db) return;
+    try {
+      const saved = kvGet(this.db, POLL_KEY);
+      if (!saved) return;
+      const p = JSON.parse(saved) as { question: string; options: string[]; votes: Array<[number, number]>; endsAt: number };
+      // A poll that ran out long before this start is not announced now.
+      if (this.now() - p.endsAt > 15 * 60_000) {
+        kvSet(this.db, POLL_KEY, null);
+        return;
+      }
+      const ms = Math.max(30_000, p.endsAt - this.now());
+      const timer = setTimeout(() => void this.end(), ms);
+      timer.unref();
+      this.active = { question: p.question, options: p.options, votes: new Map(p.votes), endsAt: this.now() + ms, timer };
+    } catch {
+      kvSet(this.db, POLL_KEY, null);
+    }
+  }
+
+  private saveTimer: NodeJS.Timeout | undefined;
+
+  private save(): void {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = undefined;
+    const p = this.active;
+    if (this.db) kvSet(this.db, POLL_KEY, p ? JSON.stringify({ question: p.question, options: p.options, votes: [...p.votes], endsAt: p.endsAt }) : null, this.now());
+  }
 
   get isActive(): boolean {
     return this.active !== undefined;
@@ -42,6 +78,7 @@ export class Polls {
     const timer = setTimeout(() => void this.end(), ms);
     timer.unref();
     this.active = { question: question.trim(), options: clean, votes: new Map(), endsAt: this.now() + ms, timer };
+    this.save();
     this.onChange?.();
     const list = clean.map((o, i) => `${i + 1}) ${o}`).join(" · ");
     await this.say(t("polls.start", { question: this.active.question, options: list, minutes: Math.round(ms / 60_000) }));
@@ -55,7 +92,14 @@ export class Polls {
     if (!m?.[1]) return false;
     const n = Number(m[1]);
     if (n > this.active.options.length) return false;
-    this.active.votes.set(userId, n);
+    if (this.active.votes.get(userId) !== n) {
+      this.active.votes.set(userId, n);
+      // Votes are saved a moment later, together.
+      if (this.db && !this.saveTimer) {
+        this.saveTimer = setTimeout(() => this.save(), 1500);
+        this.saveTimer.unref?.();
+      }
+    }
     return true;
   }
 
@@ -64,12 +108,14 @@ export class Polls {
     if (!poll) return t("polls.none");
     clearTimeout(poll.timer);
     this.active = undefined;
+    this.save();
     this.onChange?.();
     await this.say(formatResults(poll.question, poll.options, poll.votes));
     return undefined;
   }
 
   stop(): void {
+    if (this.saveTimer) this.save();
     if (this.active) clearTimeout(this.active.timer);
     this.active = undefined;
   }

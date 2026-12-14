@@ -1,9 +1,8 @@
 import "./fonts";
 import "./overlay.css";
 import "./scene.css";
-import { caps, connect, design, el, messageNodes, say, type ChatLine, type GoalState, type OverlayConfig, type SceneState, type SceneSupporter, type SongsState } from "./common";
+import { caps, capsWord, connect, design, el, messageNodes, say, type ChatLine, type GoalState, type OverlayConfig, type SceneState, type SceneSupporter, type SongsState } from "./common";
 import { SceneMusic } from "./sceneMusic";
-import { capsLang } from "./capitals";
 import { NoirRoom, type RoomStat } from "./sceneRoom";
 
 /**
@@ -76,8 +75,17 @@ function updateMusic(): void {
   music.track(own ? `/overlay-sounds/${own}` : `/scene-music/${kind}.ogg`, !own);
   music.setVolume((s.musicVolume ?? 50) / 100);
   const on = inObs && onAir && s.music?.[kind] !== false;
-  if (on !== claimed) claim(on);
   music.play(on && !leaving);
+  if (!on) {
+    if (claimed) claim(false);
+    return;
+  }
+  // The songs pause only for music that really plays: a missing or broken track leaves them on.
+  void music.ready().then((ok) => {
+    const still = inObs && onAir && scene?.settings.music?.[kind] !== false;
+    if (ok && still && !claimed) claim(true);
+    else if ((!ok || !still) && claimed) claim(false);
+  });
 }
 if (inObs)
   void fetch(`/api/overlay/scene-on-air?s=${kind}`)
@@ -151,7 +159,7 @@ let roomStats: RoomStat[] = [];
 function stat(name: string, value: string, sub: string, tone: "" | "amber" | "green" = "", live = false): HTMLElement {
   roomStats.push({ name, value, tone, live });
   const box = el("div", "sc-stat");
-  box.append(el("span", "sc-label sc-stat-name", name), el("span", `sc-stat-value${tone ? ` ${tone}` : ""}`, value), el("span", "sc-stat-sub", sub));
+  box.append(el("span", "sc-label sc-stat-name", name), el("span", `sc-stat-value${tone ? ` ${tone}` : ""}${live ? " sc-live" : ""}`, value), el("span", "sc-stat-sub", sub));
   return box;
 }
 
@@ -186,7 +194,7 @@ function draw(): void {
     big.textContent = w("scene.thanks");
     lead.textContent = s.settings.nextStream ? w("scene.next", { when: s.settings.nextStream }) : "";
     leadSub.textContent = "";
-    if (s.startedAt) boxes.push(stat(w("scene.liveFor"), clock(Date.now() - s.startedAt), w("scene.today")));
+    if (s.startedAt) boxes.push(stat(w("scene.liveFor"), clock(Date.now() - s.startedAt), w("scene.today"), "", true));
     const st = s.stream;
     boxes.push(stat(w("scene.newFollowers"), `+${num(st.follows)}`, s.latestFollower && s.latestFollower.at >= st.from ? w("goal.last", { user: s.latestFollower.who }) : "", "green"));
     boxes.push(stat(w("scene.subs"), `+${num(st.subs + st.gifted)}`, w("scene.subsSplit", { a: num(st.subs), b: num(st.gifted) }), "amber"));
@@ -204,12 +212,12 @@ function draw(): void {
 /** The noir room's words and second screen (the countdown is tick()'s). */
 function drawRoom(s: SceneState): void {
   room.title.textContent = kind === "starting" ? w("scene.starting") : kind === "brb" ? w("scene.brb") : w("scene.thanks");
-  room.title.lang = capsLang(room.title.textContent, cfg?.lang) ?? "";
+  capsWord(room.title);
   room.sub.textContent = kind === "starting" ? s.title : kind === "brb" ? s.settings.brbText : s.settings.nextStream ? w("scene.nextLabel") : "";
   room.sub.hidden = !room.sub.textContent;
   if (kind === "ending") {
     room.count.textContent = s.settings.nextStream;
-    room.count.lang = capsLang(s.settings.nextStream, cfg?.lang) ?? "";
+    caps(room.count, cfg?.lang);
     room.count.hidden = !s.settings.nextStream;
   }
   // The bottom line: the song while one plays (not one paused for this screen's music), else the commands line, else the channel.
@@ -217,7 +225,7 @@ function drawRoom(s: SceneState): void {
   if (c && kind !== "ending") {
     const eq = el("span", "nr-eq");
     eq.append(el("i"), el("i"), el("i"));
-    room.bottom.replaceChildren(eq, caps(el("em", "", w("scene.nowPlaying"))), caps(el("span", "nr-song", `${c.title} · ${c.username}`)));
+    room.bottom.replaceChildren(eq, capsWord(el("em", "", w("scene.nowPlaying"))), caps(el("span", "nr-song", `${c.title} · ${c.username}`)));
   } else room.bottom.replaceChildren(caps(el("em", "", s.settings.footer || s.channel)));
   // The Ending screen's numbers: the three that matter most (the top gifter is on the supporters list).
   room.setStats(roomStats.filter((x) => kind !== "ending" || x.name !== w("scene.topGifter")));
@@ -272,6 +280,12 @@ function drawSide(): void {
 /** The clocks, every second. */
 function tick(): void {
   if (!scene || !cfg) return;
+  // The live-for clock (Be right back, and Ending while the stream is still on) moves every second.
+  if (scene.startedAt) {
+    const text = clock(Date.now() - scene.startedAt);
+    for (const v of stats.querySelectorAll<HTMLElement>(".sc-live")) v.textContent = text;
+    room.setLive(text);
+  }
   if (kind === "ending") {
     fill.style.width = "100%";
     return;
@@ -289,13 +303,6 @@ function tick(): void {
   big.classList.toggle("sc-soon", done);
   room.count.classList.toggle("soon", done);
   fill.style.width = totalMs > 0 ? `${Math.min(100, Math.max(0, (1 - left / totalMs) * 100))}%` : "100%";
-  // The live-for clock on Be right back.
-  if (kind === "brb" && scene.startedAt) {
-    const v = stats.querySelectorAll<HTMLElement>(".sc-stat-value");
-    const live = v[v.length - 1];
-    if (live) live.textContent = clock(Date.now() - scene.startedAt);
-    room.setLive(clock(Date.now() - scene.startedAt));
-  }
 }
 setInterval(tick, 1000);
 // The latest follower's "2 minutes ago" moves on.

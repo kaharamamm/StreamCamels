@@ -363,3 +363,32 @@ describe("background music and replays", () => {
     expect((await bot.songs.replay(9999, { userId: null, username: "you" })).ok).toBe(false);
   });
 });
+
+describe("songs with other sounds, edge cases (QA 14 Dec 2026)", () => {
+  it("starts no song over a shared video or scene music, and keeps a pause made during them", async () => {
+    const { bot } = harness();
+    bot.songs.playerEvent({ event: "ready" });
+    bot.songs.hold(true, "video");
+    expect((await bot.songs.request({ query: "https://youtu.be/AAAAAAAAAA1", userId: 2002, username: "ali", role: "viewer", source: "chat" })).ok).toBe(true);
+    expect(bot.songs.current()).toBeNull();
+    bot.songs.hold(true, "scene");
+    bot.songs.hold(false, "video");
+    expect(bot.songs.current()).toBeNull();
+    bot.songs.hold(false, "scene");
+    expect(bot.songs.current()?.title).toBe("Tarkan - Kuzu Kuzu");
+    bot.songs.hold(true);
+    expect(bot.songs.pause()).toBe(true);
+    bot.songs.hold(false);
+    expect(bot.songs.state().paused).toBe(true);
+  });
+
+  it("refuses the second of two quick requests for the same song", async () => {
+    const { bot } = harness();
+    const [a, b] = await Promise.all([
+      bot.songs.request({ query: "https://youtu.be/AAAAAAAAAA1", userId: 2002, username: "ali", role: "viewer", source: "chat" }),
+      bot.songs.request({ query: "kuzu kuzu", userId: 3003, username: "veli", role: "viewer", source: "chat" }),
+    ]);
+    expect([a.ok, b.ok].sort()).toEqual([false, true]);
+    expect(bot.songs.queue()).toHaveLength(1);
+  });
+});

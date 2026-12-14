@@ -12,7 +12,8 @@ export interface Effect {
   seconds: number;
 }
 
-type Obs = Pick<ObsBridge, "snapshot" | "setScene" | "placesOf" | "setItemEnabled" | "filterEnabled" | "setFilterEnabled" | "itemOnAir" | "setItemTransform">;
+type Obs = Pick<ObsBridge, "snapshot" | "setScene" | "placesOf" | "setItemEnabled" | "filterEnabled" | "setFilterEnabled" | "itemOnAir" | "setItemTransform"> &
+  Partial<Pick<ObsBridge, "subscribe" | "scenesOnAir">>;
 
 /** The scene the streamer means: the exact name, else one that starts with or contains his words. Ignores case and Turkish letters. */
 export function closestScene(said: string, scenes: string[]): string | null {
@@ -45,6 +46,13 @@ export class StreamEffects {
   /** Set while StreamCamels closes: waits end at once, so each effect puts things back before OBS is let go. */
   private stopping = false;
   private readonly wakers = new Set<() => void>();
+  /** Undos that failed because OBS was away for a moment: put back as soon as it is connected again. */
+  private leftover: Array<{ undo: () => Promise<void>; tries: number }> = [];
+  private unwatch: (() => void) | undefined;
+  private retrying = false;
+  private wasConnected = true;
+  /** An undo waits for OBS to report its scene after connecting. */
+  private retryWhenScene = false;
 
   constructor(
     private readonly d: {
@@ -160,6 +168,50 @@ export class StreamEffects {
     return this.queue;
   }
 
+  /** Puts back what an effect changed; when OBS cannot be reached, keeps the undo for when it is connected again. */
+  private async putBack(undo: () => Promise<void>): Promise<void> {
+    try {
+      if (!this.d.obs.snapshot().connected) throw new Error("OBS is not connected");
+      await undo();
+    } catch (err) {
+      this.d.log.warn({ err: (err as Error).message }, "an effect could not be undone yet; trying again when OBS is back");
+      this.leftover.push({ undo, tries: 0 });
+      if (!this.unwatch) {
+        this.wasConnected = this.d.obs.snapshot().connected;
+        // Tried again only when OBS connects again (not on every update while connected).
+        this.unwatch = this.d.obs.subscribe?.((s) => {
+          const back = s.connected && !this.wasConnected;
+          this.wasConnected = s.connected;
+          if (back || (s.connected && s.scene && this.retryWhenScene)) void this.retryLeftover();
+        });
+      }
+    }
+  }
+
+  private async retryLeftover(): Promise<void> {
+    if (this.retrying) return;
+    this.retrying = true;
+    try {
+      const todo = this.leftover;
+      this.leftover = [];
+      this.retryWhenScene = false;
+      for (const u of todo) {
+        await u.undo().catch((err: Error) => {
+          // Waiting for OBS to say its scene: tried again when it does. Else a few tries (the source may be gone).
+          if (/scene yet/.test(err.message)) this.retryWhenScene = true;
+          if (++u.tries < 3 || this.retryWhenScene) this.leftover.push(u);
+          else this.d.log.warn({ err: err.message }, "an effect could not be undone; given up");
+        });
+      }
+      if (!this.leftover.length) {
+        this.unwatch?.();
+        this.unwatch = undefined;
+      }
+    } finally {
+      this.retrying = false;
+    }
+  }
+
   /** Plays one effect; `started` is called once it shows on stream. Throws before changing anything when it cannot. */
   private async play(e: Effect, who: string, started: () => void): Promise<void> {
     if (this.stopping) throw new Error("StreamCamels is closing");
@@ -174,13 +226,23 @@ export class StreamEffects {
         this.d.note(`${describeEffect(e)} for ${who}`);
         started();
         await this.sleep(ms);
-        // Back only if nobody switched elsewhere meanwhile.
-        if (before && obs.snapshot().scene === e.target) await obs.setScene(before, true);
+        // Back only if nobody switched elsewhere meanwhile (also after OBS was away: its scene is known again then).
+        if (before) {
+          await this.putBack(async () => {
+            const now = obs.snapshot().scene;
+            if (now === null) throw new Error("OBS has not said its scene yet");
+            if (now === e.target) await obs.setScene(before, true);
+          });
+        }
         return;
       }
       case "source": {
-        // Shown where it is hidden, then hidden again only there: places where it already showed stay as they were.
-        const hidden = (await obs.placesOf(e.target)).filter((p) => !p.shown);
+        // Shown where viewers can see it (the scene on air and what shows inside it) and it is hidden, then hidden again
+        // only there: other scenes, where the streamer may keep it hidden on purpose, are not touched.
+        const onAir = (await obs.scenesOnAir?.()) ?? null;
+        const places = (await obs.placesOf(e.target)).filter((p) => !onAir || onAir.has(p.scene));
+        if (!places.length) throw new Error(`"${e.target}" is not in the scene on air`);
+        const hidden = places.filter((p) => !p.shown);
         if (!hidden.length) throw new Error(`"${e.target}" is already showing`);
         try {
           for (const p of hidden) await obs.setItemEnabled(p.scene, p.id, true);
@@ -188,7 +250,7 @@ export class StreamEffects {
           started();
           await this.sleep(ms);
         } finally {
-          for (const p of hidden) await obs.setItemEnabled(p.scene, p.id, false);
+          for (const p of hidden) await this.putBack(() => obs.setItemEnabled(p.scene, p.id, false));
         }
         return;
       }
@@ -200,7 +262,7 @@ export class StreamEffects {
           started();
           await this.sleep(ms);
         } finally {
-          await obs.setFilterEnabled(e.target, e.filter, false, true);
+          await this.putBack(() => obs.setFilterEnabled(e.target, e.filter, false, true));
         }
         return;
       }
@@ -234,7 +296,7 @@ export class StreamEffects {
             }
           }
         } finally {
-          await obs.setItemTransform(item.scene, item.id, base);
+          await this.putBack(() => obs.setItemTransform(item.scene, item.id, base));
         }
         return;
       }
@@ -251,10 +313,13 @@ export function moveFields(t: ItemTransform, dx: number, dy: number, k: number):
   const w = bounded ? t.boundsWidth : Math.max(0, t.sourceWidth - t.cropLeft - t.cropRight) * Math.abs(t.scaleX);
   const h = bounded ? t.boundsHeight : Math.max(0, t.sourceHeight - t.cropTop - t.cropBottom) * Math.abs(t.scaleY);
   const { ax, ay } = anchorOf(t.alignment);
-  // The anchor sits (ax - 0.5) * size away from the centre; growing the size moves it outwards with it.
+  // The anchor sits (ax - 0.5) * size away from the centre; growing the size moves it outwards with it. A flipped
+  // item (a negative scale, as a mirrored camera) has its anchor on the other side.
+  const sx = t.scaleX < 0 ? -1 : 1;
+  const sy = t.scaleY < 0 ? -1 : 1;
   const out: Record<string, number> = {
-    positionX: t.positionX + (ax - 0.5) * w * (k - 1) + dx,
-    positionY: t.positionY + (ay - 0.5) * h * (k - 1) + dy,
+    positionX: t.positionX + sx * (ax - 0.5) * w * (k - 1) + dx,
+    positionY: t.positionY + sy * (ay - 0.5) * h * (k - 1) + dy,
   };
   if (bounded) {
     out.boundsWidth = t.boundsWidth * k;

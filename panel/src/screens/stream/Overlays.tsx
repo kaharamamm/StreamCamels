@@ -105,7 +105,7 @@ export function Overlays({ obs }: { obs: ObsSnapshot | null }) {
           <div className="overlay-previews">
             <figure className="preview-box">
               <span className="preview-label muted">ALERTS · press Test below</span>
-              <Scaled src="/overlay/alerts.html" width={1920} height={1080} title="Alerts preview" />
+              <Scaled src="/overlay/alerts.html?preview=1" width={1920} height={1080} title="Alerts preview" />
             </figure>
             <figure className="preview-box">
               <span className="preview-label muted">CHAT BOX</span>

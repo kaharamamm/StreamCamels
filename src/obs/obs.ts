@@ -810,6 +810,26 @@ export class ObsBridge {
     return out;
   }
 
+  /**
+   * The scenes whose items viewers can see now: the one on air, its groups and the scenes shown inside it (nested,
+   * at any depth), each only while its item is on.
+   */
+  async scenesOnAir(): Promise<Set<string>> {
+    const c = this.need();
+    const out = new Set<string>();
+    const todo = this.snap.scene ? [this.snap.scene] : [];
+    type Item = { sourceName?: string; sceneItemEnabled?: boolean; isGroup?: boolean | null };
+    while (todo.length) {
+      const scene = todo.pop()!;
+      if (out.has(scene)) continue;
+      out.add(scene);
+      const call = out.size === 1 || this.snap.scenes.includes(scene) ? "GetSceneItemList" : "GetGroupSceneItemList";
+      const items = ((await this.safe(() => c.call(call, { sceneName: scene })))?.sceneItems ?? []) as Item[];
+      for (const it of items) if (it.sceneItemEnabled !== false && it.sourceName && (it.isGroup || this.snap.scenes.includes(it.sourceName))) todo.push(it.sourceName);
+    }
+    return out;
+  }
+
   /** Shows or hides one scene item, quietly (reward effects put back exactly what they changed). */
   async setItemEnabled(scene: string, id: number, enabled: boolean): Promise<void> {
     await this.need().call("SetSceneItemEnabled", { sceneName: scene, sceneItemId: id, sceneItemEnabled: enabled });
@@ -1026,14 +1046,16 @@ export class ObsBridge {
     const c = this.need();
     const scene = this.snap.scene;
     if (!scene) return null;
-    type Item = { sourceName?: string; sceneItemId?: number; isGroup?: boolean | null };
+    type Item = { sourceName?: string; sceneItemId?: number; sceneItemEnabled?: boolean; isGroup?: boolean | null };
     const items = ((await c.call("GetSceneItemList", { sceneName: scene })).sceneItems ?? []) as Item[];
     // On the scene itself, else inside one of its groups (a group's items are addressed by the group's name).
     let where = scene;
-    let hit = items.find((i) => i.sourceName === sourceName);
-    for (const g of hit ? [] : items.filter((i) => i.isGroup && i.sourceName)) {
+    // A copy that shows (a hidden copy, or one in a hidden group, would move where nobody sees it).
+    const shown = (i: Item) => i.sourceName === sourceName && i.sceneItemEnabled !== false;
+    let hit = items.find(shown);
+    for (const g of hit ? [] : items.filter((i) => i.isGroup && i.sourceName && i.sceneItemEnabled !== false)) {
       const inner = ((await this.safe(() => c.call("GetGroupSceneItemList", { sceneName: g.sourceName! })))?.sceneItems ?? []) as Item[];
-      hit = inner.find((i) => i.sourceName === sourceName);
+      hit = inner.find(shown);
       if (hit) {
         where = g.sourceName!;
         break;

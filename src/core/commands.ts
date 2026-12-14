@@ -27,6 +27,8 @@ export interface Command {
   name: string;
   /** Main name in any other chat language, when `name` is Turkish ("sesdeğiştir" → "voice"). It always works too. */
   en?: string;
+  /** How a Turkish chat sees `name` when the key was saved without Turkish letters ("katil" is shown "katıl"). */
+  shown?: string;
   /** Other names, Turkish and English. Matching ignores case and Turkish diacritics. */
   aliases?: string[];
   /** What it does, in English (the panel's Commands screen). */
@@ -60,19 +62,24 @@ export interface ParsedCommand {
 }
 
 export const COMMAND_PREFIX = "!";
+const INVISIBLE = /[\u200B-\u200D\u2060\uFEFF\u{E0000}-\u{E007F}]/gu;
+const EDGE_INVISIBLE = /^[\s\u200B-\u200D\u2060\uFEFF\u{E0000}-\u{E007F}]+|[\s\u200B-\u200D\u2060\uFEFF\u{E0000}-\u{E007F}]+$/gu;
 
 /** A command's name as chat sees it: the Turkish main name in a Turkish chat, else its English one. */
-export function displayName(cmd: Pick<Command, "name" | "en">): string {
-  return chatLang() === "tr" ? cmd.name : (cmd.en ?? cmd.name);
+export function displayName(cmd: Pick<Command, "name" | "en" | "shown">): string {
+  return chatLang() === "tr" ? (cmd.shown ?? cmd.name) : (cmd.en ?? cmd.name);
 }
 
 export function parseCommand(content: string): ParsedCommand | undefined {
-  const text = content.trim();
+  // Invisible characters some chat apps add (to send the same line twice) are taken off the command's name and the
+  // ends of the message; inside the words (emoji joiners, flags) they stay.
+  const text = content.replace(EDGE_INVISIBLE, "");
   if (!text.startsWith(COMMAND_PREFIX)) return undefined;
   const match = /^!(\S+)\s*([\s\S]*)$/u.exec(text);
-  if (!match?.[1]) return undefined;
-  const argText = (match[2] ?? "").trim();
-  return { key: foldTr(match[1]), args: argText ? argText.split(/\s+/) : [], argText };
+  const name = match?.[1]?.replace(INVISIBLE, "");
+  if (!name) return undefined;
+  const argText = (match?.[2] ?? "").replace(EDGE_INVISIBLE, "");
+  return { key: foldTr(name), args: argText ? argText.split(/\s+/) : [], argText };
 }
 
 export type DispatchOutcome = "not-command" | "unknown" | "forbidden" | "cooldown" | "ran" | "failed";

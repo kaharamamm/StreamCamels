@@ -30,7 +30,7 @@ export interface SceneState {
 
 export interface SceneDeps {
   db: Database;
-  events: Pick<EventLog, "list" | "summary" | "top" | "subscribe">;
+  events: Pick<EventLog, "list" | "summary" | "subscribe" | "supporters" | "topGifter">;
   settings: SettingsStore;
   now: () => number;
   channel: () => string;
@@ -69,10 +69,7 @@ export class SceneInfo {
     const follower = latest("follow");
     const sub = latest("sub");
     const sum = this.d.events.summary(from);
-    const gifter = this.d.events
-      .top(from, Number.MAX_SAFE_INTEGER, null, 20)
-      .filter((t) => t.giftedSubs > 0)
-      .sort((a, b) => b.giftedSubs - a.giftedSubs)[0];
+    const gifter = this.d.events.topGifter(from);
     return {
       channel: `kick.com/${this.d.channel()}`,
       title: live.title,
@@ -83,16 +80,14 @@ export class SceneInfo {
       currency: s.bot.currency,
       latestFollower: follower ? { who: follower.who, at: follower.at } : null,
       latestSub: sub ? { who: sub.who, months: sub.amount, at: sub.at } : null,
-      stream: { from, follows: sum.follows, subs: sum.subs, gifted: sum.giftedSubs, topGifter: gifter ? { who: gifter.who, n: gifter.giftedSubs } : null, supporters: this.supporters(from) },
+      stream: { from, follows: sum.follows, subs: sum.subs, gifted: sum.giftedSubs, topGifter: gifter, supporters: this.supporters(from) },
       settings: { ...s.overlays.scenes },
     };
   }
 
   /** The biggest support first (gifts, donations and KICKs by size), then subs and raids, one line per person. */
   private supporters(from: number): SceneSupporter[] {
-    const rows = this.d.events.list({ types: ["gift", "donation", "kicks", "sub", "raid"], from, limit: 200 });
-    const rank = (e: StreamEvent) => (e.type === "gift" ? 3 : e.type === "donation" || e.type === "kicks" ? 2 : e.type === "raid" ? 1 : 0);
-    const sorted = rows.slice().sort((a, b) => rank(b) - rank(a) || (b.amount ?? 0) - (a.amount ?? 0) || b.at - a.at);
+    const sorted = this.d.events.supporters(from);
     const seen = new Set<string>();
     const out: SceneSupporter[] = [];
     for (const e of sorted) {

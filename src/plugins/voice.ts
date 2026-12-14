@@ -52,8 +52,12 @@ export function voicePlugin(
             await ctx.reply(t("voice.switch.unknown", { name: name.slice(0, 30) }));
             return;
           }
+          // Spent before the wait (a second !voice meanwhile finds none), given back when nothing changed ("already
+          // that voice", a full line).
+          const grant = mod ? null : voices.grantOf(ctx.sender.user_id);
           if (!mod) voices.useGrant(ctx.sender.user_id);
           const res = await voices.request(name, ctx.sender.username, ctx.role === "patron" ? "king" : mod ? "mod" : "sub");
+          if (!res.ok && grant) voices.giveBack(ctx.sender.user_id, grant);
           if (!res.ok) await ctx.reply(t(res.code === "same" ? "voice.switch.same" : res.code === "busy" ? "voice.switch.busy" : "voice.switch.none"));
           else if (!res.applied) await ctx.reply(t("voice.switch.queued", { voice: res.voice.name, minutes: Math.max(1, Math.round(res.waitMs / 60_000)) }));
           else await ctx.reply(t("voice.switch.done", { voice: res.voice.name }));

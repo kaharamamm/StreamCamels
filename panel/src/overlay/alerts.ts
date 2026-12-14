@@ -1,6 +1,6 @@
 import "./fonts";
 import "./overlay.css";
-import { caps, design, connect, el, icon, loadYouTube, playSound, reportSound, say, YT_ENDED, YT_PLAYING, type Alert, type AlertType, type OverlayConfig, type SoundCue, type YtPlayer } from "./common";
+import { caps, capsWord, design, connect, el, icon, loadYouTube, messageNodes, playSound, reportSound, say, YT_ENDED, YT_PLAYING, type Alert, type AlertType, type OverlayConfig, type SoundCue, type YtPlayer } from "./common";
 
 /** In the chat language (the server sends the words): the viewers read it. */
 function words(a: Alert): { verb: string; amount: string; sub: string } {
@@ -17,11 +17,11 @@ function words(a: Alert): { verb: string; amount: string; sub: string } {
         sub: n > 1 ? w("overlay.sub.months", { n }) : w("overlay.sub.joined"),
       };
     case "gift":
-      return { verb: w("overlay.gift.verb"), amount: w("overlay.gift.amount", { n }), sub: w("overlay.gift.sub") };
+      return { verb: w("overlay.gift.verb"), amount: n === 1 ? w("overlay.gift.amount1") : w("overlay.gift.amount", { n: num(n) }), sub: w("overlay.gift.sub") };
     case "kicks":
       return { verb: w("overlay.kicks.verb"), amount: w("overlay.kicks.amount", { n: num(n) }), sub: a.message ? `“${a.message}”` : "" };
     case "raid":
-      return { verb: w("overlay.raid.verb"), amount: n ? w("overlay.raid.amount", { n }) : "", sub: w("overlay.raid.sub") };
+      return { verb: w("overlay.raid.verb"), amount: n === 1 ? w("overlay.raid.amount1") : n ? w("overlay.raid.amount", { n: num(n) }) : "", sub: w("overlay.raid.sub") };
     case "reward":
       return { verb: w("overlay.reward.verb"), amount: a.title ?? "", sub: a.message ? `“${a.message}”` : "" };
     case "donation": {
@@ -37,6 +37,12 @@ function words(a: Alert): { verb: string; amount: string; sub: string } {
   }
 }
 
+/** A viewer's message in quotes, with Kick's emote codes ([emote:123:Name]) shown as the emotes, as in the chat box. */
+function quoted<E extends HTMLElement>(box: E, message: string): E {
+  box.append("“", ...messageNodes(message), "”");
+  return box;
+}
+
 /**
  * Counts the number in an amount up from 0 as the card lands ("500 KICK", "10 subs", "₺1.500"), keeping the text
  * around it and its thousands mark. Amounts with decimals ($5.50) show as they are.
@@ -44,7 +50,8 @@ function words(a: Alert): { verb: string; amount: string; sub: string } {
 function countUp(node: HTMLElement, text: string): void {
   const m = /\d{1,3}(?:([.,\u00a0 ])\d{3})+(?![.,]?\d)|\d+(?![.,]\d)/.exec(text);
   const target = m ? Number(m[0].replace(/\D/g, "")) : 0;
-  if (!m || target < 2) {
+  // A decimal part ($5.50, ₺1.500,50) would count its cents ("$5.9" on the way to "$5.50"): shown as it is.
+  if (!m || target < 2 || /\d[.,]\d{1,2}(?!\d)/.test(text)) {
     node.textContent = text;
     return;
   }
@@ -114,7 +121,7 @@ function controlRoom(a: Alert, seconds: number): HTMLElement {
     if (big) text.append(amt);
     else line.append(" ", amt);
   }
-  if (w.sub) text.append(el("div", `cr-sub${a.message ? " quote" : ""}`, w.sub));
+  if (w.sub) text.append(a.message ? quoted(el("div", "cr-sub quote"), a.message) : el("div", "cr-sub", w.sub));
   body.append(tile, text);
   const bar = el("div", "cr-bar");
   const fill = el("span");
@@ -188,10 +195,12 @@ function kaharamamm(a: Alert): HTMLElement {
   card.style.setProperty("--fxd", `${motionMs().land + 350}ms`);
   const fx = el("div", "kh-fx");
   const plate = el("div", "kh-pl");
-  // Kick names are Latin letters, digits and _, so they take plain capitals whatever the chat language (a test
-  // alert's "Test izleyici" is words, so it keeps the chat language's).
+  // Kick names are Latin letters, digits and _, so they take plain capitals whatever the chat language. A test
+  // alert's "Test izleyici" and an anonymous gifter's "Anonim" are StreamCamels' words (the chat language's); a
+  // donor's name is typed on the donation site, so its capitals follow its own letters.
   const name = el("span", "kh-n", a.who);
-  if (!a.test) name.lang = "en";
+  if (a.type === "donation") caps(name, cfg?.lang);
+  else if (!a.test && a.who !== cfg?.lines["thanks.anonymous"]) name.lang = "en";
   plate.append(el("span", "kh-k", size === "big" ? w("overlay.donation.big") : w(`overlay.${a.type}.label`)), name);
 
   // The value: a big number and its unit, or one line when there is no number (a follow, a first sub, a reward).
@@ -230,11 +239,18 @@ function kaharamamm(a: Alert): HTMLElement {
       else b.textContent = big;
       v.append(b);
     }
-    if (unit) v.append(caps(el("span", big ? "kh-unit" : "kh-line", unit), cfg?.lang));
+    if (unit) {
+      // A reward's own name is the streamer's text; every other unit is one of StreamCamels' words.
+      const u = el("span", big ? "kh-unit" : "kh-line", unit);
+      v.append(a.type === "reward" ? caps(u, cfg?.lang) : capsWord(u));
+    }
     plate.append(v);
   }
   const msg = a.message ?? (a.type === "donation" && a.source ? w("overlay.donation.via", { source: a.source }) : "");
-  if (msg) plate.append(el("div", `kh-msg${msg.length > 70 ? " long" : ""}`, a.message ? `“${msg}”` : msg));
+  if (msg) {
+    const box = el("div", `kh-msg${msg.length > 70 ? " long" : ""}`);
+    plate.append(a.message ? quoted(box, a.message) : Object.assign(box, { textContent: msg }));
+  }
   card.append(fx, el("div", "kh-sh"), plate);
 
   if (art) {
@@ -459,25 +475,34 @@ function stopEffect(playId: number | null): void {
   effect.stop();
   effect = null;
 }
+// The panel's preview (?preview=1) shows the cards only: viewers' sounds, videos and read-aloud play in OBS's copy,
+// and CamelBot must not count the panel as the player (a paid sound "played" where only the streamer hears it).
+const preview = new URLSearchParams(location.search).has("preview");
 // CamelBot plays sounds only while this page says it is open.
-reportSound("ready");
-setInterval(() => reportSound("ready"), 10_000);
+if (!preview) {
+  reportSound("ready");
+  setInterval(() => reportSound("ready"), 10_000);
+}
 
 connect({
   settings: (c) => {
     cfg = c;
     next();
   },
-  tts: (t) => {
-    speech.push(t.url);
-    speakNext();
-  },
-  ttsSkip: skipSpeech,
   alert: (a) => {
     queue.push(a);
     next();
   },
   skip: finish,
-  sound: playEffect,
-  soundStop: (s) => stopEffect(s.playId),
+  ...(preview
+    ? {}
+    : {
+        tts: (t: { url: string }) => {
+          speech.push(t.url);
+          speakNext();
+        },
+        ttsSkip: skipSpeech,
+        sound: playEffect,
+        soundStop: (s: { playId: number | null }) => stopEffect(s.playId),
+      }),
 });

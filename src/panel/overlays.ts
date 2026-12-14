@@ -68,8 +68,11 @@ const MAX_SOUND_BYTES = 5 * 1024 * 1024;
 /** The camera frame's strip height on the page (panel/src/overlay/overlay.css .cam-strip). */
 const CAMERA_STRIP = 64;
 
-/** The chat lines the overlay pages show (overlay.*), in the chat language with their {marks} left in. */
-const OVERLAY_KEYS = (Object.keys(EN) as LineKey[]).filter((k) => k.startsWith("overlay."));
+/**
+ * The chat lines the overlay pages show (overlay.*), in the chat language with their {marks} left in; and the word
+ * for an anonymous gifter, which the alert card shows as a name.
+ */
+const OVERLAY_KEYS = (Object.keys(EN) as LineKey[]).filter((k) => k.startsWith("overlay.") || k === "thanks.anonymous");
 
 /** What the overlay pages need: their look and timing, CamelBot's name, the sound for each alert, their words. */
 export function overlayConfig(settings: SettingsStore, pack: DesignPack = NO_PACK) {
@@ -286,7 +289,7 @@ export function registerOverlays(app: FastifyInstance, d: OverlayDeps): void {
   });
   app.post<{ Body: { kind?: string; on?: boolean } }>("/api/overlay/scene-music", async (req, reply) => {
     const kind = String(req.body?.kind ?? "");
-    if (!(kind in SCENE_SCREENS)) return reply.code(400).send({ error: "Unknown scene screen" });
+    if (!Object.hasOwn(SCENE_SCREENS, kind)) return reply.code(400).send({ error: "Unknown scene screen" });
     if (req.body?.on) claims.set(kind, now());
     else claims.delete(kind);
     settle();
@@ -304,7 +307,7 @@ export function registerOverlays(app: FastifyInstance, d: OverlayDeps): void {
 
   // The panel's "Start the countdown again": the scene pages restart theirs (one kind, or all).
   app.post<{ Body: { kind?: string } }>("/api/overlay/scene-timer", async (req) => {
-    const kind = req.body?.kind && req.body.kind in SCENE_SCREENS ? req.body.kind : null;
+    const kind = req.body?.kind && Object.hasOwn(SCENE_SCREENS, req.body.kind) ? req.body.kind : null;
     d.hub.send("sceneTimer", { kind });
     d.restartScenes?.(kind);
     return { ok: true };

@@ -1739,7 +1739,11 @@ Turkish stream, the page's Turkish capitals drew "THANKS FOR WATCHİNG", and eve
 address as "KİCK.COM/...". Song titles would get the same dotted İ. The noir room's title, next-stream line, bottom
 line (song, footer, address), the monitor labels, and the Kaharamamm alert card's unit line (a reward's own name) now take Turkish capitals only when the text has a letter only Turkish uses, else English
 ones (`panel/src/overlay/capitals.ts`, test `test/capitals.test.ts`). Not chosen: a language setting per design, which
-needs a new field and an editor row for something the text itself shows.
+needs a new field and an editor row for something the text itself shows. Changed the same day (QA pass): StreamCamels'
+own words keep the chat language's capitals, and only a word the design gives is judged by its letters (`capsWord`):
+judged by letters, Turkish words without such a letter ("hediye", "kişi", "geldin") came out "HEDIYE", "KIŞI".
+A donor's typed name is judged by its letters; Kick names stay plain capitals; "Anonim" keeps the chat language's.
+Known limit: a streamer's own Turkish text with no such letter ("Video izle") gets English capitals.
 
 ## 2026-12-14: Overlay pages: a WebSocket instead of an event stream
 
@@ -1755,3 +1759,48 @@ WebSocket (no CORS), the socket takes only this PC's Host and an Origin from thi
 shipped inside obs-websocket-js and discord.js, is now a direct dependency (8.23.2). Not chosen: a host name per
 overlay (`alerts.localhost`, ...), which would change every OBS source's address and only move the limit; one shared
 connection through a SharedWorker, which OBS's browser sources do not reliably share.
+
+## 2026-12-14: Before release: a check of every alert, scene, command, reward and effect
+
+The owner: "check all the alerts, scenes, bot commands, channel points etc. basically all the effect stuff ... check
+all the edge cases etc. so that we can finally release it after cleaning all the bugs." Four independent code reviews
+(commands; rewards, effects and sounds; overlay pages; scene screens and songs), every finding checked in the code, and
+every alert type rendered in both looks with long names, emotes, HTML, Turkish text, cents and big numbers. Fixed:
+
+- A custom command's `{hedef}` read a viewer's `` $` `` as a JavaScript replacement pattern: one message made the bot post
+  43 chat messages. Filled in with functions now; the target is cut to 30 characters.
+- Invisible characters some chat apps add after a command broke it; a sub's voice switch was spent when nothing
+  changed; `!yasak ekle a` said "added" without saving; due timers all posted at once when a stream started (now one
+  every 30 s); the help list showed `!katil` and `!cekilis` (now `!katıl`, `!çekiliş`; the keys stay).
+- An open giveaway (with its entries) and an open poll (with its votes) were lost when StreamCamels restarted; kept in
+  the kv table now (`src/db/kv.ts`).
+- Chat said "your points are back" when Kick refused the refund; it now says the streamer will sort it out, and the
+  Activity log has an error line. Read-aloud was accepted (and ElevenLabs paid) with no alerts page open in OBS; refused
+  first now. Paid sounds still waiting when StreamCamels stopped are refunded at the next start.
+- The panel's alerts preview counted as the sound player: viewers' paid sounds could play only in the panel and be
+  marked played. The preview (`alerts.html?preview=1`) shows cards only.
+- "Show a source" turned the source on in every scene where it was hidden, even when it already showed on air; it now
+  works only on what is on air (the scene, its groups, scenes inside it). Shake or zoom on a hidden source is refused.
+  An effect's undo that fails because OBS dropped for a moment is done when OBS is back. Zoom on a mirrored camera grew
+  sideways.
+- Scene countdown switch: choosing the scene to switch to restarted the switch's countdown (the page kept counting), an
+  OBS blip or a CamelBot restart started it from the top; one start time now, kept in the kv table.
+- Scene music that did not load still paused the songs (silence); a song could start over a viewer's shared video
+  (a request or `!skip` during it); a pause made during scene music was lost. The shared video is now a hold like the
+  scene music; song requests check the limits and doubles again after the YouTube lookup.
+- Ending screen: the top gifter and supporters came from the newest 200 events or the top 20 donors; ranked over the
+  whole stream in SQL now. Its live-for clock moved every 30 s.
+- Alert cards: count-up ran through cents ("$5.9" on the way to "$5.50"); emote codes showed as text in KICKs,
+  donation and reward messages; "1 subs", "with 1 people", "1234" in the default look; a chat line could show twice
+  when it came during the history load; the goal bar wrote "TRY 150" in English.
+
+Left as they are (small, noted): alerts sent while a page is reconnecting (1-5 s) are not sent again; a refund pressed
+by hand while that reward's effect waits its turn still plays the effect; a scene renamed during a scene effect stops
+the switch back; an effect is not undone if StreamCamels is killed (a normal close undoes it). A second review of
+these fixes then tightened them: the switch's countdown is kept only when OBS was already running (OBS started again
+loads its pages from the top), an undo is tried again only when OBS connects again and given up after 3 tries, giveaway
+entries and poll votes are saved together a moment later (not one write each), ones left open more than 12 hours (a
+poll ended more than 15 minutes) are dropped, invisible characters are taken off only the command name and the
+message's ends (emoji joiners and flags inside stay), shake and zoom use a copy that shows, and a sub's voice switch is
+taken before the wait and given back when nothing changed. Tests:
+`test/qaFixes.test.ts`, and new cases in `test/songs.test.ts` and `test/rewards.test.ts`.

@@ -97,7 +97,7 @@ export function applyDesign(d: Design | null | undefined): void {
 export function goalNumber(n: number, s: GoalState, lang: string): string {
   if (s.currency) {
     try {
-      return new Intl.NumberFormat(lang, { style: "currency", currency: s.currency, maximumFractionDigits: n % 1 ? 2 : 0 }).format(n);
+      return new Intl.NumberFormat(lang, { style: "currency", currency: s.currency, currencyDisplay: "narrowSymbol", maximumFractionDigits: n % 1 ? 2 : 0 }).format(n);
     } catch {
       /* an unknown currency code: plain number */
     }
@@ -138,10 +138,27 @@ export function icon(type: AlertType, size: number): SVGSVGElement {
   return svg;
 }
 
-/** Sets an element's capitals to its own text's language (capitals.ts); chatLang defaults to the page's. */
-export function caps<E extends HTMLElement>(e: E, chatLang: string | undefined = document.documentElement.lang): E {
-  e.lang = capsLang(e.textContent ?? "", chatLang) ?? "";
+/**
+ * Capitals for one of StreamCamels' own words: the chat language's (the page's), except a word the design gives, which
+ * may be in another language and takes its own text's (capitals.ts). A Turkish word such as "hediye" has no letter
+ * that only Turkish uses, so guessing from the text would give it English capitals.
+ */
+export function capsWord<E extends HTMLElement>(e: E): E {
+  const text = e.textContent ?? "";
+  // No lang of its own (not lang="", which means "unknown" and drops the page's capitals) keeps the page's language.
+  setLang(e, active && Object.values(active.words).includes(text) ? capsLang(text, document.documentElement.lang) : undefined);
   return e;
+}
+
+/** Capitals for a viewer's, a song's or the streamer's own text (not one of StreamCamels' words): its own language's. */
+export function caps<E extends HTMLElement>(e: E, chatLang: string | undefined = document.documentElement.lang): E {
+  setLang(e, capsLang(e.textContent ?? "", chatLang));
+  return e;
+}
+
+function setLang(e: HTMLElement, lang: string | undefined): void {
+  if (lang) e.lang = lang;
+  else e.removeAttribute("lang");
 }
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {

@@ -114,6 +114,8 @@ export function timersPlugin(
       try {
         await deps.say(t.message);
         store.markSent(t.id);
+        // One a tick: timers that fall due together (as at the start of a stream) come half a minute apart.
+        return;
       } catch (err) {
         deps.log.warn({ err, timer: t.id }, "timer message failed");
       }

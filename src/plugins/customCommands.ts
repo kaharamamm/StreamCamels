@@ -107,10 +107,11 @@ export class CustomCommands {
 }
 
 export function renderResponse(template: string, vars: { user: string; count: number; target: string }): string {
+  // Functions, not strings: a viewer's word with $` or $& in it must stay text, not repeat the reply.
   return template
-    .replace(/\{(kullanici|kullanıcı|user)\}/gi, vars.user)
-    .replace(/\{(sayac|sayaç|count)\}/gi, String(vars.count))
-    .replace(/\{(hedef|target)\}/gi, vars.target);
+    .replace(/\{(kullanici|kullanıcı|user)\}/gi, () => vars.user)
+    .replace(/\{(sayac|sayaç|count)\}/gi, () => String(vars.count))
+    .replace(/\{(hedef|target)\}/gi, () => vars.target);
 }
 
 /** Answers custom commands, and lets mods manage them with !komut ekle/sil/liste. */
@@ -121,7 +122,7 @@ export function customCommandsPlugin(store: CustomCommands, registry: CommandReg
     // Still waiting: handled, but quiet (the streamer never waits).
     if (ctx.role !== "patron" && !store.ready(cmd)) return true;
     const count = store.use(cmd.name);
-    const target = parsed.args[0]?.replace(/^@/, "") ?? ctx.sender.username;
+    const target = parsed.args[0]?.replace(/^@/, "").slice(0, 30) || ctx.sender.username;
     await ctx.say(renderResponse(cmd.response, { user: ctx.sender.username, count, target }));
     return true;
   });

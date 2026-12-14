@@ -106,6 +106,24 @@ export class EventLog {
     return (this.db.prepare(sql).all(...args) as Row[]).map(toEvent);
   }
 
+  /**
+   * The stream's supporters, biggest first whatever their time (gifts, then donations and KICKs, then raids, then
+   * subs; by size, then newest): the Ending screen's list stays right on a busy stream.
+   */
+  supporters(from: number, limit = 300): StreamEvent[] {
+    const sql = `SELECT ${COLUMNS} FROM events WHERE at >= ? AND type IN ('gift', 'donation', 'kicks', 'raid', 'sub')
+      ORDER BY CASE type WHEN 'gift' THEN 3 WHEN 'donation' THEN 2 WHEN 'kicks' THEN 2 WHEN 'raid' THEN 1 ELSE 0 END DESC, COALESCE(amount, 0) DESC, at DESC LIMIT ?`;
+    return (this.db.prepare(sql).all(from, limit) as Row[]).map(toEvent);
+  }
+
+  /** Who gifted the most subs since `from`, counted over every gift (not only the top supporters). */
+  topGifter(from: number): { who: string; n: number } | null {
+    const row = this.db
+      .prepare("SELECT MAX(who) AS who, SUM(COALESCE(amount, 1)) AS n FROM events WHERE type = 'gift' AND at >= ? GROUP BY lower(who) ORDER BY n DESC, MAX(at) DESC LIMIT 1")
+      .get(from) as { who: string; n: number } | undefined;
+    return row ? { who: row.who, n: row.n } : null;
+  }
+
   summary(from: number, to = Infinity): EventSummary {
     const end = Number.isFinite(to) ? to : Number.MAX_SAFE_INTEGER;
     const rows = this.db

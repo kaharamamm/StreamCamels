@@ -22,8 +22,10 @@ export function modToolsPlugin(s: Services, moderator: Moderator): Plugin {
           if (verb === "sayi" || verb === "count" || verb === "liste" || verb === "list") {
             await ctx.reply(t("mod.banword.count", { n: moderator.termCount() }));
           } else if (["ekle", "add", "tehdit", "threat", "okuma", "tts"].includes(verb) && phrase) {
-            moderator.addTerm(phrase, verb === "tehdit" || verb === "threat" ? "threat" : verb === "okuma" || verb === "tts" ? "tts" : "slur", ctx.sender.username);
-            await ctx.say(t("mod.banword.added"));
+            const kind = verb === "tehdit" || verb === "threat" ? "threat" : verb === "okuma" || verb === "tts" ? "tts" : "slur";
+            // Under two letters is not saved: say how to use it instead of "added".
+            if (moderator.addTerm(phrase, kind, ctx.sender.username)) await ctx.say(t("mod.banword.added"));
+            else await ctx.reply(t("mod.banword.usage"));
           } else if (["sil", "remove", "delete"].includes(verb) && phrase) {
             await ctx.reply(t(moderator.removeTerm(phrase) ? "mod.banword.removed" : "mod.banword.unknown"));
           } else {

@@ -462,10 +462,21 @@ export class Rewards {
     if (failed && !failed.some((f) => f.id === id)) this.d.db.prepare("UPDATE redemptions SET status = 'accepted', updated_at = ? WHERE id = ?").run(this.d.now(), id);
   }
 
-  /** Gives the points back. */
-  async reject(id: string): Promise<void> {
+  /** Gives the points back. False when Kick refused (an expired sign-in, it was already handled on kick.com…). */
+  async reject(id: string): Promise<boolean> {
     const failed = await this.d.api.rejectRedemptions([id]).catch((err: Error) => (this.d.log.warn({ err: err.message }, "redemption not rejected"), null));
-    if (failed && !failed.some((f) => f.id === id)) this.d.db.prepare("UPDATE redemptions SET status = 'rejected', updated_at = ? WHERE id = ?").run(this.d.now(), id);
+    if (!failed || failed.some((f) => f.id === id)) {
+      this.d.activity.add("error", `Kick did not give the points back for redemption ${id}; it waits on the Channel points screen.`);
+      return false;
+    }
+    this.d.db.prepare("UPDATE redemptions SET status = 'rejected', updated_at = ? WHERE id = ?").run(this.d.now(), id);
+    return true;
+  }
+
+  /** Gives the points back and tells the viewer, without claiming they are back when Kick refused. */
+  private async refundAndSay(id: string, who: string, why: string): Promise<void> {
+    const ok = await this.reject(id);
+    await this.d.say(t(ok ? "rewards.refund" : "rewards.refundFailed", { who, why }));
   }
 
   /** A redemption from Kick's event. Returns true when it was one of CamelBot's rewards. */
@@ -489,8 +500,7 @@ export class Rewards {
         const problem = this.d.effect ? await this.d.effect(custom.effect, r.username) : "no OBS";
         if (problem) {
           this.d.activity.add("kick", `Reward ${custom.title} for ${r.username}: points given back (${problem})`);
-          await this.reject(r.id);
-          await this.d.say(t("rewards.refund", { who: `@${r.username}`, why: t("rewards.effect.off") }));
+          await this.refundAndSay(r.id, `@${r.username}`, t("rewards.effect.off"));
         } else await this.accept(r.id);
       }
       // "manual": it waits on the Channel points screen until the King marks it done or gives the points back.
@@ -499,10 +509,7 @@ export class Rewards {
     const kind = this.kindOf(r.rewardId);
     if (!kind || !r.id || r.status !== "pending") return false;
     const who = `@${r.username}`;
-    const refund = async (why: string) => {
-      await this.reject(r.id);
-      await this.d.say(t("rewards.refund", { who, why }));
-    };
+    const refund = (why: string) => this.refundAndSay(r.id, who, why);
     switch (kind) {
       case "ask": {
         if (r.userInput.length < 3) return (await refund(t("rewards.ask.empty")), true);

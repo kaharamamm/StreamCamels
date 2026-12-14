@@ -97,9 +97,12 @@ export class SongQueue {
   /** The background playlist, played when nobody requested a song. */
   background: BackgroundSource | undefined;
   private paused = false;
-  /** A scene screen's music is on air (owner, 13 Dec 2026): songs wait until it goes off air. */
-  private held = false;
-  /** The hold paused the song playing, so it goes on when the hold ends. */
+  /**
+   * What songs wait for: a scene screen's music on air (owner, 13 Dec 2026) or a viewer's shared video with its own
+   * sound. While either lasts, the song playing is paused and no new one starts.
+   */
+  private readonly holds = new Set<"scene" | "video">();
+  /** A hold paused the song playing, so it goes on when the last hold ends. */
   private pausedForScene = false;
   private positionSec = 0;
   private playerSeenAt = 0;
@@ -207,9 +210,15 @@ export class SongQueue {
     }
     const query = r.query.replace(/\s+/g, " ").trim();
     if (query.length < 2) return { ok: false, code: "empty" };
-    const queued = this.queue();
-    if (!privileged && queued.length >= s.queueMax) return { ok: false, code: "full" };
-    if (!privileged && r.userId !== null && queued.filter((q) => q.userId === r.userId).length >= s.perUser) return { ok: false, code: "perUser" };
+    // The limits and the double check run again after the lookups below: two quick requests both wait on YouTube.
+    const limits = (): RequestResult | null => {
+      const q = this.queue();
+      if (!privileged && q.length >= s.queueMax) return { ok: false, code: "full" };
+      if (!privileged && r.userId !== null && q.filter((x) => x.userId === r.userId).length >= s.perUser) return { ok: false, code: "perUser" };
+      return null;
+    };
+    const early = limits();
+    if (early) return early;
 
     let info: VideoInfo | null;
     try {
@@ -226,8 +235,11 @@ export class SongQueue {
     const longOk = r.source === "panel" || r.source === "order" || r.role === "patron";
     if (!longOk && info.seconds > s.maxMinutes * 60) return { ok: false, code: "long" };
     if (BLOCKED.test(`${info.title} ${info.author}`)) return { ok: false, code: "unsafe" };
-    const cur = this.current();
-    if ((cur?.videoId === info.id && cur.source !== "playlist") || queued.some((q) => q.videoId === info.id)) return { ok: false, code: "dupe" };
+    const isDupe = (id: string) => {
+      const cur = this.current();
+      return (cur?.videoId === id && cur.source !== "playlist") || this.queue().some((q) => q.videoId === id);
+    };
+    if (isDupe(info.id)) return { ok: false, code: "dupe" };
     if (s.safety === "ai" && this.d.safety) {
       try {
         const v = await this.d.safety(info.title, info.author);
@@ -238,6 +250,9 @@ export class SongQueue {
       }
     }
 
+    const late = limits();
+    if (late) return late;
+    if (isDupe(info.id)) return { ok: false, code: "dupe" };
     const position = (this.d.db.prepare("SELECT COALESCE(MAX(position), 0) + 1 AS p FROM songs WHERE status = 'queued'").get() as { p: number }).p;
     const res = this.d.db
       .prepare(
@@ -274,7 +289,7 @@ export class SongQueue {
 
   /** Starts the next song when nothing plays and the player is open in OBS: a request, else the background playlist. */
   private advance(): void {
-    if (this.held || this.current() || !this.playerConnected()) return;
+    if (this.holds.size || this.current() || !this.playerConnected()) return;
     const next = this.queue()[0];
     if (!next) {
       const bg = this.background?.next();
@@ -348,19 +363,20 @@ export class SongQueue {
   }
 
   pause(): boolean {
+    // Already paused for scene music or a video: it now stays paused after that ends too.
+    if (this.current() && this.pausedForScene) {
+      this.pausedForScene = false;
+      this.changed();
+      return true;
+    }
     if (!this.current() || this.paused) return false;
     this.paused = true;
     this.changed();
     return true;
   }
 
-  /** unlessHeld: an automatic resume (after a shared video) that waits for a scene screen's music to end. */
-  resume(opts: { unlessHeld?: boolean } = {}): boolean {
+  resume(): boolean {
     if (!this.paused) return false;
-    if (opts.unlessHeld && this.held) {
-      this.pausedForScene = true;
-      return false;
-    }
     this.paused = false;
     this.pausedForScene = false;
     this.changed();
@@ -368,16 +384,19 @@ export class SongQueue {
   }
 
   isHeld(): boolean {
-    return this.held;
+    return this.holds.size > 0;
   }
 
   /**
    * A scene screen's music came on air (on) or went off air: the song playing pauses and no new one starts; when the
    * music ends, the song it paused goes on and the queue moves again. A song the streamer paused stays paused.
    */
-  hold(on: boolean): void {
-    if (on === this.held) return;
-    this.held = on;
+  hold(on: boolean, why: "scene" | "video" = "scene"): void {
+    const was = this.holds.size > 0;
+    if (on) this.holds.add(why);
+    else this.holds.delete(why);
+    // Still held for the other reason, or no change: nothing to do.
+    if ((this.holds.size > 0) === was) return;
     if (on) {
       if (this.current() && !this.paused) {
         this.paused = true;

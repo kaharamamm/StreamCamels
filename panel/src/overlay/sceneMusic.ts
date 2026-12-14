@@ -66,9 +66,17 @@ export class SceneMusic {
         if (url === this.url) this.buffer = b;
       })
       .catch(() => {
-        // A track that does not load stays quiet; the next change of track tries again.
+        // A track that does not load stays quiet; the next try loads it again (the file may be back).
+        if (url === this.url) this.loading = null;
       });
     return this.loading;
+  }
+
+  /** Loads the track; false when it cannot play (a missing file, audio that does not decode). */
+  async ready(): Promise<boolean> {
+    if (!this.url) return false;
+    await this.load();
+    return this.buffer !== null;
   }
 
   private async start(): Promise<void> {

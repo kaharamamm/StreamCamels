@@ -1,6 +1,7 @@
 import type { Plugin } from "../core/commands.js";
 import { foldTr } from "../core/text.js";
 import type { Database } from "../db/database.js";
+import { kvGet, kvSet } from "../db/kv.js";
 import { t } from "../i18n/i18n.js";
 import type { KickUserRef } from "../kick/types.js";
 
@@ -37,6 +38,8 @@ export interface GiveawayState {
 const SUB_BADGES = new Set(["subscriber", "founder"]);
 /** "Won today" for skipRecentWinners. */
 const RECENT_MS = 12 * 3_600_000;
+const OPEN_KEY = "giveaway_open";
+const STALE_MS = 12 * 3_600_000;
 
 /**
  * Giveaways in chat (owner, 12 Dec 2026): while one is open, !join (or !katıl) enters; the draw is fair, with an
@@ -57,7 +60,48 @@ export class Giveaways {
       rng?: () => number;
       settings: () => { subTickets: number; skipRecentWinners: boolean };
     },
-  ) {}
+  ) {
+    this.restore();
+  }
+
+  /** The open giveaway and its entries outlive a restart or an update in the middle of it. */
+  private restore(): void {
+    try {
+      const saved = kvGet(this.d.db, OPEN_KEY);
+      if (!saved) return;
+      const o = JSON.parse(saved) as { prize: string; startedAt: number; endsAt: number | null; entries: Entrant[] };
+      // One left open when StreamCamels closed long ago is not picked up again.
+      if (this.d.now() - o.startedAt > STALE_MS) {
+        kvSet(this.d.db, OPEN_KEY, null);
+        return;
+      }
+      const left = o.endsAt === null ? 0 : Math.max(30_000, o.endsAt - this.d.now());
+      const timer = o.endsAt === null ? undefined : setTimeout(() => void this.draw().catch(() => undefined), left);
+      timer?.unref();
+      this.open = { prize: o.prize, startedAt: o.startedAt, endsAt: o.endsAt === null ? null : this.d.now() + left, entries: new Map(o.entries.map((e) => [e.userId, e])), timer };
+    } catch {
+      kvSet(this.d.db, OPEN_KEY, null);
+    }
+  }
+
+  private saveTimer: NodeJS.Timeout | undefined;
+
+  /** Saves the open giveaway (or that there is none) and tells the panel. Entries are saved a moment later, together. */
+  private changed(now = true): void {
+    if (now) this.save();
+    else if (!this.saveTimer) {
+      this.saveTimer = setTimeout(() => this.save(), 1500);
+      this.saveTimer.unref?.();
+    }
+    this.onChange?.();
+  }
+
+  private save(): void {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = undefined;
+    const o = this.open;
+    kvSet(this.d.db, OPEN_KEY, o ? JSON.stringify({ prize: o.prize, startedAt: o.startedAt, endsAt: o.endsAt, entries: [...o.entries.values()] }) : null, this.d.now());
+  }
 
   get isOpen(): boolean {
     return this.open !== undefined;
@@ -92,7 +136,7 @@ export class Giveaways {
     timer?.unref();
     this.open = { prize: name, startedAt: this.d.now(), entries: new Map(), endsAt: ms ? this.d.now() + ms : null, timer };
     this.drawn = undefined;
-    this.onChange?.();
+    this.changed();
     await this.d.say(ms ? t("giveaway.startTimed", { prize: name, minutes: ms / 60_000 }) : t("giveaway.start", { prize: name }));
     return undefined;
   }
@@ -104,7 +148,7 @@ export class Giveaways {
     if (o.entries.has(sender.user_id)) return true;
     const sub = (sender.identity?.badges ?? []).some((b) => SUB_BADGES.has(b.type));
     o.entries.set(sender.user_id, { userId: sender.user_id, username: sender.username, tickets: sub ? this.d.settings().subTickets : 1 });
-    this.onChange?.();
+    this.changed(false);
     return true;
   }
 
@@ -122,7 +166,7 @@ export class Giveaways {
         .run(o.prize, o.startedAt, this.d.now(), o.entries.size, winner?.userId ?? null, winner?.username ?? null).lastInsertRowid,
     );
     this.drawn = { id, prize: o.prize, startedAt: o.startedAt, entries: o.entries, winners: winner ? [winner] : [] };
-    this.onChange?.();
+    this.changed();
     await this.d.say(winner ? t("giveaway.winner", { prize: o.prize, who: `@${winner.username}`, n: o.entries.size }) : t("giveaway.nobody", { prize: o.prize }));
     return undefined;
   }
@@ -137,7 +181,7 @@ export class Giveaways {
     if (!winner) return t("giveaway.noOneLeft");
     g.winners.push(winner);
     this.d.db.prepare("UPDATE giveaways SET winner_id = ?, winner_name = ? WHERE id = ?").run(winner.userId, winner.username, g.id);
-    this.onChange?.();
+    this.changed();
     await this.d.say(t("giveaway.redraw", { prize: g.prize, who: `@${winner.username}` }));
     return undefined;
   }
@@ -148,12 +192,14 @@ export class Giveaways {
     if (!o) return t("giveaway.none");
     if (o.timer) clearTimeout(o.timer);
     this.open = undefined;
-    this.onChange?.();
+    this.changed();
     await this.d.say(t("giveaway.cancelled", { prize: o.prize }));
     return undefined;
   }
 
   stop(): void {
+    // Entries not saved yet are saved now: the giveaway goes on after the restart.
+    if (this.saveTimer) this.save();
     if (this.open?.timer) clearTimeout(this.open.timer);
     this.open = undefined;
   }
@@ -197,6 +243,7 @@ export function giveawaysPlugin(g: Giveaways): Plugin {
     commands: [
       {
         name: "katil",
+        shown: "katıl",
         en: "join",
         aliases: ["join"],
         description: "Enter the open giveaway",
@@ -207,6 +254,7 @@ export function giveawaysPlugin(g: Giveaways): Plugin {
       },
       {
         name: "cekilis",
+        shown: "çekiliş",
         en: "giveaway",
         aliases: ["giveaway"],
         description: "Giveaway: !giveaway prize · !giveaway draw · !giveaway redraw · !giveaway cancel (mods)",

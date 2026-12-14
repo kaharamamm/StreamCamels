@@ -19,6 +19,8 @@ function remove(id: number): void {
 
 function add(line: ChatLine): void {
   if (line.deleted || !cfg) return;
+  // A line that came live while the history was loading is in both: shown once.
+  if (list.querySelector(`[data-id="${line.id}"]`)) return;
   const row = el("div", `line${line.bot ? " bot" : ""}`);
   row.dataset.id = String(line.id);
   const badge = line.role === "patron" ? say(cfg, "overlay.chat.streamer") : line.role ? BADGE[line.role] : undefined;

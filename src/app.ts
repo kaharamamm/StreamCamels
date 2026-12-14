@@ -66,6 +66,7 @@ import { RecentChat } from "./core/recentChat.js";
 import { roleOf } from "./core/roles.js";
 import { ViewerDirectory } from "./core/viewers.js";
 import { openDatabase, type Database } from "./db/database.js";
+import { kvGet, kvSet } from "./db/kv.js";
 import type { Logger } from "./logger.js";
 import { KickApi } from "./kick/api.js";
 import { ChatSender } from "./kick/chatSender.js";
@@ -243,8 +244,6 @@ export class CamelBot {
   readonly discord: DiscordBot;
   /** Speech to text for Discord voice (Groq, else Gemini). */
   readonly stt: SpeechToText;
-  /** The song that was paused while a shared video plays, so it goes on after it. */
-  private songsDucked = false;
   /** Voice samples made on the Bot Voice screen, kept until one is kept or discarded. */
   readonly voiceSamples: SampleStore;
   /** The last messages read aloud (panel: Bot Voice screen). */
@@ -398,7 +397,7 @@ export class CamelBot {
     });
     this.customCommands = new CustomCommands(this.db, this.now);
     this.timers = new TimerStore(this.db, this.now);
-    this.polls = new Polls((t) => this.say(t), this.now);
+    this.polls = new Polls((t) => this.say(t), this.now, this.db);
     const commandsChanged = () => this.changes.emit("commands");
     this.customCommands.onChange = commandsChanged;
     this.timers.onChange = commandsChanged;
@@ -541,14 +540,8 @@ export class CamelBot {
       send: (event, data) => this.overlayHub.send(event, data),
       // "don:<id>" plays were paid with a donation or KICKs; the rest are channel-point redemptions.
       settle: (ref, ok, detail) => (ref.startsWith("don:") ? this.donations.settle(Number(ref.slice(4)), ok, detail) : this.rewards.settle(ref, ok)),
-      // A shared video has its own sound: the song pauses for it and goes on after (only if it was playing).
-      duck: (on) => {
-        if (on) this.songsDucked = this.songs.pause();
-        else if (this.songsDucked) {
-          this.songsDucked = false;
-          this.songs.resume({ unlessHeld: true });
-        }
-      },
+      // A shared video has its own sound: the song pauses for it (and none starts) and goes on after, if it was playing.
+      duck: (on) => this.songs.hold(on, "video"),
       onChange: () => this.changes.emit("sounds"),
     });
     this.share = new MediaShare({
@@ -591,7 +584,8 @@ export class CamelBot {
       voices: this.voices,
       sounds: this.sounds,
       share: this.share,
-      speak: (text, username) => this.speakOnStream(text, username),
+      // Points for read-aloud only when the alerts page (in OBS) can play it; refused before ElevenLabs is paid.
+      speak: (text, username) => (this.sounds.playerConnected() ? this.speakOnStream(text, username) : Promise.reject(new Error("no alerts page"))),
       banned: (text) => this.moderator.hasBannedTerm(text),
       effect: (e, who) =>
         this.effects.run(e, who).then(
@@ -867,7 +861,14 @@ export class CamelBot {
       live: () => this.live.view(),
       send: (state) => this.overlayHub.send("scene", state),
     });
-    this.sceneSwitch = new SceneSwitch({ settings: this.settings, obs: this.obs, activity: this.activity, send: (event, data) => this.overlayHub.send(event, data) });
+    this.sceneSwitch = new SceneSwitch({
+      settings: this.settings,
+      obs: this.obs,
+      activity: this.activity,
+      send: (event, data) => this.overlayHub.send(event, data),
+      now: this.now,
+      store: { get: () => kvGet(this.db, "scene_countdown"), set: (v) => kvSet(this.db, "scene_countdown", v, this.now()) },
+    });
     this.obsLauncher = new ObsLauncher(this.log, this.now, opts.obs === false ? "test" : process.platform, { find: () => this.obsHelpers.obsCommand() });
     this.obsConfig = new ObsConfig({ obs: this.obs, settings: this.settings, activity: this.activity, log: this.log, now: this.now });
     this.liveBitrate = new LiveBitrate({
