@@ -604,7 +604,9 @@ export class CamelBot {
       alerts: this.alerts,
       events: this.events,
       thanks: this.thanks,
-      speak: (text, username) => this.speakOnStream(text, username),
+      // Read aloud only with the alerts page open in OBS (else it is paid for and nobody hears it): failed, Retry.
+      speak: (text, username) =>
+        this.sounds.playerConnected() ? this.speakOnStream(text, username) : Promise.reject(new Error("the alerts page is not open in OBS")),
       banned: (text) => this.moderator.hasBannedTerm(text),
       voices: this.voices,
       songs: this.songs,
@@ -754,7 +756,7 @@ export class CamelBot {
       converse: (c, say) => this.brain.converse(c, say),
       hasPending: () => this.executor.hasPending(),
       speak: (text) => this.discordSpeech(text),
-      kick: () => ({ name: this.channelSlug(), link: `https://kick.com/${this.channelSlug()}`, title: this.live.title, category: this.live.category }),
+      kick: () => ({ name: this.channelSlug(), link: `https://kick.com/${this.channelSlug()}`, title: this.live.title, category: this.live.category, live: this.live.isLive }),
       kingMemoryId: () => this.homeBroadcasterId() ?? 0,
       nameKeys: () => this.brain.nameKeys(),
       changed: () => this.changes.emit("discord"),
@@ -823,11 +825,12 @@ export class CamelBot {
     this.bus.on("kick.chat", (msg) => this.handleChat(msg));
     this.bus.on("kick.event", (e) => {
       this.log.debug({ type: e.type, messageId: e.messageId }, "kick event");
-      this.eventLink.arrived();
-      // Another channel's event (one of the other channels on this PC, or an old subscription): not this channel's.
+      // Another channel's event (one of the other channels on this PC, or an old subscription): not this channel's,
+      // and no proof that this channel's events arrive.
       const broadcaster = (e.payload as { broadcaster?: { user_id?: unknown } } | null)?.broadcaster?.user_id;
       const home = this.homeBroadcasterId();
       if (typeof broadcaster === "number" && home && broadcaster !== home) return;
+      this.eventLink.arrived();
       const wasLive = this.live.isLive;
       this.live.onEvent(e);
       if (e.type === "livestream.status.updated") this.statusEventAt = this.now();
@@ -893,6 +896,7 @@ export class CamelBot {
       roots: () => this.obsConfig.roots(),
       scriptPath: () => this.liveBitrate.scriptPath,
       running: () => this.liveBitrate.view().script === "ok",
+      obsOpen: () => processRunning("obs"),
       obs: {
         connected: () => this.obs.snapshot().connected,
         outputsActive: () => this.obs.outputsActive(),
@@ -1385,8 +1389,12 @@ export class CamelBot {
     const user = await this.api.currentUser(null, grant.accessToken);
     const notes: string[] = [];
 
-    if (account === "bot" && user.user_id === this.homeBroadcasterId()) {
+    if (account === "bot" && (user.user_id === this.homeBroadcasterId() || user.user_id === this.tokens.get("streamer")?.userId)) {
       throw new Error("That is the streamer account. Log in the separate CamelBot account here, or skip this step.");
+    }
+    // The other way round: the streamer's own messages would be taken for CamelBot's and ignored.
+    if (account === "streamer" && user.user_id === this.tokens.get("bot")?.userId) {
+      throw new Error("That is the account signed in as CamelBot. Sign in your own streamer account here.");
     }
     // This channel's settings, viewers and points belong to one streamer; another one gets a channel of their own.
     const owner = this.channelOwner();
@@ -1478,7 +1486,7 @@ export class CamelBot {
       this.rememberModerator(msg);
       return;
     }
-    if (this.chat.isOwnMessage(msg.message_id)) return;
+    if (this.chat.isOwnMessage(msg.message_id, msg.content)) return;
 
     const firstMessage = this.rememberViewer(msg);
     this.recent.push({ at: this.now(), userId: msg.sender.user_id, username: msg.sender.username, content: msg.content, bot: false });

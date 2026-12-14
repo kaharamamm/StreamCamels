@@ -56,6 +56,8 @@ export class BynoGame implements DonationFeed {
     socket.on("disconnect", (reason: string) => {
       this.connectedAt = null;
       this.d.log.info({ reason }, "BynoGame donations disconnected");
+      // Closed by BynoGame's server (an update on their side): socket.io does not reconnect by itself then.
+      if (reason === "io server disconnect") setTimeout(() => this.socket === socket && socket.connect(), 5000).unref?.();
     });
     socket.on("connect_error", (err: Error) => {
       this.lastError = err.message;
@@ -70,14 +72,19 @@ export class BynoGame implements DonationFeed {
       if (!id || this.seen.has(id)) return;
       this.seen.add(id);
       if (this.seen.size > 500) this.seen.delete(this.seen.values().next().value as string);
-      const amount = Number(String(x.amount ?? "0").replace(",", "."));
+      // BynoGame sends a number (seen in its events); text is read either way ("1.500,50", "1.500", "150.00").
+      const amount = typeof x.amount === "number" ? x.amount : readAmount(String(x.amount ?? ""));
+      if (!Number.isFinite(amount) || amount <= 0) {
+        this.d.log.warn({ shape: this.lastShape }, "BynoGame donation without an amount; skipped");
+        return;
+      }
       this.lastDonationAt = this.d.now();
       this.d.onDonation({
         platform: "bynogame",
         externalId: id,
         sender: typeof x.senderName === "string" && x.senderName.trim() ? x.senderName.trim().slice(0, 40) : t("thanks.anonymous"),
         message: typeof x.message === "string" ? x.message.trim().slice(0, 300) : "",
-        amount: Number.isFinite(amount) ? amount : 0,
+        amount,
         currency: "TRY",
         // How BynoGame marks its Test button is not known yet (the logged shape will tell); a flag is honoured if sent.
         test: x.isTest === true || x.test === true,
@@ -100,6 +107,14 @@ export function bynogameKeyFrom(url: string): string | null {
 }
 
 /** Each field of an event with its type and, for short non-text values, the value (names and messages are left out). */
+/** "1.500,50" and "1.500" (Turkish thousands marks), "150.00" and "25,5" (one decimal mark). */
+export function readAmount(text: string): number {
+  const s = text.trim().replace(/\s|₺|TL/gi, "");
+  if (s.includes(",")) return Number(s.replace(/\./g, "").replace(",", "."));
+  if (/^\d{1,3}(\.\d{3})+$/.test(s)) return Number(s.replace(/\./g, ""));
+  return Number(s);
+}
+
 function shapeOf(raw: unknown): Record<string, string> {
   if (!raw || typeof raw !== "object") return { value: typeof raw };
   const out: Record<string, string> = {};

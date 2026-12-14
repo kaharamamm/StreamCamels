@@ -1804,3 +1804,42 @@ poll ended more than 15 minutes) are dropped, invisible characters are taken off
 message's ends (emoji joiners and flags inside stay), shake and zoom use a copy that shows, and a sub's voice switch is
 taken before the wait and given back when nothing changed. Tests:
 `test/qaFixes.test.ts`, and new cases in `test/songs.test.ts` and `test/rewards.test.ts`.
+
+## 2026-12-14: Before release, part two: a check of the rest of the app
+
+The owner asked for the same check over everything the first one left out. Five independent reviews read the Kick
+connection, donations and Earnings, chat moderation and the AI character, Discord and Dota, and OBS setup, Health,
+the database and the desktop app; his own log of real use was read too (only Kick network timeouts, which recovered).
+Streamlabs and StreamElements are disconnected on his PC: with no token nothing polls them and Health stays quiet.
+Fixed, each with a test where it can have one:
+
+- Kick: no request waited more than 15 s (a Kick that takes the connection and never answers held CamelBot's chat for
+  minutes); a burst of 401s refreshes the token once; webhooks older than 13 days are ignored (the remembered ids go
+  after 14); the same Kick account cannot be both streamer and CamelBot; another channel's events no longer hide that
+  this channel's stopped; a late, older stream start after the end no longer posts "went live" again; CamelBot's own
+  line is known by its text while Kick has not answered the post yet (no account for CamelBot); a line typed as the
+  streamer that is longer than one Kick message is refused, not cut; Health says "Kick is not answering" instead of
+  asking for a new sign-in when Kick is only down.
+- Donations: BynoGame amounts read the Turkish way when sent as text (it sends numbers today), and empty or zero ones
+  are skipped; BynoGame reconnects when its server closes the line; a donation's read-aloud fails (Retry) when no
+  alerts page is open in OBS, as the channel-point one does; a donation song still waiting in the queue after a restart
+  is no longer marked failed (Retry played it twice).
+- Discord: "Send a test" showed the chosen ping but pinged everyone; it now pings nobody. A stream found before the
+  Discord bot is online posts its live message when the bot is. Two connects at once no longer leave two bots
+  answering. A Kick account linked to a new Discord account takes the sub role from the old one.
+- Chat moderation: a question that is empty once CamelBot's name, emotes and punctuation are taken out ("camelbot?",
+  or Cyrillic before) counted as the same question, up to a ban; it is no longer checked, and other scripts keep their
+  letters. A question the AI could not answer is not counted as repeated. `!şarkı <YouTube link>` was punished as a
+  link (`\b` does not know "ı"). Read-aloud words matched across ordinary Turkish words ("tamam inan", "penisilin");
+  they are whole words now, and "boşalmak" and "çıplak" left the default list (for new channels; his list is his).
+- OBS and the app: an OBS reconnect or a CamelBot restart mid-stream made a lowered bitrate the new aim for the rest of
+  the stream; the aim is kept. Loading the bitrate script with OBS open but not connected wrote a file OBS overwrites;
+  it is refused. A failed wait no longer leaves OBS on the other scene collection. Linux recording folders can be
+  saved. The desktop app's channel list and settings are written whole (a crash mid-write lost added channels).
+
+Left as they are (small, noted): exchange rates refresh only when a donation needs them (an alert can wait up to 10 s
+when the rates are over 12 hours old and the ECB is slow); changing the Discord sub role leaves the old role on linked
+subs; a failed paid AI call (refusal, cut-off) is not counted in the daily budget; a warning says "timeout" even when
+Kick refused it; one emote sent three times in 30 s counts as spam; a failed OpenDota hero list is fetched again for
+every reaction; Steam is not reopened when writing its launch option fails. Tests: `test/qaFixes.test.ts` (the second
+check's cases), and updated cases in `test/phase1.test.ts`, `test/donations.test.ts` and `test/sounds.test.ts`.

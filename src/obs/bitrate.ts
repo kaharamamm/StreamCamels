@@ -18,6 +18,8 @@ export const SCRIPT_VERSION = 1;
 const SCRIPT = "camelbot-bitrate.lua";
 const REQUEST = "camelbot-bitrate.json";
 const STATUS = "camelbot-bitrate-status.json";
+/** This stream's aim (OBS's own bitrate when it started), kept across a CamelBot restart mid-stream. */
+const AIM = "camelbot-bitrate-aim.json";
 
 /** When to step down: frames dropped on the way to Kick, or the send buffer filling up. */
 const DROP_RATIO = 0.005;
@@ -169,6 +171,23 @@ export class LiveBitrate {
     }
   }
 
+  private readAim(): { target: number; start: number } | null {
+    try {
+      const o = JSON.parse(readFileSync(join(this.d.dir, AIM), "utf8")) as { target?: unknown; start?: unknown };
+      return typeof o.target === "number" && typeof o.start === "number" ? { target: o.target, start: o.start } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private saveAim(aim: { target: number; start: number } | null): void {
+    try {
+      writeFileSync(join(this.d.dir, AIM), JSON.stringify(aim), "utf8");
+    } catch {
+      /* the folder is gone: only the restart case loses its aim */
+    }
+  }
+
   private change(to: number, why: string, byOwner: boolean): void {
     const from = this.current ?? this.status?.bitrate ?? to;
     this.current = to;
@@ -178,6 +197,9 @@ export class LiveBitrate {
   }
 
   private onSnapshot(s: ObsSnapshot): void {
+    // OBS away for a moment (a reconnect, before its stream stats are read again) says nothing about the stream: it
+    // is not a stream end and a new start.
+    if (!s.connected || !s.stream) return;
     const stream = s.stream;
     const streaming = Boolean(stream?.active);
     const now = this.now();
@@ -196,14 +218,19 @@ export class LiveBitrate {
       this.target = null;
       this.current = null;
       this.write(null);
+      this.saveAim(null);
     }
     this.wasStreaming = streaming;
     if (!streaming || !stream || !this.alive()) return;
 
     const st = this.status!;
     if (this.target === null && st.streaming && st.bitrate) {
-      this.target = st.bitrate;
+      // The same stream as before a CamelBot restart (it started at the same moment): its aim, not the lowered rate.
+      const start = now - stream.durationMs;
+      const saved = this.readAim();
+      this.target = saved && Math.abs(saved.start - start) < 120_000 && saved.target >= st.bitrate ? saved.target : st.bitrate;
       this.current = st.bitrate;
+      this.saveAim({ target: this.target, start });
     }
     if (this.target === null || this.current === null) return;
 
@@ -250,6 +277,8 @@ export class LiveBitrate {
     const to = Math.round(kbps);
     if (!Number.isFinite(to) || to < 1000 || to > v.max) throw new Error(`The bitrate is 1000 to ${v.max} kbps`);
     this.target = to;
+    const aim = this.readAim();
+    if (aim) this.saveAim({ target: to, start: aim.start });
     this.calmSince = this.now();
     this.change(to, "set from the panel", true);
     return `Bitrate set to ${to} kbps for this stream.`;

@@ -25,6 +25,8 @@ export class LiveState {
   private readonly listeners = new Set<(s: LiveState) => void>();
   /** When Kick's last stream start/end event came: its channel answer can lag behind it for a few minutes. */
   private statusAt = -Infinity;
+  /** When Kick sent the last start/end event applied: a late retry of an older one is not applied after it. */
+  private statusSentAt = -Infinity;
 
   constructor(
     private readonly api: KickApi,
@@ -34,6 +36,14 @@ export class LiveState {
 
   onEvent(e: KickEventEnvelope): void {
     if (e.type === "livestream.status.updated") {
+      const sent = Date.parse(e.timestamp);
+      if (Number.isFinite(sent)) {
+        if (sent < this.statusSentAt) {
+          this.log.info({ messageId: e.messageId }, "an older stream start/end event came late; ignored");
+          return;
+        }
+        this.statusSentAt = sent;
+      }
       const p = e.payload as StatusPayload;
       const was = this.isLive;
       if (Boolean(p.is_live) && !was) this.peak = 0;

@@ -30,7 +30,9 @@ export function compileTerm(term: string, kind: TermKind): CompiledTerm | undefi
   const words = normalizeForMatch(term).split(" ").filter(Boolean);
   if (words.length === 0) return undefined;
   const body = words.map((w) => [...w].map((c) => `${escapeRe(c)}+`).join("")).join(" +");
-  const single = words.length === 1 && (words[0]?.length ?? 0) >= 5;
+  // Inside squashed text ("n i g g e r") only for slurs and threats: read-aloud words would also be found across
+  // ordinary Turkish words ("tamam inan" holds "amina", "kapı penisilin" holds "penis").
+  const single = kind !== "tts" && words.length === 1 && (words[0]?.length ?? 0) >= 5;
   return {
     term: words.join(" "),
     kind,
@@ -54,7 +56,7 @@ const LINK_RE =
  * requests are on. Any other link in the same message still counts.
  */
 export function isSongRequestLink(text: string): boolean {
-  if (!/^\s*!(sr|şarkı|sarki|song|songrequest|istek)\b/i.test(text)) return false;
+  if (!/^\s*!(sr|şarkı|sarki|song|songrequest|istek)(?=\s|$)/i.test(text)) return false;
   const rest = text.replace(/(?:https?:\/\/)?(?:www\.|m\.|music\.)?(?:youtube\.com|youtu\.be)\/\S*/gi, " ");
   return !containsLink(rest);
 }
@@ -93,8 +95,8 @@ export const DEFAULT_BANNED_TERMS: ReadonlyArray<{ term: string; kind: TermKind 
 
 /**
  * Words CamelBot never reads aloud (the read-aloud reward), on top of the slurs and threats. The owner allows
- * swearing in chat, so these only apply to text to speech. Whole words (short ones exactly; 5+ letters also inside
- * squashed text), any spelling and stretching; common suffixed forms are listed on purpose. Editable on the Mod page.
+ * swearing in chat, so these only apply to text to speech. Whole words, any spelling and stretching; common suffixed
+ * forms are listed on purpose. Editable on the Mod page.
  */
 export const DEFAULT_TTS_TERMS: readonly string[] = [
   // Turkish swearing and insults
@@ -104,8 +106,8 @@ export const DEFAULT_TTS_TERMS: readonly string[] = [
   "yarrak", "yarak", "yarram", "taşak", "taşşak", "daşşak", "dalyarak", "sokayım", "sokarım", "ananı", "ananı sikeyim", "bacını",
   "avradını", "kancık", "puşt", "yavşak", "şerefsiz", "ırz", "tecavüz",
   // sexual
-  "seks", "sex", "porno", "porn", "mastürbasyon", "masturbasyon", "31 çekmek", "oral", "anal", "meme", "memeler", "çıplak",
-  "nude", "nudes", "azgın", "boşalmak", "sperm", "vajina", "penis", "erotik", "onlyfans",
+  "seks", "sex", "porno", "porn", "mastürbasyon", "masturbasyon", "31 çekmek", "oral", "anal", "meme", "memeler",
+  "nude", "nudes", "azgın", "sperm", "vajina", "penis", "erotik", "onlyfans",
   // English
   "fuck", "fucking", "motherfucker", "shit", "bitch", "whore", "slut", "dick", "cock", "pussy", "cunt", "asshole", "nigga",
 ];

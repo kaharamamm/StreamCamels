@@ -111,6 +111,7 @@ export class KickOAuth {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body,
+      signal: AbortSignal.timeout(15_000),
     });
     const text = await res.text();
     let json: Record<string, unknown> = {};

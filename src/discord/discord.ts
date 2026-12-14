@@ -55,7 +55,7 @@ export interface DiscordDeps {
   /** CamelBot's voice saying these words, 24 kHz mono PCM; null when it has no voice or ElevenLabs key. */
   speak: (text: string) => Promise<Buffer | null>;
   /** The King's Kick channel: its name, link, live title and category. */
-  kick: () => { name: string; link: string; title: string; category: string };
+  kick: () => { name: string; link: string; title: string; category: string; live?: boolean };
   /** The number CamelBot's memory knows the King by (his Kick account). */
   kingMemoryId: () => number;
   /** CamelBot's own name as a wake word (folded, e.g. "camelbot", "camel bot"). */
@@ -228,6 +228,10 @@ export class DiscordBot {
   private aloneTimer: NodeJS.Timeout | null = null;
   private sweep: NodeJS.Timeout | null = null;
   private starting: Promise<void> | null = null;
+  /** Counts starts and stops: a connect that a newer start or a stop replaced gives up (never two connections). */
+  private gen = 0;
+  /** The stream went live before CamelBot was on the server: posted when it is (still within 15 minutes). */
+  private pendingLive: number | null = null;
 
   constructor(private readonly d: DiscordDeps) {
     this.links = new DiscordLinks(d.db, d.now);
@@ -249,11 +253,13 @@ export class DiscordBot {
       this.set("off", null);
       return;
     }
-    this.starting = this.connect(token).finally(() => (this.starting = null));
-    return this.starting;
+    const run = this.connect(token, ++this.gen).finally(() => this.starting === run && (this.starting = null));
+    this.starting = run;
+    return run;
   }
 
   async stop(): Promise<void> {
+    this.gen++;
     this.voice.leave(true);
     if (this.sweep) clearInterval(this.sweep);
     if (this.aloneTimer) clearTimeout(this.aloneTimer);
@@ -271,16 +277,18 @@ export class DiscordBot {
     this.d.changed();
   }
 
-  private async connect(token: string): Promise<void> {
+  private async connect(token: string, gen: number): Promise<void> {
     this.set("connecting", null);
     const rest = new REST({ version: "10" }).setToken(token);
     try {
       const problem = await this.prepareApp(rest);
+      if (gen !== this.gen) return;
       if (problem) {
         this.set("error", problem);
         return;
       }
     } catch (err) {
+      if (gen !== this.gen) return;
       const status = err instanceof DiscordAPIError ? err.status : 0;
       this.set("error", status === 401 ? "Discord does not accept this token. Copy it again (Developer Portal → your app → Bot → Reset Token)." : `Could not reach Discord: ${why(err)}`);
       return;
@@ -302,6 +310,11 @@ export class DiscordBot {
       this.set("ready", null);
       this.d.activity.add("system", `Discord: CamelBot is online as ${client.user?.tag ?? "?"}`);
       void this.setupServer();
+      const pending = this.pendingLive;
+      this.pendingLive = null;
+      if (pending !== null && this.d.now() - pending < 15 * 60_000 && this.d.kick().live !== false) {
+        void this.wentLive().catch((err: Error) => this.d.log.warn({ err: err.message }, "Discord live message not posted"));
+      }
     });
     client.on(Events.MessageCreate, (m) => void this.onMessage(m).catch((err: Error) => this.d.log.warn({ err: err.message }, "Discord message not handled")));
     client.on(Events.InteractionCreate, (i) => void this.onInteraction(i).catch((err: Error) => this.d.log.warn({ err: err.message }, "Discord command not handled")));
@@ -337,6 +350,7 @@ export class DiscordBot {
       );
       return;
     }
+    if (gen !== this.gen) return;
     // Linked subs whose sub ended lose the role (checked every hour).
     this.sweep = setInterval(() => void this.syncAllRoles(), 60 * 60_000);
   }
@@ -943,6 +957,9 @@ export class DiscordBot {
   redeem(code: string, kick: { userId: number; username: string }): string | null {
     const c = this.links.redeem(code);
     if (!c) return null;
+    // The Kick account was linked to another Discord account before: that one loses the sub role with the link.
+    const before = this.links.byKick(kick.userId);
+    if (before && before.discordId !== c.discordId) this.unlink(before.discordId);
     this.links.link(c.discordId, c.name, kick.userId, kick.username);
     this.d.activity.add("system", `${kick.username} linked their Kick account to ${c.name} on Discord`);
     void this.syncRole(kick.userId);
@@ -1031,6 +1048,7 @@ export class DiscordBot {
     const g = this.guild();
     if (!g || !n.channelId || (!n.enabled && !test)) {
       if (test) throw new Error(!g ? "CamelBot is not on your server yet." : "Pick the channel first.");
+      if (!g && n.enabled && n.channelId) this.pendingLive = this.d.now();
       return;
     }
     if (!test) {
@@ -1047,7 +1065,10 @@ export class DiscordBot {
     await c.send({
       content: [mention, text].filter(Boolean).join(" ").slice(0, 2000),
       embeds: [{ title: (k.title || k.name).slice(0, 256), url: k.link, ...(k.category ? { description: k.category } : {}), color: 0x53fc18 }],
-      allowedMentions: { parse: n.mention === "everyone" || n.mention === "here" ? ["everyone"] : [], roles: /^\d+$/.test(n.mention) ? [n.mention] : [] },
+      // A test shows the ping but pings nobody (else "Send a test" would call the whole server).
+      allowedMentions: test
+        ? { parse: [] }
+        : { parse: n.mention === "everyone" || n.mention === "here" ? ["everyone"] : [], roles: /^\d+$/.test(n.mention) ? [n.mention] : [] },
     });
     this.d.activity.add("system", `Discord: ${test ? "test " : ""}live message posted in #${"name" in c ? c.name : "?"}`);
   }

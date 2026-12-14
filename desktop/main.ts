@@ -16,7 +16,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, safeStorage, session, shell, Tray, utilityProcess, type UtilityProcess } from "electron";
 import { autoUpdater } from "electron-updater";
 import { randomBytes } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { AppInfo, ChannelProfile, ToApp, ToBot, UpdateState } from "../src/core/appLink.js";
@@ -71,10 +71,15 @@ const readState = (): AppState => {
     return {};
   }
 };
+/** Written to a side file and swapped in, so a crash mid-write never leaves a half file (and lost channels). */
+function writeWhole(file: string, text: string): void {
+  writeFileSync(`${file}.tmp`, text);
+  renameSync(`${file}.tmp`, file);
+}
 let state = readState();
 const saveState = (patch: Partial<AppState>) => {
   state = { ...state, ...patch };
-  writeFileSync(stateFile, JSON.stringify(state, null, 2));
+  writeWhole(stateFile, JSON.stringify(state, null, 2));
 };
 
 /** The secret that encrypts CamelBot's stored keys and tokens: made once, kept encrypted by Windows (DPAPI) or the Linux keyring. */
@@ -128,7 +133,7 @@ function readChannels(): Channels {
   return { active: FIRST, list: [{ id: FIRST, channel: null, streamer: null, signedIn: false, addedAt: Date.now() }] };
 }
 let channels = readChannels();
-const saveChannels = () => writeFileSync(channelsFile, JSON.stringify(channels, null, 2));
+const saveChannels = () => writeWhole(channelsFile, JSON.stringify(channels, null, 2));
 /** The first channel keeps the data folder as it always was; an added one has its own folder in it. */
 const channelDir = (id: string) => (id === FIRST ? dataDir : join(dataDir, "channels", id));
 const activeChannel = () => channels.list.find((c) => c.id === channels.active) ?? channels.list[0]!;

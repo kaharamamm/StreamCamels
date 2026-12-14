@@ -266,9 +266,16 @@ describe("brain", () => {
     ]);
   });
 
-  it("warns repeaters with a fixed in-character line when the AI is down, and never checks mods", async () => {
+  it("warns repeaters with a fixed in-character line, never for questions left unanswered, and never checks mods", async () => {
     let t = 1_900_000_000_000;
-    const h = harness({ now: () => t });
+    // The AI is down: asking again is not repeating (nobody answered), so nobody is punished.
+    const down = harness({ now: () => t });
+    for (let i = 0; i < 4; i++) {
+      await down.say("camelbot selam", VIEWER);
+      t += 31_000;
+    }
+    expect(down.posted().some((p) => /dakika/.test(p.content))).toBe(false);
+    const h = harness({ now: () => t, ai: new ScriptedAi((req) => (/same thing/.test(req.input) ? new Error("down for the warning") : { reply: "Selam!" })) });
     await h.say("!ping", VIEWER);
     for (let i = 0; i < 3; i++) {
       await h.say("camelbot selam", VIEWER);

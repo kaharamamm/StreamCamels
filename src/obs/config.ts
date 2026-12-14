@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import type { ActivityLog } from "../core/activity.js";
 import type { Logger } from "../logger.js";
 import type { SettingsStore } from "../settings/settings.js";
@@ -613,7 +613,9 @@ export class ObsConfig {
     const view = await this.read();
     if (!FORMATS.some(([f]) => f === r.format)) throw new Error("Unknown recording format");
     const path = r.path.trim();
-    if (!/^[a-z]:\\/i.test(path)) throw new Error("The folder is a full path like D:\\OBS Recordings");
+    if (!isAbsolute(path) || (process.platform === "win32" && !/^[a-z]:\\/i.test(path))) {
+      throw new Error(process.platform === "win32" ? "The folder is a full path like D:\\OBS Recordings" : "The folder is a full path like /home/you/Videos");
+    }
     if (view.mode === "Advanced") {
       await this.setParam("AdvOut", "RecFilePath", path);
       await this.setParam("AdvOut", "RecFormat2", r.format);

@@ -81,12 +81,16 @@ describe("Donations from any platform", () => {
     expect(row(song).actions.find((a) => a.action === "song")).toMatchObject({ status: "skipped", detail: "song requests for donations is off" });
     // Reading aloud, when on, needs no command; a link is never read.
     bot.settings.update("donations", { read: { enabled: true, min: 50, minKicks: 250 } });
+    // With no alerts page open in OBS nobody would hear it: failed, so the King can try it again.
+    const unheard = await give({ externalId: "r0", amount: 60, message: "Kral bu maç senin" });
+    expect(row(unheard).actions.find((a) => a.action === "read")).toMatchObject({ status: "failed" });
+    bot.sounds.playerEvent({ event: "ready" });
     const read = await give({ externalId: "r1", amount: 60, message: "Kral bu maç senin" });
     expect(row(read).actions.find((a) => a.action === "read")).toMatchObject({ status: "done" });
     const link = await give({ externalId: "r2", amount: 60, message: "bakın www.example.com" });
     expect(row(link).actions.find((a) => a.action === "read")).toMatchObject({ status: "skipped", detail: "has a banned word or a link" });
-    // Skipped rewards are not counted as owed.
-    expect(bot.donations.stats(0)).toMatchObject({ rewardsDone: 1, rewardsTotal: 1, needsYou: 0 });
+    // Skipped rewards are not counted as owed; the unheard one is.
+    expect(bot.donations.stats(0)).toMatchObject({ rewardsDone: 1, rewardsTotal: 2, needsYou: 1 });
   });
 
   it("converts other currencies to the King's with the ECB rates, and says when there is no rate", async () => {

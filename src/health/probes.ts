@@ -2,6 +2,12 @@ import type { LinkView } from "../kick/eventLink.js";
 import type { FunnelResult, TunnelState } from "../kick/tunnel.js";
 import type { Check, CheckGroup, Probe } from "./health.js";
 
+/** Kick unreachable, timing out or failing on its side: not a sign-in problem (signing in again would not help). */
+function kickDown(err: unknown): boolean {
+  const e = err as { name?: string; message?: string; status?: number };
+  return e?.name === "TimeoutError" || e?.name === "AbortError" || /fetch failed/i.test(e?.message ?? "") || (typeof e?.status === "number" && e.status >= 500);
+}
+
 type Account = "streamer" | "bot";
 
 /** What the checks read and do; app.ts passes the real parts, tests pass fakes. */
@@ -79,6 +85,7 @@ export function buildProbes(d: ProbeDeps): Probe[] {
           await d.tryToken("streamer");
           return kick("streamer", "Your Kick account", "ok", `Signed in as ${name}.`);
         } catch (err) {
+          if (kickDown(err)) return kick("streamer", "Your Kick account", "problem", "Kick is not answering right now; CamelBot keeps trying.");
           return kick("streamer", "Your Kick account", "problem", `Kick refused the sign-in (${(err as Error).message}).`, { open: signIn("streamer") });
         }
       },
@@ -148,6 +155,7 @@ export function buildProbes(d: ProbeDeps): Probe[] {
         try {
           await d.tryToken("bot");
         } catch (err) {
+          if (kickDown(err)) return kick("bot", "CamelBot's Kick account", "problem", "Kick is not answering right now; CamelBot keeps trying.");
           return kick("bot", "CamelBot's Kick account", "problem", `Kick refused CamelBot's sign-in (${(err as Error).message}).`, { open: signIn("bot") });
         }
         return d.botModerator() === false

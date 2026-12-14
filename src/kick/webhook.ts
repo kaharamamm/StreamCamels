@@ -52,7 +52,7 @@ export class KickPublicKey {
   async refresh(force = false): Promise<string> {
     if (!force && this.pem && this.now() - this.lastFetchAt < 60_000) return this.pem;
     this.lastFetchAt = this.now();
-    const res = await this.fetchImpl(this.url);
+    const res = await this.fetchImpl(this.url, { signal: AbortSignal.timeout(15_000) });
     const text = (await res.text()).trim();
     if (!res.ok) throw new Error(`Could not fetch Kick public key: HTTP ${res.status}`);
     const pem = extractPem(text);
@@ -124,6 +124,13 @@ export class WebhookInbox {
     if (!ok) {
       this.log.warn({ messageId, type }, "rejected webhook with bad signature");
       return { result: { status: 401, body: "bad signature" }, dispatch: noop };
+    }
+
+    // Older than the remembered message ids: a replay of an old delivery, never a real retry. Kick hears "done".
+    const sentAt = Date.parse(timestamp);
+    if (Number.isFinite(sentAt) && this.now() - sentAt > KEEP_EVENTS_MS - 86_400_000) {
+      this.log.warn({ messageId, type }, "ignored a webhook sent long ago");
+      return { result: { status: 200, body: "too old" }, dispatch: noop };
     }
 
     const inserted = this.db

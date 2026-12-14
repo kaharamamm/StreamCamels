@@ -382,6 +382,7 @@ describe("CamelBot's sounds", () => {
     bot.settings.update("donations", { read: { ...bot.settings.get().donations.read, enabled: true, min: 1 } });
     vi.spyOn(bot.voices, "speakingVoice").mockReturnValue({ name: "Derin", voiceId: "v1", lang: "tr" });
     const speak = vi.spyOn(bot.speech, "speak").mockResolvedValue("tts-1.mp3");
+    bot.sounds.playerEvent({ event: "ready" }); // the alerts page is open in OBS
     const res = await inject("POST", "/api/donations/test", { amount: 200, message: "Kral bu maç senin" });
     const id = (res.json() as { id: number }).id;
     expect(bot.db.prepare("SELECT amount, message FROM donations WHERE id = ?").get(id)).toEqual({ amount: 200, message: "Kral bu maç senin" });

@@ -35,6 +35,7 @@ export interface KickCategory {
 export const MAX_TIMEOUT_MINUTES = 10080;
 
 const MAX_RATE_LIMIT_RETRIES = 3;
+const REQUEST_TIMEOUT_MS = 15_000;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
@@ -58,21 +59,27 @@ export class KickApi {
       for (const v of Array.isArray(value) ? value : [value]) url.searchParams.append(key, String(v));
     }
 
-    let forcedRefresh = false;
+    let retried401 = false;
+    let force = false;
     for (let attempt = 0; ; attempt++) {
       const headers: Record<string, string> = { Accept: "application/json" };
+      let used: string | undefined;
       if (opts.bearer) headers.Authorization = `Bearer ${opts.bearer}`;
-      else if (account) headers.Authorization = `Bearer ${await this.tokens.accessToken(account, { force: forcedRefresh })}`;
+      else if (account) headers.Authorization = `Bearer ${(used = await this.tokens.accessToken(account, { force }))}`;
       if (opts.body !== undefined) headers["Content-Type"] = "application/json";
 
+      // A Kick that takes the connection and never answers must not hold CamelBot's chat for minutes.
       const res = await this.fetchImpl(url, {
         method,
         headers,
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         ...(opts.body !== undefined ? { body: JSON.stringify(opts.body) } : {}),
       });
 
-      if (res.status === 401 && account && !opts.bearer && !forcedRefresh) {
-        forcedRefresh = true;
+      if (res.status === 401 && account && !opts.bearer && !retried401) {
+        retried401 = true;
+        // Refreshed only when no other request has done it meanwhile (a burst of 401s makes one refresh).
+        force = (await this.tokens.accessToken(account)) === used;
         continue;
       }
       if (res.status === 429 && attempt < MAX_RATE_LIMIT_RETRIES) {

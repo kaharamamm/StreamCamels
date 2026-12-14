@@ -190,6 +190,7 @@ export class Brain {
       gen = await this.generate(role, this.buildInput(msg, role, profile, trigger, undefined, firstMessage), msg.sender.username);
     } catch (err) {
       const reason = (err as Error).message;
+      if (!atLeast(role, "moderator")) this.d.repeats.unobserve(uid, msg.content);
       this.d.log.warn({ err: reason }, "no AI reply");
       this.d.activity.add("error", `No AI answer for ${msg.sender.username}: ${reason}`);
       if (role === "patron") {

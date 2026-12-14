@@ -348,7 +348,7 @@ export class Donations {
   recover(): void {
     const res = this.d.db
       .prepare(
-        "UPDATE donation_actions SET status = 'failed', detail = 'CamelBot restarted before it happened', updated_at = ? WHERE status IN ('waiting', 'working') AND NOT (action = 'share' AND status = 'waiting' AND EXISTS (SELECT 1 FROM sound_plays p WHERE p.ref = 'don:' || donation_actions.id AND p.status = 'waiting'))",
+        "UPDATE donation_actions SET status = 'failed', detail = 'CamelBot restarted before it happened', updated_at = ? WHERE status IN ('waiting', 'working') AND NOT (action = 'share' AND status = 'waiting' AND EXISTS (SELECT 1 FROM sound_plays p WHERE p.ref = 'don:' || donation_actions.id AND p.status = 'waiting')) AND NOT (action = 'song' AND status = 'waiting' AND EXISTS (SELECT 1 FROM songs s WHERE s.redemption_id = 'don:' || donation_actions.id AND s.status = 'queued'))",
       )
       .run(this.d.now());
     if (res.changes) this.d.activity.add("error", `${res.changes} donation reward${Number(res.changes) === 1 ? "" : "s"} did not happen before CamelBot restarted: Donations screen`);

@@ -12,6 +12,14 @@ import { Giveaways } from "../src/plugins/giveaways.js";
 import { Polls } from "../src/plugins/polls.js";
 import { TimerStore, timersPlugin } from "../src/plugins/timers.js";
 import { SettingsStore } from "../src/settings/settings.js";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { LiveBitrate } from "../src/obs/bitrate.js";
+import { readAmount } from "../src/donations/bynogame.js";
+import { ChatSender } from "../src/kick/chatSender.js";
+import { LiveState } from "../src/core/liveState.js";
+import { compileTerm, findBannedTerm, isSongRequestLink } from "../src/moderation/filters.js";
 
 describe("chat commands, edge cases (QA 14 Dec 2026)", () => {
   it("keeps a viewer's $ signs as text in a custom command's reply", () => {
@@ -189,5 +197,97 @@ describe("Ending screen numbers (QA 14 Dec 2026)", () => {
     for (let i = 0; i < 250; i++) events.add({ type: "donation", who: `donor${i}`, amount: 10 + i, title: `₺${10 + i}` });
     expect(events.topGifter(0)).toEqual({ who: "cömert", n: 50 });
     expect(events.supporters(0)[0]).toMatchObject({ who: "cömert", type: "gift" });
+  });
+});
+
+describe("Second check: the rest of the app", () => {
+  it("live bitrate: keeps the stream's aim across an OBS reconnect and a CamelBot restart", () => {
+    const dir = mkdtempSync(join(tmpdir(), "camelbot-bitrate-"));
+    try {
+      let t = 2_000_000_000_000;
+      const listeners: Array<(s: ObsSnapshot) => void> = [];
+      const obs = { snapshot: () => ({ connected: true, stream: null }), subscribe: (f: (s: ObsSnapshot) => void) => (listeners.push(f), () => undefined) };
+      const settings = { get: () => ({ obs: { autoBitrate: true, bitrateFloor: 3500 } }) };
+      const status = (bitrate: number) => writeFileSync(join(dir, "camelbot-bitrate-status.json"), JSON.stringify({ v: 99, at: t / 1000, streaming: true, bitrate, seq: 1 }));
+      const snap = (connected: boolean, active: boolean, durationMs: number) =>
+        ({ connected, stream: connected ? { active, reconnecting: false, durationMs, kbps: 0, skipped: 0, total: 1000, congestion: 0 } : null }) as unknown as ObsSnapshot;
+      const make = () => {
+        const lb = new LiveBitrate({ obs, settings, activity: { add: () => undefined }, log: silentLogger(), dir, scriptSource: join(process.cwd(), "obs", "camelbot-bitrate.lua"), now: () => t } as never);
+        lb.start();
+        lb.stop();
+        return lb;
+      };
+      const feed = (lb: LiveBitrate, s: ObsSnapshot) => {
+        (lb as unknown as { readStatus(): void }).readStatus();
+        (lb as unknown as { onSnapshot(s: ObsSnapshot): void }).onSnapshot(s);
+      };
+      const a = make();
+      status(8000);
+      feed(a, snap(true, true, 60_000));
+      expect(a.view().target).toBe(8000);
+      // Lowered to 5000 by a bad line, then OBS's connection blinks.
+      status(5000);
+      t += 10_000;
+      feed(a, snap(false, false, 0));
+      feed(a, { connected: true, stream: null } as unknown as ObsSnapshot); // connected again, stats not read yet
+      feed(a, snap(true, true, 70_000));
+      expect(a.view().target).toBe(8000);
+      // CamelBot restarts during the same stream.
+      t += 30_000;
+      const b = make();
+      status(5000);
+      feed(b, snap(true, true, 100_000));
+      expect(b.view().target).toBe(8000);
+      // The stream ends; the next one starts from OBS's own setting.
+      feed(b, snap(true, false, 0));
+      t += 3_600_000;
+      status(6000);
+      const c = make();
+      feed(c, snap(true, true, 5_000));
+      expect(c.view().target).toBe(6000);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("chat moderation: !şarkı links pass, an emptied question is no repeat, read-aloud words stay whole", () => {
+    expect(isSongRequestLink("!şarkı https://youtu.be/abc")).toBe(true);
+    expect(isSongRequestLink("!şarkıx https://youtu.be/abc")).toBe(false);
+    const terms = ["amina", "penis"].map((w) => compileTerm(w, "tts")!);
+    expect(findBannedTerm("tamam inan bana", terms)).toBeUndefined();
+    expect(findBannedTerm("kapı penisilin", terms)).toBeUndefined();
+    expect(findBannedTerm("bu bir penis şakası", terms)?.term).toBe("penis");
+    // Slurs are still found when spaced out.
+    expect(findBannedTerm("n i g g e r", [compileTerm("nigger", "slur")!])).toBeDefined();
+  });
+});
+
+describe("Second check: Kick", () => {
+  it("knows CamelBot's own line when Kick's echo comes before its answer, and refuses a too-long streamer line", async () => {
+    let echoSeen: boolean | undefined;
+    let sender: ChatSender;
+    const api = {
+      sendChat: async (_a: string, body: { content: string }) => {
+        // The echo arrives while the post is still waiting for Kick's answer.
+        echoSeen = sender.isOwnMessage("echo-1", body.content);
+        return { is_sent: true, message_id: "m1" };
+      },
+    };
+    sender = new ChatSender(api as never, { has: () => false } as never, () => 1, silentLogger(), 0);
+    await sender.send("Selam millet");
+    expect(echoSeen).toBe(true);
+    // Once Kick answered, a viewer writing the same words is a viewer.
+    expect(sender.isOwnMessage("viewer-1", "Selam millet")).toBe(false);
+    expect([readAmount("1.500,50"), readAmount("1.500"), readAmount("150.00"), readAmount("25,5"), readAmount("10")]).toEqual([1500.5, 1500, 150, 25.5, 10]);
+    await expect(sender.sendAsStreamer("a".repeat(600))).rejects.toThrow(/Too long/);
+  });
+
+  it("does not apply a late, older stream start after the stream ended", () => {
+    const live = new LiveState({} as never, silentLogger(), () => 1);
+    const ev = (isLive: boolean, timestamp: string) => ({ messageId: timestamp, subscriptionId: undefined, type: "livestream.status.updated", version: "1", timestamp, payload: { is_live: isLive } });
+    live.onEvent(ev(true, "2026-12-14T18:00:00Z"));
+    live.onEvent(ev(false, "2026-12-14T21:00:00Z"));
+    live.onEvent(ev(true, "2026-12-14T18:00:00Z"));
+    expect(live.isLive).toBe(false);
   });
 });

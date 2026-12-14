@@ -76,6 +76,8 @@ export class RepeatGuard {
     const r = this.rules();
     const now = this.d.now();
     const text = this.normalize(content);
+    // Nothing left to compare ("camelbot?", emotes only): two of those are not the same question.
+    if ([...text].length < 3) return undefined;
     const earlier = (this.history.get(userId) ?? []).filter((h) => now - h.at < r.windowMinutes * 60_000);
     const alike = r.similarity === "near" ? 0.8 : 0.62;
     const same = earlier.filter((h) => similarity(h.text, text) >= alike).length;
@@ -125,9 +127,17 @@ export class RepeatGuard {
     return foldTr(content.replace(/\[emote:\d+:([^\]]*)\]/gi, " $1 "))
       .replace(/@\w+/g, " ")
       .replace(nameRe, " ")
-      .replace(/[^a-z0-9]+/g, " ")
-      .replace(/(.)\1+/g, "$1")
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .replace(/(.)\1+/gu, "$1")
       .trim();
+  }
+
+  /** The person's last question got no answer (the AI failed): asking it again is not repeating. */
+  unobserve(userId: number, content: string): void {
+    const list = this.history.get(userId);
+    const text = this.normalize(content);
+    const i = list ? list.map((h) => h.text).lastIndexOf(text) : -1;
+    if (list && i >= 0) list.splice(i, 1);
   }
 
   private strikes(userId: number, since: number): number {

@@ -101,6 +101,8 @@ export interface ScriptLoaderDeps {
   scriptPath: () => string;
   /** OBS is reporting the script's status file (it runs). */
   running: () => boolean;
+  /** OBS's program is open (connected or not). */
+  obsOpen?: () => Promise<boolean>;
   obs: {
     connected: () => boolean;
     outputsActive: () => boolean;
@@ -124,7 +126,10 @@ export class ScriptLoader {
     if (!existsSync(this.d.scriptPath())) throw new Error("CamelBot's script file is missing; restart CamelBot.");
     this.busy = true;
     try {
-      return this.d.obs.connected() ? await this.loadLive() : this.loadClosed();
+      if (this.d.obs.connected()) return await this.loadLive();
+      // Open but not connected: OBS would write its scenes over the file when it closes, and the script with them.
+      if (await this.d.obsOpen?.().catch(() => false)) throw new Error("OBS is open but CamelBot is not connected to it: close OBS (or connect it), then try again.");
+      return this.loadClosed();
     } finally {
       this.busy = false;
     }
@@ -161,10 +166,11 @@ export class ScriptLoader {
         await this.d.obs.request("CreateSceneCollection", { sceneCollectionName: TEMP_COLLECTION });
         made = true;
       }
-      await waitFor(away ?? TEMP_COLLECTION);
       let added = false;
       let problem: string | null = null;
       try {
+        // Inside the try: if OBS never gets there, it is still put back on the streamer's own collection.
+        await waitFor(away ?? TEMP_COLLECTION);
         const file = roots.map((r) => collectionFile(r, home)).find(Boolean);
         if (!file) problem = `CamelBot cannot find the file of "${home}".`;
         else added = addTo(file, this.d.scriptPath());

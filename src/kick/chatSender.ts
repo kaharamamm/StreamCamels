@@ -53,6 +53,8 @@ export class ChatSender {
   private queue: Promise<unknown> = Promise.resolve();
   private lastSentAt = 0;
   private readonly recentIds: string[] = [];
+  /** Lines being posted, for an echo that comes before Kick's answer. */
+  private posting: Array<{ text: string; at: number }> = [];
 
   constructor(
     private readonly api: KickApi,
@@ -65,8 +67,14 @@ export class ChatSender {
   ) {}
 
   /** True for messages this sender posted recently (so CamelBot never answers itself). */
-  isOwnMessage(messageId: string): boolean {
-    return this.recentIds.includes(messageId);
+  isOwnMessage(messageId: string, content?: string): boolean {
+    if (this.recentIds.includes(messageId)) return true;
+    // Kick's echo can come before its answer to the post (no id yet): a line being posted right now is ours too.
+    // Only without CamelBot's own account (with it, its user id tells), and only until Kick answers.
+    const i = content === undefined || this.tokens.has("bot") ? -1 : this.posting.findIndex((p) => p.text === content.trim() && this.now() - p.at < 15_000);
+    if (i < 0) return false;
+    this.posting.splice(i, 1);
+    return true;
   }
 
   send(text: string, opts: SendOptions = {}): Promise<string[]> {
@@ -76,7 +84,12 @@ export class ChatSender {
       for (const [i, part] of parts.entries()) {
         const gap = this.lastSentAt + this.minGapMs - this.now();
         if (gap > 0) await this.wait(gap);
-        const id = await this.post(part, i === 0 ? opts.replyToMessageId : undefined);
+        const mark = { text: part.trim(), at: this.now() };
+        this.posting.push(mark);
+        if (this.posting.length > 20) this.posting.shift();
+        const id = await this.post(part, i === 0 ? opts.replyToMessageId : undefined).finally(() => {
+          this.posting = this.posting.filter((p) => p !== mark);
+        });
         this.lastSentAt = this.now();
         if (id) {
           ids.push(id);
@@ -94,8 +107,10 @@ export class ChatSender {
   async sendAsStreamer(text: string, opts: SendOptions = {}): Promise<string | undefined> {
     const broadcaster = this.broadcasterUserId();
     if (!broadcaster) throw new Error("Sign in your streamer account first.");
-    const content = splitChatMessage(text)[0];
+    const parts = splitChatMessage(text);
+    const content = parts[0];
     if (!content) throw new Error("Write something first.");
+    if (parts.length > 1) throw new Error("Too long for one Kick message (500 characters): shorten it.");
     const res = await this.api.sendChat("streamer", {
       content,
       type: "user",
