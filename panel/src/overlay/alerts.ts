@@ -320,7 +320,8 @@ function kaharamamm(a: Alert, look: Look): HTMLElement {
       break;
   }
   if (big || unit) {
-    const v = el("div", "kh-v");
+    // A number sits at the card's right beside the name, so the card stays a wide, short strip; a line of words stays under the name.
+    const v = el("div", big ? "kh-v" : "kh-v words");
     if (big) {
       const b = el("span", `kh-big${big.length > 10 ? " l3" : big.length > 8 ? " l2" : big.length > 6 ? " l1" : ""}`);
       if (d?.alerts.countUp !== false) countUp(b, big);

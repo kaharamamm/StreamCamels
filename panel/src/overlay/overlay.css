@@ -1045,7 +1045,7 @@ body {
  * keeps room above the plate for him and around it for the rain. Sizes are the board's, at 1920x1080.
  */
 .alert.kh {
-  padding: 190px 60px 40px 40px;
+  padding: 140px 60px 40px 40px;
   color: var(--sc-text);
   --sh: 7px;
 }
@@ -1064,19 +1064,25 @@ body {
   position: relative;
   /* The sizes count the padding: the picture's 292px is inside the 620px, not added to it. */
   box-sizing: border-box;
-  min-width: 620px;
-  max-width: 1000px;
-  min-height: 200px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: 38px 52px 40px 292px;
+  /* A wide, short strip like the default card (owner, 14 Dec 2026: "rectangle alert", not a square): label and name on
+     the left, the number on the right. */
+  min-width: 860px;
+  max-width: 1100px;
+  min-height: 170px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 44px;
+  align-content: center;
+  padding: 24px 48px 26px 250px;
   background: var(--sc-card);
   border: var(--sc-border) solid var(--sc-line);
   border-radius: var(--sc-radius);
 }
 .alert.kh.no-art .kh-pl {
-  padding-left: 52px;
+  padding-left: 48px;
+}
+.kh-pl > * {
+  grid-column: 1;
 }
 .kh-k {
   display: flex;
@@ -1109,25 +1115,32 @@ body {
 .alert.kh.donation .kh-n {
   font-size: 30px;
 }
-.kh-v {
+.kh-pl > .kh-v {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
   display: flex;
   align-items: flex-end;
-  gap: 16px;
-  margin-top: 10px;
+  gap: 12px;
+}
+.kh-pl > .kh-v.words {
+  grid-column: 1;
+  grid-row: auto;
+  margin-top: 4px;
 }
 .kh-big {
-  font: 800 104px/0.86 var(--sc-font-num);
+  font: 800 84px/0.86 var(--sc-font-num);
   letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
 }
 .kh-big.l1 {
-  font-size: 92px;
+  font-size: 74px;
 }
 .kh-big.l2 {
-  font-size: 80px;
+  font-size: 64px;
 }
 .kh-big.l3 {
-  font-size: 68px;
+  font-size: 54px;
 }
 .alert.kh.money .kh-big {
   color: var(--sc-money);
@@ -1137,36 +1150,37 @@ body {
   color: #53fc18;
 }
 .kh-unit {
-  padding-bottom: 6px;
-  font: 800 30px/1 var(--sc-font-num);
+  padding-bottom: 4px;
+  font: 800 26px/1 var(--sc-font-num);
   letter-spacing: 0.16em;
   text-transform: uppercase;
 }
 .kh-line {
   max-width: 640px;
-  font: 800 38px/1.1 var(--sc-font-num);
+  font: 800 28px/1.1 var(--sc-font-num);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   overflow-wrap: anywhere;
 }
-.kh-msg {
-  max-width: 680px;
-  margin-top: 16px;
-  padding: 12px 18px;
+.kh-pl > .kh-msg {
+  grid-column: 1 / -1;
+  max-width: 760px;
+  margin-top: 12px;
+  padding: 10px 16px;
   background: color-mix(in srgb, var(--sc-ground) 88%, #fff);
-  font: 600 28px/1.25 var(--sc-font-text);
+  font: 600 24px/1.25 var(--sc-font-text);
   overflow-wrap: anywhere;
 }
 .kh-msg.long {
-  font-size: 23px;
+  font-size: 20px;
 }
 .kh-art {
   position: absolute;
   left: -10px;
   bottom: 0;
   z-index: 1;
-  width: 290px;
-  height: 400px;
+  width: 240px;
+  height: 310px;
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -1174,16 +1188,16 @@ body {
 }
 .alert.kh.don-small .kh-art,
 .alert.kh.don-medium .kh-art {
-  left: -40px;
-  width: 330px;
-  height: 300px;
+  left: -30px;
+  width: 270px;
+  height: 240px;
 }
 .alert.kh.don-medium .kh-art {
   left: -110px;
 }
 .alert.kh.raid .kh-art {
-  left: -170px;
-  width: 380px;
+  left: -140px;
+  width: 320px;
 }
 .kh-fig {
   position: relative;
