@@ -1988,3 +1988,19 @@ stream it showed today's date every day.
 - Tests: `test/stats.test.ts`.
 
 Released in 0.3.9 (14 Dec 2026).
+
+## 2026-12-14: Kaharamamm alerts as a short strip; where alerts show, the streamer's own
+
+Owner: "our alerts are good but they are too big. Our default alerts sizes are actually good", then "i need to
+shorten their height ... i do not want square, i want rectangle alert", and "let us change the position of the alerts
+and its sizes".
+
+- The Kaharamamm card is a wide, short strip like the default card: label and name on the left, the number on the
+  right, a smaller figure standing over it, drawn at 0.7 of its old size (`LOOK_SCALE` in `overlay/alerts.ts`). The
+  card's box counts its padding (it had about 340 px of empty space on its right). At 1920×1080 the card is about
+  600 × 120-150, the default card 600 × 144.
+- Stream → Overlays → Where alerts show: drag the sample card anywhere on a picture of the stream (snaps to the
+  middle, arrow keys nudge), pick a fixed spot, or set the size (40-160 %). Saved as `overlays.alertSpot`, the
+  streamer's own over the design in use, so a built-in design needs no copy. An alert's own place or size in the
+  alerts editor still wins. Rejected: a corner handle for the size (the slider does it, and works on a phone).
+- Tests: `test/alertSpot.test.ts`; the drag tried in a browser on a test copy.

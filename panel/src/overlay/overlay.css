@@ -95,6 +95,12 @@ body {
   --al-sy: 0px;
   --al-origin: top right;
 }
+:root[data-place="free"] {
+  --al-x: calc(var(--al-fx, 0.5) * 100%);
+  --al-y: calc(var(--al-fy, 0.15) * 100%);
+  --al-ty: -50%;
+  --al-origin: center;
+}
 :root[data-place="center"] {
   --al-y: 50%;
   --al-ty: -50%;
@@ -1743,4 +1749,9 @@ body {
   font-family: var(--sc-font-num);
   font-size: 22px;
   font-weight: 800;
+}
+/* The panel's place editor (?preview=1&hold=1): the card that can be dragged. */
+.sc-hold .alert:not(.out) {
+  outline: 3px dashed rgba(255, 255, 255, 0.55);
+  outline-offset: 10px;
 }

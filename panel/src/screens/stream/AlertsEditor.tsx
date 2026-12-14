@@ -6,6 +6,7 @@ import { PANEL_HELP } from "../../help";
 import { useLive } from "../../store";
 import type { AlertTier } from "../../overlay/tiers";
 import { STREAMCAMELS, type Design } from "./DesignPanel";
+import type { AlertSpot } from "./AlertPlace";
 import { Scaled } from "./Scaled";
 import { SoundMaker } from "./SoundMaker";
 
@@ -92,6 +93,8 @@ const readFile = (file: File) =>
  */
 export function AlertsEditor() {
   const { settings, notify } = useLive();
+  // The streamer's own place and size (Where alerts show) come before the design's.
+  const spot = (settings?.overlays as { alertSpot?: AlertSpot } | undefined)?.alertSpot;
   const o = settings?.overlays;
   const [pack, setPack] = useState<Design[]>([]);
   const [lines, setLines] = useState<Record<string, string>>({});
@@ -394,7 +397,7 @@ export function AlertsEditor() {
                 options={MOTIONS}
                 onChange={(v) => update({ motion: v })}
               />
-              <Choice label="Place" value={tier.place} inherit={`${inherit}${first ? ` (${label(PLACES, active.alerts.place)})` : ""}`} options={PLACES} onChange={(v) => update({ place: v })} />
+              <Choice label="Place" value={tier.place} inherit={`${inherit}${first ? ` (${spot?.place === "free" ? "where you dragged it" : label(PLACES, spot?.place ?? active.alerts.place)})` : ""}`} options={PLACES} onChange={(v) => update({ place: v })} />
               <Choice
                 label="On screen"
                 value={tier.seconds === null ? null : String(tier.seconds)}
@@ -405,7 +408,7 @@ export function AlertsEditor() {
               <Choice
                 label="Size"
                 value={tier.size === null ? null : String(tier.size)}
-                inherit={`${inherit}${first ? ` (${Math.round(active.alerts.size * 100)}%)` : ""}`}
+                inherit={`${inherit}${first ? ` (${Math.round((spot?.size ?? active.alerts.size) * 100)}%)` : ""}`}
                 options={SIZES.map((s) => [String(s), `${Math.round(s * 100)}%`])}
                 onChange={(v) => update({ size: v === null ? null : Number(v) })}
               />

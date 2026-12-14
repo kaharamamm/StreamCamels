@@ -850,6 +850,13 @@ export const PANEL_HELP: Record<string, HelpEntry> = {
       "Save as file puts one of your own designs in a .streamcamels file, with the pictures, videos and sounds its alerts use, to share or keep. Import a design (or drop the file on the list) adds it as a new design of yours; StreamCamels only reads its settings and media from it, and nothing in it runs. StreamCamels' own design is not saved out.",
     ],
   },
+  alertPlace: {
+    title: "Where alerts show",
+    body: [
+      "Drag the sample card to where alerts should show on your stream; it is saved when you let go, and OBS shows the next alert there. The lines cut the picture in thirds, and the card snaps to the middle. Arrow keys move it a little (Shift for more). Follow, Sub, KICKs and Donation change the sample, since some cards are taller.",
+      "Where also has the fixed spots (top, corners, middle, bottom); Size makes every alert bigger or smaller. Both are yours, over the design in use, so they work on the built-in designs without a copy. Back to the design's puts both back. An alert you gave its own place or size in the alerts editor keeps it.",
+    ],
+  },
   cameraFrame: {
     title: "Camera frame",
     body: [

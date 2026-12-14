@@ -5535,3 +5535,54 @@ details.design-group > summary {
   z-index: 1;
   pointer-events: none;
 }
+/* Stream → Overlays → Where alerts show: the stream picture the alert is dragged on */
+.spot-stage {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #3b4250;
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+}
+.spot-stage:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+.spot-stage > iframe {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border: 0;
+  background: transparent;
+  /* Same scheme as the overlay page, so the frame stays see-through like in OBS. */
+  color-scheme: normal;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.spot-third {
+  position: absolute;
+  background: rgba(255, 255, 255, 0.08);
+  pointer-events: none;
+}
+.spot-third.v {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+.spot-third.h {
+  left: 0;
+  right: 0;
+  height: 1px;
+}
+.spot-guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  background: var(--green);
+  pointer-events: none;
+}

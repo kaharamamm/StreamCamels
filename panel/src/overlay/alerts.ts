@@ -1,6 +1,6 @@
 import "./fonts";
 import "./overlay.css";
-import { caps, capsWord, design, connect, el, icon, loadYouTube, messageNodes, playSound, reportSound, say, YT_ENDED, YT_PLAYING, type Alert, type AlertType, type OverlayConfig, type SoundCue, type YtPlayer } from "./common";
+import { caps, capsWord, design, connect, type AlertSpot, el, icon, loadYouTube, messageNodes, playSound, reportSound, say, YT_ENDED, YT_PLAYING, type Alert, type AlertType, type OverlayConfig, type SoundCue, type YtPlayer } from "./common";
 import { lookFor, type Look } from "./tiers";
 
 /** A tier's own words with {name}, {amount}, {count} and {message} filled in (the amount counts up like the card's). */
@@ -70,14 +70,27 @@ function media(file: string, look: Look, className: string): HTMLElement {
  */
 const LOOK_SCALE: Record<string, number> = { kaharamamm: 0.7 };
 
-/** Where the card shows, how it moves and its size, for this alert only (one card plays at a time). */
+/** The panel's place editor shows a spot while it is dragged, before it is saved (undefined: the saved one). */
+let spotDraft: AlertSpot | null | undefined;
+const spot = (): AlertSpot | null => (spotDraft === undefined ? (cfg?.alertSpot ?? null) : spotDraft);
+
+/**
+ * Where the card shows, how it moves and its size, for this alert only (one card plays at a time): the alert's own
+ * (alerts editor), else the streamer's own (place editor), else the design's.
+ */
 let motionNow: string | null = null;
 function stageLook(look: Look | null): void {
   const d = design();
+  const s = spot();
   const r = document.documentElement;
-  r.dataset.place = look?.place ?? d?.alerts.place ?? "top";
+  const place = look?.place ?? s?.place ?? d?.alerts.place ?? "top";
+  r.dataset.place = place;
+  if (place === "free" && s) {
+    r.style.setProperty("--al-fx", String(s.x));
+    r.style.setProperty("--al-fy", String(s.y));
+  }
   r.dataset.motion = look?.motion ?? d?.alerts.motion ?? "drop";
-  r.style.setProperty("--sc-scale", String((look?.size ?? d?.alerts.size ?? 1) * (LOOK_SCALE[d?.look ?? ""] ?? 1)));
+  r.style.setProperty("--sc-scale", String((look?.size ?? s?.size ?? d?.alerts.size ?? 1) * (LOOK_SCALE[d?.look ?? ""] ?? 1)));
   motionNow = look?.motion ?? null;
 }
 
@@ -404,7 +417,8 @@ function next(): void {
   }
   stage.append(card);
   playSound(a.type, cfg, a.big, look);
-  current = { el: card, screen, look, timer: setTimeout(finish, seconds * 1000) };
+  // The place editor keeps its sample on screen to be dragged.
+  current = { el: card, screen, look, timer: setTimeout(finish, hold ? 2_147_000_000 : seconds * 1000) };
 }
 
 function finish(): void {
@@ -590,6 +604,9 @@ function stopEffect(playId: number | null): void {
 // The panel's preview (?preview=1) shows the cards only: viewers' sounds, videos and read-aloud play in OBS's copy,
 // and CamelBot must not count the panel as the player (a paid sound "played" where only the streamer hears it).
 const preview = new URLSearchParams(location.search).has("preview");
+// The panel's place editor (?preview=1&hold=1): its sample stays until the next one.
+const hold = preview && new URLSearchParams(location.search).has("hold");
+if (hold) document.documentElement.classList.add("sc-hold");
 // CamelBot plays sounds only while this page says it is open.
 if (!preview) {
   reportSound("ready");
@@ -598,8 +615,13 @@ if (!preview) {
 
 // The panel's alerts editor plays its samples in its own preview, and clears it to play a changed one at once.
 if (preview)
-  window.addEventListener("message", (e: MessageEvent<{ scAlert?: Alert; scClear?: boolean }>) => {
+  window.addEventListener("message", (e: MessageEvent<{ scAlert?: Alert; scClear?: boolean; scSpot?: AlertSpot | null }>) => {
     if (e.origin !== location.origin || !e.data) return;
+    if ("scSpot" in e.data) {
+      // null: back to the saved spot.
+      spotDraft = e.data.scSpot ?? undefined;
+      stageLook(current?.look ?? null);
+    }
     if (e.data.scClear) {
       queue.length = 0;
       if (current) {

@@ -4,6 +4,7 @@ import { useSentSlider } from "../../components";
 import { useLive } from "../../store";
 import { GoalPanel } from "./GoalPanel";
 import { AlertsEditor } from "./AlertsEditor";
+import { AlertPlace } from "./AlertPlace";
 import { CameraPanel } from "./CameraPanel";
 import { DesignPanel } from "./DesignPanel";
 import { Scaled } from "./Scaled";
@@ -105,6 +106,8 @@ export function Overlays({ obs }: { obs: ObsSnapshot | null }) {
         </section>
 
         <DesignPanel onTest={(which) => void testAlerts(which)} />
+
+        <AlertPlace />
 
         <AlertsEditor />
 

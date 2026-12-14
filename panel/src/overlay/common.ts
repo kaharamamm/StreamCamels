@@ -39,6 +39,16 @@ export interface OverlayConfig {
   currency?: string;
   /** The hard shadow under the boxes, in pixels; null = the design's own. */
   shadow?: number | null;
+  /** Where alerts show and how big, the streamer's own over the design's (settings overlays.alertSpot). */
+  alertSpot?: AlertSpot;
+}
+
+/** The streamer's own alert place and size; null keeps the design's. "free": the card's middle at x, y (shares of the screen). */
+export interface AlertSpot {
+  place: string | null;
+  x: number;
+  y: number;
+  size: number | null;
 }
 
 /** A design: colours, fonts, shapes, how alerts appear, and words that replace the chat-language ones. */

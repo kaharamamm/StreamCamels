@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import type { Database } from "../db/database.js";
-import { designSchema, MEDIA_FILE } from "../overlays/designs.js";
+import { ALERT_PLACES, designSchema, MEDIA_FILE } from "../overlays/designs.js";
 import { CURRENCIES } from "../util/money.js";
 import type { SecretBox } from "../util/secretBox.js";
 
@@ -534,6 +534,20 @@ export const settingsSchema = z.object({
       shadow: z.number().int().min(0).max(20).nullable().default(null),
       /** The streamer's own designs. */
       designs: z.array(designSchema).max(30).default([]),
+      /**
+       * Where alerts show and how big, the streamer's own, over the design in use (owner, 14 Dec 2026: "let us change
+       * the position of the alerts and its sizes"). null keeps the design's; "free" is the spot dragged to on the
+       * panel's picture of the stream (x, y: the card's middle, as a share of the screen). An alert's own place and size
+       * in the alerts editor still win for that alert.
+       */
+      alertSpot: z
+        .object({
+          place: z.enum([...ALERT_PLACES, "free"]).nullable().default(null),
+          x: z.number().min(0).max(1).default(0.5),
+          y: z.number().min(0).max(1).default(0.15),
+          size: z.number().min(0.4).max(1.6).nullable().default(null),
+        })
+        .prefault({}),
       /** The camera frame (/overlay/camera.html): a frame alone, or with a strip showing what the streamer picks. */
       camera: z
         .object({

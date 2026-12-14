@@ -287,6 +287,7 @@ export interface Settings {
     design: string;
     designs: Design[];
     shadow: number | null;
+    alertSpot: import("./screens/stream/AlertPlace").AlertSpot;
     camera: CameraSettings;
   };
   giveaway: { subTickets: number; skipRecentWinners: boolean };
