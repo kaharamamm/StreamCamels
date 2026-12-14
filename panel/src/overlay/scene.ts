@@ -255,6 +255,7 @@ function draw(): void {
   stats.replaceChildren(...boxes);
   stats.style.setProperty("--cols", String(Math.max(1, kind === "ending" ? boxes.length : Math.max(3, boxes.length))));
   stats.hidden = !boxes.length;
+  stats.style.setProperty("--n", String(boxes.length));
   lead.hidden = !lead.textContent;
   leadSub.hidden = !leadSub.textContent;
   drawRoom(s);
@@ -306,6 +307,8 @@ function drawSide(): void {
   // Chat switched off: the column goes (the Ending screen's supporters stay), and the room's monitor shows none.
   const chatOn = look().chat;
   if (partsBox) partsBox.right.hidden = !chatOn && !(kind === "ending" && people.length);
+  // Without the side column the screen is laid out around the middle, not left with an empty half.
+  root.classList.toggle("sc-wide", Boolean(partsBox?.right.hidden));
   if (kind === "ending" && people.length) room.setSupporters(w("scene.supporters"), people.map((p) => ({ who: p.who, what: supporterText(p), money: p.type === "gift" || p.type === "donation" || p.type === "kicks" })));
   else room.setChat(chatOn ? lines : []);
   if (kind === "ending" && people.length) {

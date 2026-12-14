@@ -1920,4 +1920,6 @@ their places.
 - The looks live in the settings, not in the design, so a shared `.streamcamels` file does not carry them.
 - The Ending screen has only Chat and Bottom line: its countdown, song and goal were never on it, and its supporters
   stay when chat is off.
+- With chat off (and no Ending supporters) the words move to the middle of the screen and the boxes centre along
+  the bottom (owner: Be right back "looks empty" with the left-aligned layout). S and M are 70 % and 85 % of L.
 - Tests: `test/sceneLook.test.ts`.

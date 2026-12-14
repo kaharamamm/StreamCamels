@@ -73,10 +73,27 @@
   --cd: 1;
 }
 #scene[data-cd="m"] {
-  --cd: 0.75;
+  --cd: 0.85;
 }
 #scene[data-cd="s"] {
-  --cd: 0.5;
+  --cd: 0.7;
+}
+/* No side column (chat off): the words sit in the middle of the screen and the boxes centre along the bottom. */
+.sc-wide .sc-left {
+  align-items: center;
+  text-align: center;
+}
+.sc-wide .sc-left > .sc-label {
+  margin-top: auto;
+}
+.sc-wide .sc-lead-box {
+  align-items: center;
+}
+.sc-wide .sc-stats {
+  width: 100%;
+  max-width: none;
+  grid-template-columns: repeat(var(--n, 1), minmax(0, 360px));
+  justify-content: center;
 }
 .sc-starting .sc-big {
   font-size: calc(240px * var(--cd));
