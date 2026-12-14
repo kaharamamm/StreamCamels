@@ -581,6 +581,7 @@ export const TR: Readonly<Record<LineKey, Line>> = {
   "overlay.scene.topGifter": "EN ÇOK HEDİYE",
   "overlay.scene.supporters": "BUGÜNÜN DESTEKÇİLERİ",
   "overlay.scene.chat": "SOHBET",
+  "overlay.scene.chatEmpty": "Sohbette selam ver",
   "overlay.scene.ago.now": "az önce",
   "overlay.scene.ago.min": "{n} dk önce",
   "overlay.scene.ago.hour": "{n} sa önce",

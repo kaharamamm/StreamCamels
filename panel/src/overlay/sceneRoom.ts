@@ -139,8 +139,13 @@ export class NoirRoom {
   }
 
   /** The live chat on the monitor (the last few lines); a new line makes the screen flicker a little. */
-  setChat(lines: ChatLine[]): void {
+  setChat(lines: ChatLine[], empty = ""): void {
     if (this.kind === "ending") this.mon.className = "nr-slot nr-chat";
+    if (!lines.length && empty) {
+      this.mon.replaceChildren(el("div", "nr-msg nr-empty", empty));
+      this.lastLine = null;
+      return;
+    }
     this.mon.replaceChildren(
       ...lines.slice(-6).map((l) => {
         const row = el("div", `nr-msg${l.bot ? " bot" : ""}`);

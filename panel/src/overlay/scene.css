@@ -89,6 +89,10 @@
 .sc-wide .sc-lead-box {
   align-items: center;
 }
+/* Nothing below the words either: they stay in the middle instead of sinking to the bottom. */
+.sc-wide.sc-nostats .sc-lead-box {
+  margin-bottom: auto;
+}
 .sc-wide .sc-stats {
   width: 100%;
   max-width: none;
@@ -233,6 +237,11 @@
   line-height: 1.35;
   overflow-wrap: anywhere;
   animation: lineIn 0.3s ease-out both;
+}
+.sc-chat-empty {
+  padding: 10px 2px;
+  font-size: 20px;
+  color: var(--sc-muted);
 }
 .sc-line.bot {
   background: var(--sc-track);
@@ -521,6 +530,10 @@
   flex-direction: column;
   justify-content: flex-end;
   gap: 5px;
+}
+.nr-msg.nr-empty {
+  opacity: 0.6;
+  font-weight: 500;
 }
 .nr-msg {
   font-size: 15px;

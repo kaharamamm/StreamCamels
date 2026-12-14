@@ -586,6 +586,7 @@ export const EN = {
   "overlay.scene.topGifter": "TOP GIFTER",
   "overlay.scene.supporters": "TODAY'S SUPPORTERS",
   "overlay.scene.chat": "CHAT",
+  "overlay.scene.chatEmpty": "Say hi in chat",
   "overlay.scene.ago.now": "just now",
   "overlay.scene.ago.min": "{n} min ago",
   "overlay.scene.ago.hour": "{n} h ago",

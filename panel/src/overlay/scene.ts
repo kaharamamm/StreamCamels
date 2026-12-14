@@ -256,6 +256,7 @@ function draw(): void {
   stats.style.setProperty("--cols", String(Math.max(1, kind === "ending" ? boxes.length : Math.max(3, boxes.length))));
   stats.hidden = !boxes.length;
   stats.style.setProperty("--n", String(boxes.length));
+  root.classList.toggle("sc-nostats", !boxes.length);
   lead.hidden = !lead.textContent;
   leadSub.hidden = !leadSub.textContent;
   drawRoom(s);
@@ -310,7 +311,7 @@ function drawSide(): void {
   // Without the side column the screen is laid out around the middle, not left with an empty half.
   root.classList.toggle("sc-wide", Boolean(partsBox?.right.hidden));
   if (kind === "ending" && people.length) room.setSupporters(w("scene.supporters"), people.map((p) => ({ who: p.who, what: supporterText(p), money: p.type === "gift" || p.type === "donation" || p.type === "kicks" })));
-  else room.setChat(chatOn ? lines : []);
+  else room.setChat(chatOn ? lines : [], chatOn ? w("scene.chatEmpty") : "");
   if (kind === "ending" && people.length) {
     sideTitle.textContent = w("scene.supporters");
     side.className = "sc-side-list sc-people";
@@ -325,6 +326,11 @@ function drawSide(): void {
   }
   sideTitle.textContent = w("scene.chat");
   side.className = "sc-side-list sc-chat";
+  // No messages yet: one quiet line asking viewers to write, so the column is never a blank box.
+  if (!lines.length) {
+    side.replaceChildren(el("div", "sc-chat-empty", w("scene.chatEmpty")));
+    return;
+  }
   side.replaceChildren(
     ...lines.slice(-7).map((l) => {
       const row = el("div", `sc-line${l.bot ? " bot" : ""}`);
