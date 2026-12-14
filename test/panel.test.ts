@@ -659,6 +659,48 @@ describe("People, Commands, Settings and Overlays pages", () => {
     expect(urls.urls.brb).toMatch(/\/overlay\/scene\.html\?s=brb$/);
   });
 
+  it("keeps the alerts editor's pictures, videos and sounds, and gives samples for its preview", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sc-media-"));
+    try {
+      const bot = new CamelBot({ ...testConfig(), dataDir: dir }, { log: silentLogger(), dbFile: ":memory:", aiProviders: [new EchoAi()], chatGapMs: 0, obs: false });
+      bots.push(bot);
+      const gif = Buffer.from("GIF89a").toString("base64");
+      expect((await post(bot, "/api/overlay/media", { fileName: "run.exe", data: gif })).statusCode).toBe(400);
+      expect((await post(bot, "/api/overlay/media", { fileName: "coin.gif", data: "" })).statusCode).toBe(400);
+      const media = (await post(bot, "/api/overlay/media", { fileName: "Coin.JPEG", data: gif })).json() as { name: string };
+      expect(media.name).toMatch(/^media-\d+\.jpg$/);
+      const served = await bot.privateServer.inject({ method: "GET", url: `/alert-media/${media.name}` });
+      expect([served.statusCode, served.headers["content-type"]]).toEqual([200, "image/jpeg"]);
+      expect((await bot.privateServer.inject({ method: "GET", url: "/alert-media/..%2Fcamelbot.db" })).statusCode).toBe(404);
+
+      expect((await post(bot, "/api/overlay/library-sound", { fileName: "a.txt", data: gif })).statusCode).toBe(400);
+      const sound = (await post(bot, "/api/overlay/library-sound", { fileName: "ding.mp3", data: gif })).json() as { name: string };
+      expect(sound.name).toMatch(/^sound-\d+\.mp3$/);
+      expect(await get<{ files: string[] }>(bot, "/api/overlay/sounds")).toEqual({ files: [sound.name] });
+
+      // A design that uses the sound: setting another sound for the alert itself does not delete it.
+      const kinds = { follow: [{ sound: sound.name, media: { file: media.name, place: "tile" } }] };
+      const design = { id: "own-x", name: "Mine", look: "control-room", alerts: { kinds } };
+      const r = await bot.privateServer.inject({ method: "PATCH", url: "/api/settings/overlays", headers: local, payload: { designs: [design], design: "own-x" } });
+      expect(r.statusCode).toBe(200);
+      expect(bot.settings.get().overlays.designs[0]?.alerts.kinds.follow?.[0]).toMatchObject({ from: 0, sound: sound.name, media: { file: media.name, place: "tile" } });
+      const bad = { ...design, alerts: { kinds: { follow: [{ sound: "../../x.mp3" }] } } };
+      expect((await bot.privateServer.inject({ method: "PATCH", url: "/api/settings/overlays", headers: local, payload: { designs: [bad] } })).statusCode).toBe(400);
+
+      // The preview's samples: an amount picks the tier, a donation from the big amount is big.
+      await bot.privateServer.inject({ method: "PATCH", url: "/api/settings/donations", headers: local, payload: { bigFrom: 100 } });
+      expect(await get(bot, "/api/overlay/sample?type=donation&amount=150")).toMatchObject({ type: "donation", amount: 150, big: true, test: true });
+      expect(await get(bot, "/api/overlay/sample?type=donation&amount=20")).toMatchObject({ amount: 20, big: false });
+      expect(await get(bot, "/api/overlay/sample?type=raid&amount=300")).toMatchObject({ type: "raid", amount: 300 });
+      expect((await bot.privateServer.inject({ method: "GET", url: "/api/overlay/sample?type=dance", headers: local })).statusCode).toBe(400);
+      expect((await post(bot, "/api/overlay/test", { type: "gift", amount: 25 })).statusCode).toBe(200);
+      expect(bot.alerts.list()[0]).toMatchObject({ type: "gift", amount: 25 });
+    } finally {
+      for (const b of bots.splice(0)) await b.stop();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("makes alert sounds with the streamer's ElevenLabs key, keeps the last three takes and uses the one picked", async () => {
     const dir = mkdtempSync(join(tmpdir(), "sc-sounds-"));
     try {

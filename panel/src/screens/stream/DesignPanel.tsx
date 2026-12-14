@@ -3,6 +3,7 @@ import { api } from "../../api";
 import { Confirm, Help, Toggle } from "../../components";
 import { PANEL_HELP } from "../../help";
 import { useLive } from "../../store";
+import type { AlertTier } from "./AlertsEditor";
 import { showDraft } from "./Scaled";
 
 /** A design (src/overlays/designs.ts): every overlay page is drawn in the one in use. */
@@ -15,7 +16,7 @@ export interface Design {
   fonts: { text: string; numbers: string; labels: string };
   radius: number;
   border: number;
-  alerts: { place: string; size: number; motion: string; label: boolean; icon: boolean; countUp: boolean; effects?: boolean };
+  alerts: { place: string; size: number; motion: string; label: boolean; icon: boolean; countUp: boolean; effects?: boolean; kinds?: Partial<Record<string, AlertTier[]>> };
   words: Record<string, string>;
 }
 

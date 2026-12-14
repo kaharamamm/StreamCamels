@@ -1864,3 +1864,27 @@ and the frame had no options. What looked like missing sides was the shadow.
   own (Kaharamamm 4 px, was 6-7; the others none), none, or 1-12 px.
 - Owner approved the look from sample pictures (6 px frame, 4 px shadow). Tests: the OBS fit cases in
   `test/panel.test.ts`.
+
+## 2026-12-14: Alerts editor: each alert's own look and tiers by amount
+
+Owner: "Add all kind of controls over these alerts, scenes, etc. Make them as customizable as possible". He approved
+the design page (alerts editor, tiers, scene screens, share designs, shortcuts, sources in order); this is its first
+two pieces.
+
+- The Alerts section of Stream → Overlays is now an editor: the alert kinds on the left (a list on a phone), the
+  chosen kind's tiers, a live preview (the real alerts page, sent the design and a sample alert), and its settings:
+  on/off, small label, main line, second line ({name} {amount} {count} {message}), motion, place, time on screen,
+  size, colour, a picture or video (in the card, in the tile or over the whole screen) and a sound (StreamCamels' own,
+  uploaded, made with ElevenLabs, or none) with its volume. "Test in OBS" sends the tier's amount. It replaced the
+  old table of sounds; uploading and making sounds moved into it.
+- The looks belong to the design (`alerts.kinds`, up to 6 tiers per kind), so they travel with it; StreamCamels' own
+  design is copied first ("Copy and change"). An empty choice is the first tier's, then the design's (or the alert
+  time and volume at the top of the page).
+- Tiers: a higher tier plays from an amount (money in the streamer's currency, KICKs, gifted subs, raid viewers, sub
+  months, reward points) and changes only what it sets. The donation's "Big one" tier sits at the big amount under
+  Donations, so the old big donation keeps working and a converted donation that counts as big gets it.
+- Files: pictures and videos (png, jpg, gif, webp, mp4, webm, under 30 MB) in `alert-media`, sounds in the sound
+  library; a sound a design uses is not deleted when an alert's own sound changes. Unused files are not cleaned up
+  yet. A tier has no read-aloud setting: that stays on the Donations screen.
+- A picture over the whole screen fills it (cover), so it suits screen-shaped clips; a small square GIF is blown up.
+- Tests: `test/alertTiers.test.ts` (which tier plays), the editor's routes in `test/panel.test.ts`.

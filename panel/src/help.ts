@@ -28,7 +28,7 @@ export const SCREEN_HELP: Record<string, HelpEntry> = {
     body: [
       "Control OBS from here: go live, record, switch scenes, mute sources, and see the stream's health. Mark moment saves this moment to find it in the video later (Stats → Markers).",
       "Move sources (above the picture) lets you drag and resize sources like in OBS; changes show on stream at once.",
-      "Overlays has the alert, chat-box and goal-bar pages to put in OBS as Browser sources. OBS setup has every stream setting of OBS (where it streams, encoder, video, audio, network, recording) and a check that sets OBS up for Kick by itself.",
+      "Overlays has the alert, chat-box and goal-bar pages to put in OBS as Browser sources, and each alert's own look: its words, motion, place, colour, picture or video, sound, and bigger tiers for bigger amounts. OBS setup has every stream setting of OBS (where it streams, encoder, video, audio, network, recording) and a check that sets OBS up for Kick by itself.",
       "Needs OBS open with its WebSocket server on. StreamCamels turns the server on itself before it opens OBS, minimized to the tray, once when it starts; if you close OBS it stays closed until you press Open OBS (here, on Overview, in Settings → OBS or in the tray icon's menu). OBS opened before StreamCamels is found too: CamelBot reads its password from OBS.",
     ],
   },
@@ -819,11 +819,14 @@ export const PANEL_HELP: Record<string, HelpEntry> = {
       "Scenes made with Make the scene in OBS send the music through OBS, so it shows in OBS's audio mixer and you only hear it with monitoring on. A screen added to OBS by hand plays it through your speakers unless you tick Control audio via OBS in its properties.",
     ],
   },
-  alertSounds: {
-    title: "Alert sounds",
+  alertEditor: {
+    title: "Alerts",
     body: [
-      "Each alert plays StreamCamels' own sound until you change it. Upload uses a file of yours (mp3, wav, ogg, m4a or webm, under 5 MB). Make has ElevenLabs make one from your description with your ElevenLabs key (about 20 credits a take): listen to the takes and Use this keeps one. × goes back to StreamCamels' sound.",
-      "A big donation (past the amount set under Donations) has its own sound; without one of yours it plays your donation sound, or StreamCamels' big one.",
+      "Each alert has its own look in the design in use: pick it on the left (or in the list on a phone) and change it on the right. The preview plays every change; Test in OBS sends it to your stream's alerts. StreamCamels' own design can't be changed: Copy and change makes it yours.",
+      "Tiers: Add tier makes a bigger look from an amount (money for donations, KICKs, gifted subs, raid viewers, sub months, reward points). The highest tier an alert reaches plays, and it changes only what you set in it; the rest stays as in the first tier. A donation's Big one starts at the big amount under Donations.",
+      "Words: the small label, the main line and the second line, empty for StreamCamels' own in the chat language. {name}, {amount}, {count} and {message} are filled in. Comes in with, Place, On screen, Size and Colour start as the design's (or the alert time at the top of this page).",
+      "Picture or video: a png, jpg, gif, webp, mp4 or webm under 30 MB, shown at the top of the card, in its tile, or over the whole screen. A video plays at the alert's volume. Sound: StreamCamels' sounds, one you upload, one made with ElevenLabs (Make, with your key), or none.",
+      "Reset puts the alert back to the design's own; your uploaded files stay.",
     ],
   },
   designs: {

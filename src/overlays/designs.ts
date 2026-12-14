@@ -20,6 +20,44 @@ export const SCENE_ROOMS = ["plain", "noir"] as const;
 export const ALERT_PLACES = ["top", "top-left", "top-right", "center", "bottom", "bottom-left", "bottom-right"] as const;
 /** How an alert comes in and leaves; the last six came with the owner's Iron logo designs (12 Dec 2026). */
 export const ALERT_MOTIONS = ["drop", "pop", "slide", "fade", "slam", "shutter", "slice", "clank", "stamp", "build"] as const;
+/** Where an alert's own picture or video shows: at the top of the card, in its tile, or over the whole screen. */
+export const ALERT_MEDIA_PLACES = ["card", "tile", "screen"] as const;
+export const ALERT_KINDS = ["follow", "sub", "gift", "kicks", "raid", "reward", "donation"] as const;
+/** An alert's picture or video in the media folder (src/panel/overlays.ts /alert-media). */
+export const MEDIA_FILE = /^media-\d+\.(png|jpe?g|gif|webp|mp4|webm)$/;
+/** A sound: none, one of StreamCamels' own (builtin:follow…), or a file in the sounds folder. */
+export const ALERT_SOUND = /^(none|builtin:[a-z_]{1,20}|[a-z_]+-\d+\.(mp3|wav|ogg|m4a|webm))$/;
+
+/**
+ * One look of an alert (owner, 14 Dec 2026: "as customizable as possible"). The first tier of a kind is how it always
+ * looks; a higher tier plays when the alert's number reaches `from` (donation worth in the streamer's currency, KICKs,
+ * gifts, raid viewers, sub months, reward cost) and changes only what it sets: null means the tier below's, and the
+ * first tier's null means the design's own. The donation tier marked `big` starts at Donations → big amount.
+ */
+export const alertTierSchema = z.object({
+  from: z.number().min(0).max(1_000_000_000).default(0),
+  big: z.boolean().default(false),
+  /** The small label (NEW FOLLOWER). */
+  label: z.string().trim().max(60).nullable().default(null),
+  /** The main line; {name}, {amount}, {count} and {message} are filled in. */
+  title: z.string().trim().max(120).nullable().default(null),
+  /** The line under it. */
+  line: z.string().trim().max(200).nullable().default(null),
+  motion: z.enum(ALERT_MOTIONS).nullable().default(null),
+  place: z.enum(ALERT_PLACES).nullable().default(null),
+  size: z.number().min(0.6).max(1.6).nullable().default(null),
+  /** Seconds on screen (null: the Overlays page's alert time). */
+  seconds: z.number().int().min(1).max(60).nullable().default(null),
+  /** The tile, label and amount colour: the design's for this kind, its main or money colour, or the streamer's. */
+  color: z.enum(["accent", "money", "custom"]).nullable().default(null),
+  customColor: color.default("#ffffff"),
+  media: z.object({ file: z.string().regex(MEDIA_FILE), place: z.enum(ALERT_MEDIA_PLACES).default("card") }).nullable().default(null),
+  sound: z.string().regex(ALERT_SOUND).nullable().default(null),
+  /** 0 to 1; null: the Overlays page's volume. */
+  volume: z.number().min(0).max(1).nullable().default(null),
+});
+export type AlertTier = z.infer<typeof alertTierSchema>;
+const tiers = z.array(alertTierSchema).max(6).optional();
 
 export const designSchema = z.object({
   id: z.string().regex(/^[a-z0-9-]{1,40}$/),
@@ -68,6 +106,8 @@ export const designSchema = z.object({
       countUp: z.boolean().default(true),
       /** Kaharamamm look: gift boxes, lira notes and the Kick coin around the card. */
       effects: z.boolean().default(true),
+      /** Each kind's own looks (alertTierSchema); a kind with none looks like the design. */
+      kinds: z.object(Object.fromEntries(ALERT_KINDS.map((k) => [k, tiers])) as Record<(typeof ALERT_KINDS)[number], typeof tiers>).prefault({}),
     })
     .prefault({}),
   /** Overlay words that replace the chat-language ones (overlay.* keys, {n} and the like kept). */

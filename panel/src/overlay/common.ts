@@ -1,6 +1,9 @@
 import { capsLang } from "./capitals";
 import { chatParts } from "../emotes";
 import { FONT_STACKS } from "./fonts";
+import type { AlertTier } from "./tiers";
+
+export type { AlertTier };
 
 /** Shared by the overlay pages (OBS browser sources): live feed, settings, icons, sounds, Kick emotes. */
 export type AlertType = "follow" | "sub" | "gift" | "kicks" | "raid" | "reward" | "donation";
@@ -50,10 +53,11 @@ export interface Design {
   fonts: { text: string; numbers: string; labels: string };
   radius: number;
   border: number;
-  alerts: { place: string; size: number; motion: string; label: boolean; icon: boolean; countUp: boolean; effects?: boolean };
+  alerts: { place: string; size: number; motion: string; label: boolean; icon: boolean; countUp: boolean; effects?: boolean; kinds?: Partial<Record<AlertType, AlertTier[]>> };
   words: Record<string, string>;
 }
 
+/** One look of an alert kind (src/overlays/designs.ts alertTierSchema): null is the tier below's, then the design's. */
 let active: Design | null = null;
 /** The design the page is drawn in (null until the server sends one: StreamCamels' own then). */
 export function design(): Design | null {
@@ -391,14 +395,24 @@ const CHIMES: Record<AlertType, number[]> = {
  * The alert's sound: the streamer's own upload, else StreamCamels' own (made with ElevenLabs, 12 Dec 2026; a big
  * donation has its own sting), else the chime.
  */
-export function playSound(type: AlertType, cfg: OverlayConfig, big = false): void {
+export function playSound(type: AlertType, cfg: OverlayConfig, big = false, tier?: { sound: string | null; volume: number | null }): void {
+  const volume = tier?.volume ?? cfg.volume;
+  // An alert tier's own sound: none, one of StreamCamels' own, or the streamer's file.
+  if (tier?.sound) {
+    if (tier.sound === "none") return;
+    const url = tier.sound.startsWith("builtin:") ? `/alert-sounds/${tier.sound.slice(8)}.mp3` : `/overlay-sounds/${encodeURIComponent(tier.sound)}`;
+    const a = new Audio(url);
+    a.volume = volume;
+    void a.play().catch(() => chime(type, { ...cfg, volume }));
+    return;
+  }
   // A big donation: its own sound, else the donation's own, else StreamCamels' big sting.
   const bigOne = type === "donation" && big;
   const file = bigOne ? (cfg.sounds.donation_big ?? cfg.sounds.donation) : cfg.sounds[type];
   const own = `/alert-sounds/${bigOne ? "donation_big" : type}.mp3`;
   const play = (url: string, fallback: () => void) => {
     const a = new Audio(url);
-    a.volume = cfg.volume;
+    a.volume = volume;
     // A missing or broken file fails with an error event (or a rejected play): try the next one.
     let done = false;
     const next = () => {
@@ -409,7 +423,7 @@ export function playSound(type: AlertType, cfg: OverlayConfig, big = false): voi
     a.addEventListener("error", next, { once: true });
     void a.play().catch(next);
   };
-  const ownThenChime = () => play(own, () => chime(type, cfg));
+  const ownThenChime = () => play(own, () => chime(type, { ...cfg, volume }));
   if (file) play(`/overlay-sounds/${encodeURIComponent(file)}`, ownThenChime);
   else ownThenChime();
 }

@@ -5299,3 +5299,86 @@ details.design-group > summary {
     order: 1;
   }
 }
+
+/* Alerts editor (Stream → Overlays): the kinds on the left, the chosen kind's tiers and settings on the right. */
+.alert-editor {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 16px;
+}
+.alert-kinds {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.alert-kinds button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-2);
+  text-align: left;
+  cursor: pointer;
+}
+.alert-kinds button:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+.alert-kinds button[aria-pressed="true"] {
+  background: var(--raised);
+  color: var(--text);
+  box-shadow: inset 2px 0 0 var(--green);
+}
+.alert-kinds svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.alert-kinds small {
+  margin-left: auto;
+  font: 500 11px var(--mono);
+  color: var(--faint);
+}
+.alert-fields {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.alert-fields:disabled {
+  opacity: 0.55;
+}
+.alert-editor-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+/* Wide screens: the preview beside the settings, staying in view while they scroll. */
+@media (min-width: 1500px) {
+  .alert-editor-body {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  }
+  .alert-editor-preview {
+    position: sticky;
+    top: 12px;
+  }
+}
+.alert-notice {
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--rail);
+}
+@media (max-width: 760px) {
+  .alert-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

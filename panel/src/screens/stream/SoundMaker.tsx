@@ -24,7 +24,8 @@ const MUSIC_LENGTHS = [30, 60, 90, 120];
  * "Make with ElevenLabs" for one alert sound: describe it, make a take with the streamer's own ElevenLabs key, listen,
  * and use the one they like. Takes wait on the server (the last three) until one is used.
  */
-export function SoundMaker({ type, label, onClose }: { type: string; label: string; onClose: () => void }) {
+/** onUse: the take is kept in the sound library and handed back (an alert tier's sound), not made the alert's own. */
+export function SoundMaker({ type, label, onClose, onUse }: { type: string; label: string; onClose: () => void; onUse?: (name: string) => void }) {
   const { notify } = useLive();
   const music = type.startsWith("scene_");
   const [prompt, setPrompt] = useState(SUGGEST[type]?.[0] ?? "");
@@ -45,8 +46,9 @@ export function SoundMaker({ type, label, onClose }: { type: string; label: stri
   };
   const use = async (name: string) => {
     try {
-      await api("/api/overlay/sound/use", { method: "POST", body: { type, name } });
+      const r = await api<{ name: string }>("/api/overlay/sound/use", { method: "POST", body: { type, name, keep: Boolean(onUse) } });
       notify(music ? `New music for ${label} saved` : `New sound for ${label} saved`);
+      onUse?.(r.name);
       onClose();
     } catch (err) {
       notify((err as Error).message, true);

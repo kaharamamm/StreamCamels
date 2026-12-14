@@ -1,5 +1,5 @@
 import { createReadStream, existsSync, mkdirSync, readdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
-import { extname, join } from "node:path";
+import { dirname, extname, join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import type { ActivityLog } from "../core/activity.js";
 import type { ChatLog } from "../core/chatLog.js";
@@ -9,7 +9,8 @@ import { EN } from "../i18n/en.js";
 import { chatLang, t, type LineKey } from "../i18n/i18n.js";
 import { ALERT_TYPES, AlertCenter, type AlertType } from "../overlays/alerts.js";
 import { cameraFrameSize } from "../overlays/cameraFrame.js";
-import { activeDesign } from "../overlays/designs.js";
+import { activeDesign, MEDIA_FILE } from "../overlays/designs.js";
+import { money } from "../util/money.js";
 import { NO_PACK, type DesignPack } from "../overlays/designPack.js";
 import type { SettingsStore } from "../settings/settings.js";
 import type { PanelHub } from "./hub.js";
@@ -62,6 +63,33 @@ const DRAFT = /^draft-([a-z_]+)-(\d+)\.mp3$/;
 const SFX_MODEL = "eleven_text_to_sound_v3";
 /** ElevenLabs' music model (about 450 credits for 30 s); v1 is retired on 31 Jan 2027. */
 const MUSIC_MODEL = "music_v2_5";
+/** An alert tier's picture or video: what it may be and how big. */
+const MEDIA_TYPES: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".mp4": "video/mp4", ".webm": "video/webm" };
+const MAX_MEDIA_BYTES = 30 * 1024 * 1024;
+
+/** Every sound and picture the streamer's designs use (a sound still in use is never deleted with an alert's old one). */
+function designFiles(settings: SettingsStore): Set<string> {
+  const used = new Set<string>();
+  for (const d of settings.get().overlays.designs)
+    for (const list of Object.values(d.alerts.kinds))
+      for (const t of list ?? []) {
+        if (t.sound) used.add(t.sound);
+        if (t.media) used.add(t.media.file);
+      }
+  return used;
+}
+
+/** A test alert: StreamCamels' sample of the kind, at an amount when one is given (a tier's), else its usual one. */
+function testAlert(type: AlertType, s: ReturnType<SettingsStore["get"]>, big: boolean, amount: number | null) {
+  const bigFrom = Math.max(1, s.donations.bigFrom);
+  if (amount === null || type === "follow") return AlertCenter.sample(type, s.bot.currency, type === "donation" && big ? bigFrom : 0);
+  const n = Math.max(1, Math.round(amount * 100) / 100);
+  if (type === "donation") {
+    const isBig = big || n >= bigFrom;
+    return { ...AlertCenter.sample(type, s.bot.currency, isBig ? bigFrom : 0), amount: n, title: money(n, s.bot.currency), big: isBig };
+  }
+  return { ...AlertCenter.sample(type, s.bot.currency), amount: Math.round(n) };
+}
 
 
 const SOUND_TYPES: Record<string, string> = { ".mp3": "audio/mpeg", ".wav": "audio/wav", ".ogg": "audio/ogg", ".m4a": "audio/mp4", ".webm": "audio/webm" };
@@ -148,13 +176,20 @@ export function registerOverlays(app: FastifyInstance, d: OverlayDeps): void {
     },
   }));
 
-  app.post<{ Body: { type?: string; big?: boolean } }>("/api/overlay/test", async (req, reply) => {
+  app.post<{ Body: { type?: string; big?: boolean; amount?: number } }>("/api/overlay/test", async (req, reply) => {
     const type = req.body?.type as AlertType;
     if (!ALERT_TYPES.includes(type)) return reply.code(400).send({ error: "Unknown alert type" });
-    const s = d.settings.get();
-    const sample = AlertCenter.sample(type, s.bot.currency, type === "donation" && req.body?.big ? Math.max(1, s.donations.bigFrom) : 0);
-    const a = d.alerts.push({ ...sample, test: true });
+    const amount = Number.isFinite(Number(req.body?.amount)) && req.body?.amount !== undefined ? Number(req.body.amount) : null;
+    const a = d.alerts.push({ ...testAlert(type, d.settings.get(), Boolean(req.body?.big), amount), test: true });
     return a ? { ok: true } : reply.code(409).send({ error: "That alert is switched off." });
+  });
+
+  // The alerts editor's own preview: the sample it plays in its page only (nothing goes to OBS).
+  app.get<{ Querystring: { type?: string; amount?: string; big?: string } }>("/api/overlay/sample", async (req, reply) => {
+    const type = req.query.type as AlertType;
+    if (!ALERT_TYPES.includes(type)) return reply.code(400).send({ error: "Unknown alert type" });
+    const amount = req.query.amount !== undefined && req.query.amount !== "" && Number.isFinite(Number(req.query.amount)) ? Number(req.query.amount) : null;
+    return { ...testAlert(type, d.settings.get(), req.query.big === "1", amount), id: Date.now(), at: Date.now(), test: true };
   });
 
   // Kick's public API has no raid event, so the patron plays it from here.
@@ -199,8 +234,41 @@ export function registerOverlays(app: FastifyInstance, d: OverlayDeps): void {
     if (name) sounds[type] = name;
     else delete sounds[type];
     d.settings.update("overlays", { sounds });
-    if (old && old !== name && OWN_SOUND.test(old) && existsSync(join(d.soundsDir, old))) unlinkSync(join(d.soundsDir, old));
+    if (old && old !== name && OWN_SOUND.test(old) && !designFiles(d.settings).has(old) && existsSync(join(d.soundsDir, old))) unlinkSync(join(d.soundsDir, old));
   }
+
+  // The alerts editor's own sounds and pictures: kept in a library, picked per tier.
+  app.get("/api/overlay/sounds", async () => ({
+    files: existsSync(d.soundsDir) ? readdirSync(d.soundsDir).filter((f) => OWN_SOUND.test(f) && !f.startsWith("scene_") && SOUND_TYPES[extname(f).toLowerCase()]).sort() : [],
+  }));
+  app.post<{ Body: { fileName?: string; data?: string } }>("/api/overlay/library-sound", { bodyLimit: 8 * 1024 * 1024 }, async (req, reply) => {
+    const ext = extname(String(req.body?.fileName ?? "")).toLowerCase();
+    if (!SOUND_TYPES[ext]) return reply.code(400).send({ error: "Use an mp3, wav, ogg, m4a or webm file." });
+    const bytes = Buffer.from(String(req.body?.data ?? ""), "base64");
+    if (!bytes.length || bytes.length > MAX_SOUND_BYTES) return reply.code(400).send({ error: "The file must be under 5 MB." });
+    const name = `sound-${Date.now()}${ext}`;
+    mkdirSync(d.soundsDir, { recursive: true });
+    writeFileSync(join(d.soundsDir, name), bytes);
+    d.activity.add("system", "New alert sound uploaded from the panel");
+    return { ok: true, name };
+  });
+  const mediaDir = join(dirname(d.soundsDir), "alert-media");
+  app.post<{ Body: { fileName?: string; data?: string } }>("/api/overlay/media", { bodyLimit: Math.ceil(MAX_MEDIA_BYTES * 1.4) }, async (req, reply) => {
+    const ext = extname(String(req.body?.fileName ?? "")).toLowerCase();
+    if (!MEDIA_TYPES[ext]) return reply.code(400).send({ error: "Use a png, jpg, gif, webp, mp4 or webm file." });
+    const bytes = Buffer.from(String(req.body?.data ?? ""), "base64");
+    if (!bytes.length || bytes.length > MAX_MEDIA_BYTES) return reply.code(400).send({ error: "The file must be under 30 MB." });
+    const name = `media-${Date.now()}${ext === ".jpeg" ? ".jpg" : ext}`;
+    mkdirSync(mediaDir, { recursive: true });
+    writeFileSync(join(mediaDir, name), bytes);
+    d.activity.add("system", "New alert picture or video uploaded from the panel");
+    return { ok: true, name };
+  });
+  app.get<{ Params: { file: string } }>("/alert-media/:file", async (req, reply) => {
+    const file = req.params.file;
+    if (!MEDIA_FILE.test(file) || !existsSync(join(mediaDir, file))) return reply.code(404).send();
+    return reply.type(MEDIA_TYPES[extname(file).toLowerCase()]!).header("cache-control", "public, max-age=31536000, immutable").send(createReadStream(join(mediaDir, file)));
+  });
 
   // "Make with ElevenLabs": one take from the streamer's own description, with their own key. It waits as a draft
   // (playable in the panel) until "Use this"; the last three drafts of each sound are kept.
@@ -250,10 +318,17 @@ export function registerOverlays(app: FastifyInstance, d: OverlayDeps): void {
     return { ok: true, name, credits };
   });
 
-  app.post<{ Body: { type?: string; name?: string } }>("/api/overlay/sound/use", async (req, reply) => {
+  app.post<{ Body: { type?: string; name?: string; keep?: boolean } }>("/api/overlay/sound/use", async (req, reply) => {
     const type = String(req.body?.type ?? "");
     const m = DRAFT.exec(String(req.body?.name ?? ""));
     if (!SOUND_KEYS.includes(type) || !m || m[1] !== type || !existsSync(join(d.soundsDir, m[0]))) return reply.code(404).send({ error: "That take is gone; make a new one." });
+    // For an alert tier: kept in the library, the alert's own sound stays.
+    if (req.body?.keep) {
+      const kept = `sound-${m[2]}.mp3`;
+      renameSync(join(d.soundsDir, m[0]), join(d.soundsDir, kept));
+      d.activity.add("system", "New alert sound from ElevenLabs");
+      return { ok: true, name: kept };
+    }
     const name = `${type}-${m[2]}.mp3`;
     renameSync(join(d.soundsDir, m[0]), join(d.soundsDir, name));
     useSound(type, name);

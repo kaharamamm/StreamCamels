@@ -1,6 +1,78 @@
 import "./fonts";
 import "./overlay.css";
 import { caps, capsWord, design, connect, el, icon, loadYouTube, messageNodes, playSound, reportSound, say, YT_ENDED, YT_PLAYING, type Alert, type AlertType, type OverlayConfig, type SoundCue, type YtPlayer } from "./common";
+import { lookFor, type Look } from "./tiers";
+
+/** A tier's own words with {name}, {amount}, {count} and {message} filled in (the amount counts up like the card's). */
+function fillWords(tpl: string, a: Alert, amount: string): Array<string | Node> {
+  const out: Array<string | Node> = [];
+  for (const part of tpl.split(/(\{name\}|\{amount\}|\{count\}|\{message\})/)) {
+    if (part === "{name}") out.push(el("b", "", a.who));
+    else if (part === "{amount}") {
+      if (!amount) continue;
+      const s = el("span", "amt");
+      if (design()?.alerts.countUp !== false) countUp(s, amount);
+      else s.textContent = amount;
+      out.push(s);
+    } else if (part === "{count}") out.push(a.amount === null ? "" : a.amount.toLocaleString(cfg?.lang));
+    else if (part === "{message}") out.push(...messageNodes(a.message ?? ""));
+    else if (part) out.push(part);
+  }
+  return out;
+}
+
+/** Black or white, whichever reads on a colour. */
+function onColour(hex: string): string {
+  const n = parseInt(hex.slice(1), 16);
+  const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return lum > 0.55 ? "#0b0b0b" : "#ffffff";
+}
+
+/** A tier's colour on its card: the tile, label and amount (both the main and money colours, so any kind takes it). */
+function paint(card: HTMLElement, look: Look): void {
+  const d = design();
+  if (!look.color || !d) return;
+  const c = look.color === "accent" ? d.colors.accent : look.color === "money" ? d.colors.money : look.customColor;
+  const on = look.color === "accent" ? d.colors.onAccent : look.color === "money" ? d.colors.onMoney : onColour(c);
+  for (const k of ["--sc-accent", "--sc-money"]) card.style.setProperty(k, c);
+  for (const k of ["--sc-on-accent", "--sc-on-money"]) card.style.setProperty(k, on);
+}
+
+/** A tier's picture or video; a video loops while the alert shows, at the alert's volume (silent in the panel). */
+function media(file: string, look: Look, className: string): HTMLElement {
+  const url = `/alert-media/${encodeURIComponent(file)}`;
+  if (/\.(mp4|webm)$/.test(file)) {
+    const v = document.createElement("video");
+    v.className = className;
+    v.src = url;
+    v.loop = true;
+    v.playsInline = true;
+    v.muted = preview;
+    v.volume = look.volume ?? cfg?.volume ?? 0.7;
+    // OBS lets pages play sound; a browser that does not gets the picture without it.
+    void v.play().catch(() => {
+      v.muted = true;
+      void v.play().catch(() => undefined);
+    });
+    return v;
+  }
+  const img = document.createElement("img");
+  img.className = className;
+  img.src = url;
+  img.alt = "";
+  return img;
+}
+
+/** Where the card shows, how it moves and its size, for this alert only (one card plays at a time). */
+let motionNow: string | null = null;
+function stageLook(look: Look | null): void {
+  const d = design();
+  const r = document.documentElement;
+  r.dataset.place = look?.place ?? d?.alerts.place ?? "top";
+  r.dataset.motion = look?.motion ?? d?.alerts.motion ?? "drop";
+  r.style.setProperty("--sc-scale", String(look?.size ?? d?.alerts.size ?? 1));
+  motionNow = look?.motion ?? null;
+}
 
 /** In the chat language (the server sends the words): the viewers read it. */
 function words(a: Alert): { verb: string; amount: string; sub: string } {
@@ -74,7 +146,7 @@ function countUp(node: HTMLElement, text: string): void {
 
 /** How long the design's motion takes to land the card and to take it away, in ms. */
 function motionMs(): { land: number; out: number } {
-  const m = design()?.alerts.motion;
+  const m = motionNow ?? design()?.alerts.motion;
   if (design()?.look === "kaharamamm") {
     // The Kaharamamm card arrives in parts (shadow, plate, Kaharamamm, each line), so it lands later and leaves in parts.
     const KH: Record<string, { land: number; out: number }> = {
@@ -101,27 +173,35 @@ function motionMs(): { land: number; out: number } {
 /** Money (KICKs, donations) gets an amber tile; follows, subs, gifts, raids and rewards stay Kick green. */
 const MONEY = new Set(["kicks", "donation"]);
 
-function controlRoom(a: Alert, seconds: number): HTMLElement {
+function controlRoom(a: Alert, seconds: number, look: Look): HTMLElement {
   const w = words(a);
   const big = Boolean(a.big);
   const card = el("div", `alert cr ${a.type}${MONEY.has(a.type) ? " money" : ""}${big ? " big" : ""}`);
   if (big) card.append(el("div", "cr-top"));
+  if (look.media?.place === "card") {
+    const top = el("div", "al-media");
+    top.append(media(look.media.file, look, ""));
+    card.append(top);
+  }
   const body = el("div", "cr-body");
-  const tile = el("span", "cr-icon");
-  tile.append(icon(a.type, big ? 50 : 34));
+  const tile = el("span", `cr-icon${look.media?.place === "tile" ? " has-media" : ""}`);
+  tile.append(look.media?.place === "tile" ? media(look.media.file, look, "") : icon(a.type, big ? 50 : 34));
   const text = el("div", "cr-text");
-  text.append(el("span", "cr-label", say(cfg, big ? "overlay.donation.big" : `overlay.${a.type}.label`)));
+  text.append(el("span", "cr-label", look.label ?? say(cfg, big ? "overlay.donation.big" : `overlay.${a.type}.label`)));
   const line = el("div", "cr-line");
-  line.append(el("b", "", a.who), " ", el("span", "verb", w.verb));
+  if (look.title) line.append(...fillWords(look.title, a, w.amount));
+  else line.append(el("b", "", a.who), " ", el("span", "verb", w.verb));
   text.append(line);
-  if (w.amount) {
+  if (look.line) text.append(el("div", "cr-sub"));
+  if (look.line) text.lastElementChild?.append(...fillWords(look.line, a, w.amount));
+  if (w.amount && !look.title) {
     const amt = el("span", big ? "cr-big-amt" : "amt");
     if (design()?.alerts.countUp !== false) countUp(amt, w.amount);
     else amt.textContent = w.amount;
     if (big) text.append(amt);
     else line.append(" ", amt);
   }
-  if (w.sub) text.append(a.message ? quoted(el("div", "cr-sub quote"), a.message) : el("div", "cr-sub", w.sub));
+  if (w.sub && !look.line) text.append(a.message ? quoted(el("div", "cr-sub quote"), a.message) : el("div", "cr-sub", w.sub));
   body.append(tile, text);
   const bar = el("div", "cr-bar");
   const fill = el("span");
@@ -182,7 +262,7 @@ function rain(box: HTMLElement, count: number, make: (i: number) => HTMLElement,
   }
 }
 
-function kaharamamm(a: Alert): HTMLElement {
+function kaharamamm(a: Alert, look: Look): HTMLElement {
   const n = a.amount ?? 0;
   const d = design();
   const w = (key: string, vars?: Record<string, string | number>) => say(cfg, key, vars);
@@ -201,7 +281,8 @@ function kaharamamm(a: Alert): HTMLElement {
   const name = el("span", "kh-n", a.who);
   if (a.type === "donation") caps(name, cfg?.lang);
   else if (!a.test && a.who !== cfg?.lines["thanks.anonymous"]) name.lang = "en";
-  plate.append(el("span", "kh-k", size === "big" ? w("overlay.donation.big") : w(`overlay.${a.type}.label`)), name);
+  if (look.title) name.replaceChildren(...fillWords(look.title, a, words(a).amount));
+  plate.append(el("span", "kh-k", look.label ?? (size === "big" ? w("overlay.donation.big") : w(`overlay.${a.type}.label`))), name);
 
   // The value: a big number and its unit, or one line when there is no number (a follow, a first sub, a reward).
   let big = "";
@@ -247,9 +328,18 @@ function kaharamamm(a: Alert): HTMLElement {
     plate.append(v);
   }
   const msg = a.message ?? (a.type === "donation" && a.source ? w("overlay.donation.via", { source: a.source }) : "");
-  if (msg) {
+  if (look.line) {
+    const box = el("div", "kh-msg");
+    box.append(...fillWords(look.line, a, words(a).amount));
+    plate.append(box);
+  } else if (msg) {
     const box = el("div", `kh-msg${msg.length > 70 ? " long" : ""}`);
     plate.append(a.message ? quoted(box, a.message) : Object.assign(box, { textContent: msg }));
+  }
+  if (look.media && look.media.place !== "screen") {
+    const top = el("div", "al-media kh-media");
+    top.append(media(look.media.file, look, ""));
+    wrap.append(top);
   }
   card.append(fx, el("div", "kh-sh"), plate);
 
@@ -286,18 +376,27 @@ function kaharamamm(a: Alert): HTMLElement {
 
 let cfg: OverlayConfig | undefined;
 const queue: Alert[] = [];
-let current: { el: HTMLElement; timer: ReturnType<typeof setTimeout> } | undefined;
+let current: { el: HTMLElement; screen: HTMLElement | null; look: Look; timer: ReturnType<typeof setTimeout> } | undefined;
 const stage = document.getElementById("stage") as HTMLElement;
 
 function next(): void {
   if (current || !cfg || !queue.length) return;
   const a = queue.shift() as Alert;
-  // A big donation stays a little longer.
-  const seconds = cfg.alertSeconds + (a.big ? 3 : 0);
-  const card = design()?.look === "kaharamamm" ? kaharamamm(a) : controlRoom(a, seconds);
+  const look = lookFor(a, design()?.alerts.kinds, cfg.bigFrom ?? 0);
+  // A big donation stays a little longer, unless its tier says how long.
+  const seconds = look.seconds ?? cfg.alertSeconds + (a.big ? 3 : 0);
+  stageLook(look);
+  const card = design()?.look === "kaharamamm" ? kaharamamm(a, look) : controlRoom(a, seconds, look);
+  paint(card, look);
+  let screen: HTMLElement | null = null;
+  if (look.media?.place === "screen") {
+    screen = el("div", "al-screen");
+    screen.append(media(look.media.file, look, ""));
+    stage.append(screen);
+  }
   stage.append(card);
-  playSound(a.type, cfg, a.big);
-  current = { el: card, timer: setTimeout(finish, seconds * 1000) };
+  playSound(a.type, cfg, a.big, look);
+  current = { el: card, screen, look, timer: setTimeout(finish, seconds * 1000) };
 }
 
 function finish(): void {
@@ -306,9 +405,14 @@ function finish(): void {
   const shown = current;
   clearTimeout(shown.timer);
   shown.el.classList.add("out");
+  shown.screen?.classList.add("out");
   setTimeout(() => {
     shown.el.remove();
-    if (current === shown) current = undefined;
+    shown.screen?.remove();
+    if (current === shown) {
+      current = undefined;
+      stageLook(null);
+    }
     setTimeout(next, 400);
   }, motionMs().out);
 }
@@ -484,9 +588,31 @@ if (!preview) {
   setInterval(() => reportSound("ready"), 10_000);
 }
 
+// The panel's alerts editor plays its samples in its own preview, and clears it to play a changed one at once.
+if (preview)
+  window.addEventListener("message", (e: MessageEvent<{ scAlert?: Alert; scClear?: boolean }>) => {
+    if (e.origin !== location.origin || !e.data) return;
+    if (e.data.scClear) {
+      queue.length = 0;
+      if (current) {
+        clearTimeout(current.timer);
+        current.el.remove();
+        current.screen?.remove();
+        current = undefined;
+        stageLook(null);
+      }
+    }
+    if (e.data.scAlert) {
+      queue.push(e.data.scAlert);
+      next();
+    }
+  });
+
 connect({
   settings: (c) => {
     cfg = c;
+    // A new design mid-card puts the page back to its own place and motion: the card keeps its tier's.
+    if (current) stageLook(current.look);
     next();
   },
   alert: (a) => {

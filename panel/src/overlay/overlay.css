@@ -463,6 +463,68 @@ body {
   background: var(--sc-accent);
   color: var(--sc-on-accent);
 }
+/* An alert tier's own picture or video (src/overlays/designs.ts alertTierSchema media): at the top of the card, in
+   its tile, or over the whole screen behind the card. */
+.al-media {
+  display: flex;
+  justify-content: center;
+  padding: 18px 18px 0;
+}
+.al-media :is(img, video) {
+  display: block;
+  max-width: 100%;
+  max-height: 260px;
+  border-radius: max(0px, calc(var(--sc-radius) - 4px));
+}
+.cr-icon.has-media {
+  overflow: hidden;
+  background: none;
+}
+.cr-icon.has-media :is(img, video) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.al-screen {
+  position: fixed;
+  inset: 0;
+  animation: alScreenIn 0.4s ease-out both;
+}
+.al-screen :is(img, video) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.al-screen.out {
+  animation: alScreenOut 0.4s ease-in both;
+}
+@keyframes alScreenIn {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes alScreenOut {
+  to {
+    opacity: 0;
+  }
+}
+/* Kaharamamm's card has his picture above it: the tier's picture sits at its left, over the plate. */
+.al-media.kh-media {
+  position: absolute;
+  left: 40px;
+  top: 0;
+  padding: 0;
+}
+.al-media.kh-media :is(img, video) {
+  max-height: 180px;
+  max-width: 320px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .al-screen,
+  .al-screen.out {
+    animation: none;
+  }
+}
 .cr-text {
   display: flex;
   flex-direction: column;

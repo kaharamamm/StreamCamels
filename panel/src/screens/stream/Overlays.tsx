@@ -1,38 +1,22 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api, type ObsSnapshot } from "../../api";
-import { Help, Toggle, cols, useSentSlider } from "../../components";
-import { PANEL_HELP } from "../../help";
+import { useSentSlider } from "../../components";
 import { useLive } from "../../store";
 import { GoalPanel } from "./GoalPanel";
+import { AlertsEditor } from "./AlertsEditor";
 import { CameraPanel } from "./CameraPanel";
 import { DesignPanel } from "./DesignPanel";
 import { Scaled } from "./Scaled";
 import { ScenePanel } from "./ScenePanel";
-import { SoundMaker } from "./SoundMaker";
 
-type AlertType = "follow" | "sub" | "gift" | "kicks" | "raid" | "reward" | "donation";
-/** Each alert, and the big donation (its own sound; on and off with donations). */
-type SoundKey = AlertType | "donation_big";
-const TYPES: Array<[SoundKey, string]> = [
-  ["follow", "Follow"],
-  ["sub", "Sub (new or renewed)"],
-  ["gift", "Gifted subs"],
-  ["kicks", "KICKs"],
-  ["raid", "Raid"],
-  ["reward", "Channel-point reward"],
-  ["donation", "Donation"],
-  ["donation_big", "Big donation"],
-];
 
 /** Alerts and chat box on stream: look, sounds, tests, raid, and putting them into OBS. */
 export function Overlays({ obs }: { obs: ObsSnapshot | null }) {
   const { settings, notify } = useLive();
   const o = settings?.overlays;
   const [urls, setUrls] = useState<{ alerts: string; chat: string; goal: string; camera: string } | null>(null);
-  const [making, setMaking] = useState<SoundKey | null>(null);
   const [raider, setRaider] = useState("");
   const [viewers, setViewers] = useState("");
-  const files = useRef<Partial<Record<SoundKey, HTMLInputElement | null>>>({});
 
   const load = useCallback(() => {
     api<{ urls: { alerts: string; chat: string; goal: string; camera: string } }>("/api/overlay/alerts")
@@ -68,16 +52,6 @@ export function Overlays({ obs }: { obs: ObsSnapshot | null }) {
       notify((err as Error).message, true);
     }
   };
-  const upload = (type: SoundKey, file: File) => {
-    if (file.size > 5 * 1024 * 1024) return notify("The file must be under 5 MB", true);
-    const reader = new FileReader();
-    reader.onload = () => {
-      const data = String(reader.result).split(",")[1] ?? "";
-      void post("/api/overlay/sound", { type, fileName: file.name, data }, `New ${type} sound saved`);
-    };
-    reader.readAsDataURL(file);
-  };
-
   const inScene = new Set(obs?.sources.map((s) => s.name) ?? []);
 
   return (
@@ -132,61 +106,7 @@ export function Overlays({ obs }: { obs: ObsSnapshot | null }) {
 
         <DesignPanel onTest={(which) => void testAlerts(which)} />
 
-        <section className="panel" aria-label="Alerts">
-          <div className="table-head" style={cols("minmax(0,1.2fr) 70px minmax(0,1.4fr) auto", "minmax(0,1fr) 56px auto")}>
-            <span>Alert</span>
-            <span>On</span>
-            <span className="wide-only">
-              Sound <Help entry={PANEL_HELP.alertSounds} />
-            </span>
-            <span />
-          </div>
-          {TYPES.map(([type, label]) => {
-            const alert: AlertType = type === "donation_big" ? "donation" : type;
-            return (
-            <Fragment key={type}>
-            <div className="table-row" style={cols("minmax(0,1.2fr) 70px minmax(0,1.4fr) auto", "minmax(0,1fr) 56px auto")}>
-              <span style={{ fontWeight: 600 }}>{label}</span>
-              {type === "donation_big" ? <span /> : <Toggle checked={o?.types[alert] ?? true} onChange={(v) => void set({ types: { ...(o?.types ?? {}), [alert]: v } })} label="" />}
-              <span className="row sound-cell" style={{ gap: 6, minWidth: 0 }}>
-                <span className={o?.sounds[type] ? "mono" : "faint"} style={{ fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {o?.sounds[type] ?? "StreamCamels sound"}
-                </span>
-                <input
-                  ref={(el) => {
-                    files.current[type] = el;
-                  }}
-                  type="file"
-                  accept="audio/*,.mp3,.wav,.ogg,.m4a,.webm"
-                  className="sr-only"
-                  aria-label={`Sound for ${label}`}
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) upload(type, f);
-                    e.target.value = "";
-                  }}
-                />
-                <button type="button" className="btn small" onClick={() => files.current[type]?.click()}>
-                  Upload
-                </button>
-                <button type="button" className="btn small" aria-expanded={making === type} onClick={() => setMaking(making === type ? null : type)}>
-                  Make
-                </button>
-                {o?.sounds[type] ? (
-                  <button type="button" className="link-btn" aria-label={`Back to StreamCamels' sound for ${label}`} onClick={() => void post("/api/overlay/sound/remove", { type }, "Back to StreamCamels' own sound")}>
-                    ×
-                  </button>
-                ) : null}
-              </span>
-              <button type="button" className="btn small" disabled={o ? !o.types[alert] : false} onClick={() => void post("/api/overlay/test", { type: alert, big: type === "donation_big" })}>
-                Test
-              </button>
-            </div>
-            {making === type ? <SoundMaker type={type} label={label} onClose={() => setMaking(null)} /> : null}
-            </Fragment>
-            );
-          })}
-        </section>
+        <AlertsEditor />
 
         <GoalPanel preview={<Scaled src="/overlay/goal.html" width={640} height={150} title="Goal bar preview" />} />
 
