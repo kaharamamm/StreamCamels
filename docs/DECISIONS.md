@@ -1731,3 +1731,12 @@ with `user:read` and `chat:write` only, so Kick refused every time although the 
 who the token belongs to (`GET /users`, allowed by `user:read`). Test: `test/health.test.ts`. The bot keeps its two
 scopes; asking for more would mean signing CamelBot in again. Released in 0.3.7 (13 Dec 2026), with the Linux files.
 
+## 2026-12-14: Scene screens: capitals in the text's own language
+
+The owner, setting up the scene screens: "the scenes in my StreamCamels are in turkish ? where are the english ones?".
+Overlay words follow the chat language, and a design's own words replace them; with English words in the design on a
+Turkish stream, the page's Turkish capitals drew "THANKS FOR WATCHİNG", and every Turkish stream already showed its
+address as "KİCK.COM/...". Song titles would get the same dotted İ. The noir room's title, next-stream line and bottom
+line (song, footer, address) now take Turkish capitals only when the text has a letter only Turkish uses, else English
+ones (`panel/src/overlay/capitals.ts`, test `test/capitals.test.ts`). Not chosen: a language setting per design, which
+needs a new field and an editor row for something the text itself shows.

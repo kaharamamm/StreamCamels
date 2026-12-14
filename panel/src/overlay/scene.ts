@@ -3,6 +3,7 @@ import "./overlay.css";
 import "./scene.css";
 import { connect, design, el, messageNodes, say, type ChatLine, type GoalState, type OverlayConfig, type SceneState, type SceneSupporter, type SongsState } from "./common";
 import { SceneMusic } from "./sceneMusic";
+import { capsLang } from "./capitals";
 import { NoirRoom, type RoomStat } from "./sceneRoom";
 
 /**
@@ -200,13 +201,21 @@ function draw(): void {
   tick();
 }
 
+/** Capitals in the text's own language (src: capitals.ts), not always the chat language's. */
+function caps<E extends HTMLElement>(e: E): E {
+  e.lang = capsLang(e.textContent ?? "", cfg?.lang) ?? "";
+  return e;
+}
+
 /** The noir room's words and second screen (the countdown is tick()'s). */
 function drawRoom(s: SceneState): void {
   room.title.textContent = kind === "starting" ? w("scene.starting") : kind === "brb" ? w("scene.brb") : w("scene.thanks");
+  room.title.lang = capsLang(room.title.textContent, cfg?.lang) ?? "";
   room.sub.textContent = kind === "starting" ? s.title : kind === "brb" ? s.settings.brbText : s.settings.nextStream ? w("scene.nextLabel") : "";
   room.sub.hidden = !room.sub.textContent;
   if (kind === "ending") {
     room.count.textContent = s.settings.nextStream;
+    room.count.lang = capsLang(s.settings.nextStream, cfg?.lang) ?? "";
     room.count.hidden = !s.settings.nextStream;
   }
   // The bottom line: the song while one plays (not one paused for this screen's music), else the commands line, else the channel.
@@ -214,8 +223,8 @@ function drawRoom(s: SceneState): void {
   if (c && kind !== "ending") {
     const eq = el("span", "nr-eq");
     eq.append(el("i"), el("i"), el("i"));
-    room.bottom.replaceChildren(eq, el("em", "", w("scene.nowPlaying")), el("span", "nr-song", `${c.title} · ${c.username}`));
-  } else room.bottom.replaceChildren(el("em", "", s.settings.footer || s.channel));
+    room.bottom.replaceChildren(eq, caps(el("em", "", w("scene.nowPlaying"))), caps(el("span", "nr-song", `${c.title} · ${c.username}`)));
+  } else room.bottom.replaceChildren(caps(el("em", "", s.settings.footer || s.channel)));
   // The Ending screen's numbers: the three that matter most (the top gifter is on the supporters list).
   room.setStats(roomStats.filter((x) => kind !== "ending" || x.name !== w("scene.topGifter")));
 }
