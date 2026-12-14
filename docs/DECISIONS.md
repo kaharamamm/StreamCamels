@@ -2004,3 +2004,5 @@ and its sizes".
   streamer's own over the design in use, so a built-in design needs no copy. An alert's own place or size in the
   alerts editor still wins. Rejected: a corner handle for the size (the slider does it, and works on a phone).
 - Tests: `test/alertSpot.test.ts`; the drag tried in a browser on a test copy.
+
+Released in 0.3.10 (14 Dec 2026).
