@@ -247,7 +247,7 @@ export async function registerPanel(app: FastifyInstance, ctx: PanelContext): Pr
     reply.hijack();
     ctx.hub.add(reply.raw);
     // system: the PC CamelBot runs on, so the panel names the right menus and folders (Windows or Linux).
-    const hello = { live: ctx.live.view(), obs: ctx.obs.snapshot(), settings: ctx.settings.get(), link: ctx.eventLink.view(), health: ctx.health.summary(), system: process.platform === "linux" ? "linux" : "windows" };
+    const hello = { live: ctx.live.view(), obs: ctx.obs.snapshot(), settings: ctx.settings.get(), link: ctx.eventLink.view(), health: ctx.health.summary(), system: process.platform === "linux" ? "linux" : "windows", alertsWaiting: ctx.alerts.waiting() };
     reply.raw.write(`event: hello\ndata: ${JSON.stringify(hello)}\n\n`);
     req.raw.on("close", () => reply.raw.end());
   });
@@ -258,6 +258,20 @@ export async function registerPanel(app: FastifyInstance, ctx: PanelContext): Pr
     settings: ctx.settings.get(),
     secrets: Object.fromEntries(SECRET_NAMES.map((n) => [n, ctx.secrets.source(n)])),
   }));
+
+  // Global shortcuts (src/core/shortcuts.ts): while the panel waits for a new key, the app lets the keys go.
+  app.post<{ Body: { on?: boolean } }>("/api/shortcuts/capture", async (req) => {
+    ctx.appLink?.send({ shortcutsPaused: req.body?.on === true });
+    return { ok: true, inApp: Boolean(ctx.appLink) };
+  });
+  // Pausing alerts (a shortcut, or the panel's Resume): new alerts wait and play in order afterwards.
+  app.post<{ Body: { paused?: boolean } }>("/api/overlay/alerts-paused", async (req) => {
+    const paused = req.body?.paused === true;
+    const waiting = ctx.alerts.waiting();
+    ctx.alerts.setPaused(paused);
+    if (paused !== (waiting !== null)) ctx.activity.add("system", paused ? "Alerts paused from the panel: new ones wait" : `Alerts on again from the panel${waiting ? ` (${waiting} waiting play now)` : ""}`);
+    return { ok: true, waiting: ctx.alerts.waiting() };
+  });
 
   app.patch<{ Params: { group: string } }>("/api/settings/:group", async (req, reply) => {
     const group = req.params.group as SettingsGroup;
@@ -718,6 +732,7 @@ function wireHub(ctx: PanelContext): void {
   ctx.eventLink.subscribe((v) => ctx.hub.send("link", v));
   ctx.health.subscribe((s) => ctx.hub.send("health", s));
   ctx.obs.subscribe((s) => ctx.hub.send("obs", s));
+  ctx.alerts.onHold((waiting) => ctx.hub.send("alertHold", { waiting }));
   ctx.settings.onChange((s) => ctx.hub.send("settings", s));
   ctx.changes.subscribe((topic) => ctx.hub.send("changed", { topic }));
   ctx.events.subscribe(() => ctx.changes.emit("events"));

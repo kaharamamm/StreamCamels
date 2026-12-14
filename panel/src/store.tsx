@@ -28,6 +28,8 @@ interface LiveData {
   settings: Settings | null;
   app: AppState | null;
   system: PcSystem;
+  /** null while alerts play; paused, how many wait (a shortcut or the panel paused them). */
+  alertsWaiting: number | null;
   chat: ChatEntry[];
   activity: ActivityEntry[];
   toasts: Toast[];
@@ -52,6 +54,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [app, setApp] = useState<AppState | null>(null);
   const [system, setSystem] = useState<PcSystem>("windows");
+  const [alertsWaiting, setAlertsWaiting] = useState<number | null>(null);
   const [chat, setChat] = useState<ChatEntry[]>([]);
   const [activity, setActivity] = useState<ActivityEntry[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -82,8 +85,9 @@ export function LiveProvider({ children }: { children: ReactNode }) {
         }
       });
     let greeted = false;
-    on<{ live: LiveView; link?: LinkView; health?: HealthSummary; obs: ObsSnapshot; settings: Settings; system?: PcSystem }>("hello", (h) => {
+    on<{ live: LiveView; link?: LinkView; health?: HealthSummary; obs: ObsSnapshot; settings: Settings; system?: PcSystem; alertsWaiting?: number | null }>("hello", (h) => {
       setLive(h.live);
+      setAlertsWaiting(h.alertsWaiting ?? null);
       setLink(h.link ?? null);
       setHealth(h.health ?? null);
       setObs(h.obs);
@@ -94,6 +98,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       greeted = true;
     });
     on<LiveView>("live", setLive);
+    on<{ waiting: number | null }>("alertHold", ({ waiting }) => setAlertsWaiting(waiting));
     on<LinkView>("link", setLink);
     on<HealthSummary>("health", setHealth);
     on<ObsSnapshot>("obs", setObs);
@@ -119,8 +124,8 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   }, [app, notify]);
 
   const value = useMemo(
-    () => ({ online, live, link, health, setHealth, obs, settings, app, system, chat, activity, toasts, notify, seed, changed }),
-    [online, live, link, health, obs, settings, app, system, chat, activity, toasts, notify, seed, changed],
+    () => ({ online, live, link, health, setHealth, obs, settings, app, system, alertsWaiting, chat, activity, toasts, notify, seed, changed }),
+    [online, live, link, health, obs, settings, app, system, alertsWaiting, chat, activity, toasts, notify, seed, changed],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

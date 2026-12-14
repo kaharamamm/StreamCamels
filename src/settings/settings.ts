@@ -44,6 +44,24 @@ const sceneLook = z.object({
   footer: z.boolean().default(true),
 });
 export type SceneLook = z.infer<typeof sceneLook>;
+
+/**
+ * Global shortcuts (owner, 14 Dec 2026, approved design page): keys that work in every program while the desktop app
+ * runs, so a spare key the game never uses can switch scenes. None are set at the start.
+ */
+export const SHORTCUT_ACTIONS = ["scene", "back", "brb", "mute", "source", "record", "replay", "marker", "songSkip", "songPause", "alertSkip", "alertPause", "alertReplay"] as const;
+export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
+/** An Electron accelerator as the panel writes it: modifiers, then one key ("Ctrl+Alt+M", "num1", "F13"). */
+export const SHORTCUT_KEY = /^((Ctrl|Alt|Shift|Super)\+){0,4}([A-Za-z0-9]{1,20}|[-=[\];',./\\`])$/;
+const shortcutSchema = z.object({
+  id: z.string().regex(/^[a-z0-9]{1,16}$/),
+  /** Empty: not set yet. */
+  key: z.union([z.literal(""), z.string().regex(SHORTCUT_KEY)]).default(""),
+  action: z.enum(SHORTCUT_ACTIONS),
+  /** The scene, audio source or source it works on (scene, brb, mute, source). */
+  target: z.string().trim().max(200).default(""),
+});
+export type Shortcut = z.infer<typeof shortcutSchema>;
 /** What a paid message may do, from what price in the King's currency (bot.currency) and in KICKs. */
 const paidRule = (enabled: boolean, min: number, minKicks: number) =>
   z
@@ -570,6 +588,12 @@ export const settingsSchema = z.object({
     })
     .prefault({}),
   /** Giveaways in chat (src/plugins/giveaways.ts). */
+  shortcuts: z
+    .object({
+      on: z.boolean().default(true),
+      list: z.array(shortcutSchema).max(40).default([]),
+    })
+    .prefault({}),
   giveaway: z
     .object({
       /** Entries a subscriber gets (1 = the same chance as everyone). */

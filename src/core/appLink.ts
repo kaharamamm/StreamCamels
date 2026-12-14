@@ -37,6 +37,8 @@ export interface AppInfo {
   profiles: ChannelProfile[];
   /** The open channel's id. */
   profile: string;
+  /** Shortcuts whose key another program holds (their ids): the app could not take it. */
+  shortcutsTaken?: string[];
 }
 
 /** What CamelBot tells the app. */
@@ -48,10 +50,14 @@ export type ToApp =
   | { live: boolean }
   | { update: "check" | "install" }
   | { profile: "switch" | "remove"; id: string }
-  | { profile: "add" };
+  | { profile: "add" }
+  /** The keys to take (empty when shortcuts are off). */
+  | { shortcuts: Array<{ id: string; key: string }> }
+  /** While the panel waits for a new key, the taken keys are let go so the key press reaches the panel. */
+  | { shortcutsPaused: boolean };
 
 /** What the app tells CamelBot: stop, restart, or the app's state (after hello and whenever it changes). */
-export type ToBot = "stop" | "restart" | { app: AppInfo };
+export type ToBot = "stop" | "restart" | { app: AppInfo } | { shortcut: string };
 
 export interface ParentPort {
   on(event: "message", fn: (e: { data: unknown }) => void): void;
@@ -62,6 +68,7 @@ export interface ParentPort {
 export class AppLink {
   info: AppInfo | null = null;
   private readonly listeners = new Set<(info: AppInfo) => void>();
+  private readonly pressed = new Set<(id: string) => void>();
 
   constructor(private readonly port: ParentPort) {}
 
@@ -71,6 +78,11 @@ export class AppLink {
 
   /** Called with every message from the app; true when it was the app's state. */
   receive(data: unknown): boolean {
+    const shortcut = (data as { shortcut?: unknown } | null)?.shortcut;
+    if (typeof shortcut === "string") {
+      for (const fn of this.pressed) fn(shortcut);
+      return false;
+    }
     const app = (data as { app?: unknown } | null)?.app;
     if (!app || typeof app !== "object") return false;
     this.info = app as AppInfo;
@@ -81,5 +93,11 @@ export class AppLink {
   subscribe(fn: (info: AppInfo) => void): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
+  }
+
+  /** A global shortcut was pressed (its id). */
+  onShortcut(fn: (id: string) => void): () => void {
+    this.pressed.add(fn);
+    return () => this.pressed.delete(fn);
   }
 }

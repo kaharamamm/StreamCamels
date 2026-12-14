@@ -13,7 +13,7 @@
  * itself, an added one gets channels\<id> in it. One channel runs at a time. The installed app also updates itself from
  * the releases on GitHub (electron-updater), in the background, and installs when told to or when it quits.
  */
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, safeStorage, session, shell, Tray, utilityProcess, type UtilityProcess } from "electron";
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, safeStorage, session, shell, Tray, utilityProcess, type UtilityProcess } from "electron";
 import { autoUpdater } from "electron-updater";
 import { randomBytes } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -336,6 +336,9 @@ function startServer(): void {
   server.on("exit", (code) => {
     server = null;
     serverUp = false;
+    // The keys go back to the other programs until CamelBot (or the next channel's) asks again.
+    shortcutKeys = [];
+    takeShortcuts();
     updateTray();
     if (quitting || switching) return;
     const quick = Date.now() - startedAt < 15_000;
@@ -354,6 +357,46 @@ function startServer(): void {
   updateTray();
 }
 
+/**
+ * Global shortcuts (src/core/shortcuts.ts): CamelBot says which keys to take; a press goes back to it by id. A key
+ * another program already holds cannot be taken: CamelBot hears which, so Settings → Shortcuts can say so.
+ */
+let shortcutKeys: Array<{ id: string; key: string }> = [];
+let shortcutsPaused = false;
+let shortcutsPauseTimer: ReturnType<typeof setTimeout> | undefined;
+let shortcutsTaken: string[] = [];
+function takeShortcuts(): void {
+  globalShortcut.unregisterAll();
+  const taken: string[] = [];
+  if (server && !shortcutsPaused) {
+    const mine = new Set<string>();
+    for (const { id, key } of shortcutKeys) {
+      // The same key twice: the panel already warns; only the first one runs.
+      if (mine.has(key.toLowerCase())) continue;
+      let ok = false;
+      try {
+        ok = globalShortcut.register(key, () => server?.postMessage({ shortcut: id } satisfies ToBot));
+      } catch {
+        ok = false;
+      }
+      if (ok) mine.add(key.toLowerCase());
+      else taken.push(id);
+    }
+  }
+  if (shortcutsPaused) return;
+  if (taken.join() !== shortcutsTaken.join()) {
+    shortcutsTaken = taken;
+    sendAppInfo();
+  }
+}
+function pauseShortcuts(on: boolean): void {
+  clearTimeout(shortcutsPauseTimer);
+  shortcutsPaused = on;
+  // The panel may close while it waits for a key: the keys come back by themselves.
+  if (on) shortcutsPauseTimer = setTimeout(() => pauseShortcuts(false), 60_000);
+  takeShortcuts();
+}
+
 /** What CamelBot tells the app (src/core/appLink.ts). */
 function onBotMessage(raw: unknown): void {
   if (!raw || typeof raw !== "object") return;
@@ -369,6 +412,10 @@ function onBotMessage(raw: unknown): void {
     updateTray();
     sendAppInfo();
   } else if ("live" in m) live = m.live === true;
+  else if ("shortcuts" in m && Array.isArray(m.shortcuts)) {
+    shortcutKeys = m.shortcuts.filter((s) => s && typeof s.id === "string" && typeof s.key === "string" && s.key).slice(0, 40);
+    takeShortcuts();
+  } else if ("shortcutsPaused" in m) pauseShortcuts(m.shortcutsPaused === true);
   else if ("update" in m) void (m.update === "install" ? installUpdate() : checkForUpdates());
   else if ("profile" in m) {
     if (m.profile === "add") void addChannel();
@@ -381,6 +428,7 @@ const appInfo = (): AppInfo => ({
   update,
   profiles: channels.list.map(({ copyKeysFrom: _drop, ...c }) => c),
   profile: channels.active,
+  shortcutsTaken,
 });
 function sendAppInfo(): void {
   server?.postMessage({ app: appInfo() } satisfies ToBot);

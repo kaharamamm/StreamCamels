@@ -95,6 +95,7 @@ import { Markers, markersPlugin } from "./stream/markers.js";
 import { GoalBar } from "./overlays/goal.js";
 import { SceneInfo } from "./overlays/scenes.js";
 import { SceneSwitch } from "./overlays/sceneSwitch.js";
+import { ShortcutRunner } from "./core/shortcuts.js";
 import { closestScene, StreamEffects } from "./obs/effects.js";
 import { TimerStore, timersPlugin } from "./plugins/timers.js";
 import { dotaPlugin } from "./plugins/dota.js";
@@ -180,6 +181,7 @@ export class CamelBot {
   readonly goal: GoalBar;
   readonly scenes: SceneInfo;
   readonly sceneSwitch: SceneSwitch;
+  readonly shortcuts: ShortcutRunner;
   readonly effects: StreamEffects;
   readonly executor: ActionExecutor;
   readonly repeats: RepeatGuard;
@@ -871,6 +873,19 @@ export class CamelBot {
       send: (event, data) => this.overlayHub.send(event, data),
       now: this.now,
       store: { get: () => kvGet(this.db, "scene_countdown"), set: (v) => kvSet(this.db, "scene_countdown", v, this.now()) },
+    });
+    this.shortcuts = new ShortcutRunner({
+      settings: this.settings,
+      obs: this.obs,
+      scenes: { back: () => this.effects.back(), switchTo: (scene) => this.effects.switchTo(scene, 0, this.now()) },
+      songs: this.songs,
+      alerts: this.alerts,
+      skipAlert: () => this.overlayHub.send("skip", {}),
+      marker: async () => {
+        const res = await this.markers.add("", "you");
+        return res.ok ? undefined : res.problem;
+      },
+      activity: (text) => this.activity.add("system", text),
     });
     this.obsLauncher = new ObsLauncher(this.log, this.now, opts.obs === false ? "test" : process.platform, { find: () => this.obsHelpers.obsCommand() });
     this.obsConfig = new ObsConfig({ obs: this.obs, settings: this.settings, activity: this.activity, log: this.log, now: this.now });
@@ -1801,6 +1816,19 @@ export class CamelBot {
     this.scenes.start();
     this.sceneSwitch.start();
     this.reportAccount();
+    // Global shortcuts: the desktop app takes the keys and says when one is pressed.
+    if (this.appLink) {
+      const link = this.appLink;
+      const sendKeys = () => {
+        const s = this.settings.get().shortcuts;
+        link.send({ shortcuts: s.on ? s.list.filter((x) => x.key).map(({ id, key }) => ({ id, key })) : [] });
+      };
+      sendKeys();
+      this.settings.onChange((_s, group) => {
+        if (group === "shortcuts") sendKeys();
+      });
+      link.onShortcut((id) => void this.shortcuts.run(id));
+    }
     let wasLive = this.live.isLive;
     this.live.subscribe((l) => {
       if (l.isLive === wasLive) return;

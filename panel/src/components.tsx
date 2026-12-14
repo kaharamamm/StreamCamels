@@ -185,9 +185,17 @@ export function SayAsPicker({ value, onChange }: { value: SayAs; onChange: (v: S
 
 /** Page header: what page, the stream's state and title, the AI-replies switch, page buttons. */
 export function Header({ title, children }: { title: string; children?: ReactNode }) {
-  const { live, settings, notify } = useLive();
+  const { live, settings, notify, alertsWaiting } = useLive();
   const now = useNow();
   const aiOn = settings?.talk.aiReplies ?? true;
+  const playAlerts = async () => {
+    try {
+      await api("/api/overlay/alerts-paused", { method: "POST", body: { paused: false } });
+      notify("Alerts play again");
+    } catch (err) {
+      notify((err as Error).message, true);
+    }
+  };
   const toggleAi = async (on: boolean) => {
     try {
       await api("/api/settings/talk", { method: "PATCH", body: { aiReplies: on } });
@@ -211,6 +219,11 @@ export function Header({ title, children }: { title: string; children?: ReactNod
           {[live?.category, live?.isLive ? `${live.viewers} watching` : null].filter(Boolean).join(" · ")}
         </span>
         <span className="spacer" />
+        {alertsWaiting !== null ? (
+          <button type="button" className="alerts-paused" title="New alerts wait while paused. Click to play them." onClick={() => void playAlerts()}>
+            Alerts paused{alertsWaiting ? ` · ${alertsWaiting} waiting` : ""} · Play
+          </button>
+        ) : null}
         <Toggle checked={aiOn} onChange={(v) => void toggleAi(v)} label="AI replies" />
         {children}
       </header>

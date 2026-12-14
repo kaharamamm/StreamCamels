@@ -290,6 +290,7 @@ export interface Settings {
     camera: CameraSettings;
   };
   giveaway: { subTickets: number; skipRecentWinners: boolean };
+  shortcuts: { on: boolean; list: Shortcut[] };
   discord: {
     guildId: string;
     ownerId: string;
@@ -391,4 +392,13 @@ export interface HealthReport {
 export interface HealthSummary {
   at: number | null;
   problems: Array<{ id: string; title: string; fixable: boolean }>;
+}
+
+/** A global shortcut (src/settings/settings.ts shortcutSchema). */
+export type ShortcutAction = "scene" | "back" | "brb" | "mute" | "source" | "record" | "replay" | "marker" | "songSkip" | "songPause" | "alertSkip" | "alertPause" | "alertReplay";
+export interface Shortcut {
+  id: string;
+  key: string;
+  action: ShortcutAction;
+  target: string;
 }

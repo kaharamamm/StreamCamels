@@ -1,5 +1,6 @@
 import { VoiceSettings } from "./settings/VoiceSettings";
 import { SongSettings } from "./settings/SongSettings";
+import { ShortcutSettings } from "./settings/ShortcutSettings";
 import { StreamSettings } from "./settings/StreamSettings";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type PreviewRate } from "../api";
@@ -42,6 +43,7 @@ const SECTIONS: Array<[string, string]> = [
   ["moderation", "Moderation"],
   ["repeats", "Repeat questions"],
   ["obs", "OBS"],
+  ["shortcuts", "Shortcuts"],
   ["dota", "Dota"],
   ["stream", "Thanks and recap"],
   ["songs", "Song requests"],
@@ -469,6 +471,7 @@ export function Settings() {
             </Section>
           ) : null}
 
+          <ShortcutSettings />
           <DotaSettings steamSource={sys?.secrets.steamApiKey} onSecretSaved={loadSys} />
           <StreamSettings />
           <SongSettings />

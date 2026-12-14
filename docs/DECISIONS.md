@@ -1923,3 +1923,26 @@ their places.
 - With chat off (and no Ending supporters) the words move to the middle of the screen and the boxes centre along
   the bottom (owner: Be right back "looks empty" with the left-aligned layout). S and M are 70 % and 85 % of L.
 - Tests: `test/sceneLook.test.ts`.
+
+## 2026-12-14: Global shortcuts
+
+From the approved design page. Settings → Shortcuts: keys that work in every program while the desktop app runs, so
+the streamer can switch scenes or skip a song from inside a game. None are set at the start.
+
+- Actions: switch to a scene, back to the scene before, Be right back on and off (a picked scene, "Be right back" by
+  default; pressed while it is on air it goes back to the scene before), show or hide a source in the scene on air,
+  mute or unmute an audio source, skip the song, pause or play the songs, skip / pause / replay alerts, start or stop
+  recording, save the replay, stream marker. Each press goes to Activity, with the reason when it did not work.
+- How: CamelBot sends the keys to the desktop app over the app link (`{ shortcuts }`); the app takes them with
+  Electron's `globalShortcut` and sends `{ shortcut: id }` back. A key another program holds is reported back
+  (`AppInfo.shortcutsTaken`) and marked in the panel. While the panel waits for a new key the app lets its keys go
+  (`/api/shortcuts/capture`, back by itself after a minute), so a key already in use still reaches the page.
+- Keys: F1–F24, the numpad, media keys and Insert work alone; letters, numbers, space, arrows and punctuation need
+  Ctrl or Alt (Shift alone only makes capitals), so a shortcut never stops typing everywhere. Numpad Enter is refused:
+  Electron can't tell it from Enter. The same key twice is marked; only the first one runs.
+- Pausing alerts is new: new alerts wait (test alerts still play) and play in order when they go on again. "Alerts
+  paused · Play" shows at the top of every screen while paused, so it is never forgotten.
+- Not done: reading OBS's own hotkeys to warn about the same key there (the design page's warning); Help says to
+  remove one instead. Without the desktop app (a browser, `npm start`) shortcuts are kept but do nothing; on a phone
+  they are only listed.
+- Tests: `test/shortcuts.test.ts`. Not tried in the desktop app's window yet.

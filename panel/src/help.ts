@@ -281,6 +281,17 @@ export const SECTION_HELP: Record<string, HelpEntry> = {
       "Live picture in the panel: how often the picture on Overview and Stream refreshes. OBS makes each one while you stream, so a slower setting is lighter on OBS; Only when the scene changes is the lightest.",
     ],
   },
+  shortcuts: {
+    title: "Shortcuts",
+    body: [
+      "Keys that work in every program while the StreamCamels app runs, so you can switch scenes or skip a song without leaving your game. None are set until you set them.",
+      "Add shortcut, pick what it does (and the scene, audio source or source), then press the key. Esc cancels. A key your game never uses works best: F13–F24 (a mouse or keyboard's extra keys can send them), the numpad, or Ctrl or Alt with a key. A letter or number on its own is refused, since it would stop typing in every program. While StreamCamels holds a key, your game no longer gets it.",
+      "What they can do: switch to a scene, back to the scene before, Be right back on and off (back to the scene before when it is on), show or hide a source in the scene on air, mute or unmute an audio source, skip or pause the songs, skip, pause or replay alerts, start or stop recording, save the replay (the replay buffer must be on in OBS) and add a stream marker.",
+      "Pause alerts: new alerts wait and play in order when you press it again, or click Alerts paused at the top of any screen. Test alerts still play.",
+      "Each press shows in Activity. A key used twice, or one another program already holds, is marked here. If OBS has a hotkey on the same key for the same thing, remove one: both would flip it, and it would end up as it was.",
+      "Shortcuts belong to the PC running StreamCamels: on a phone they are only listed. In a browser without the app they are kept and start working in the app.",
+    ],
+  },
   dota: {
     title: "Dota",
     body: [
