@@ -16,6 +16,7 @@ import {
   type MonitorType,
   type TransformPreset,
 } from "./inputs.js";
+import { cameraFrameBox } from "../overlays/cameraFrame.js";
 import { isLocalHost } from "./helpers.js";
 import { boxOf, placeTo, readTransform, type Box, type ItemTransform } from "./layout.js";
 
@@ -928,32 +929,69 @@ export class ObsBridge {
    * The camera frame: put over the camera in the current scene (the camera's box, plus the strip's height under it),
    * or, with no camera there, at the top left in the camera's usual size. Returns the camera's name, or null.
    */
-  async addCameraFrame(name: string, url: string, strip: number): Promise<string | null> {
+  async addCameraFrame(name: string, url: string, size: { thickness: number; shadow: number }): Promise<string | null> {
     const c = this.need();
     const scene = this.currentScene();
     if (this.snap.sources.some((s) => s.name === name)) throw new Error(`"${name}" is already in "${scene}"`);
-    const cam = this.snap.sources
-      .filter((s) => s.enabled && /dshow_input|av_capture_input|macos-avcapture|v4l2_input|pipewire-camera/.test(s.kind))
-      .sort((a, b) => b.index - a.index)[0];
+    const cam = await this.cameraIn(scene);
     const v = this.snap.video;
     const s = v ? v.baseHeight / 1080 : 1;
-    let box: Box = { x: Math.round(24 * s), y: Math.round(24 * s), w: Math.round(480 * s), h: Math.round(270 * s) };
-    if (cam) box = boxOf(readTransform((await c.call("GetSceneItemTransform", { sceneName: scene, sceneItemId: cam.id })).sceneItemTransform as Record<string, unknown>));
-    const width = Math.max(64, Math.round(box.w));
-    const height = Math.max(64, Math.round(box.h)) + strip;
+    const camBox = cam?.box ?? { x: Math.round(24 * s), y: Math.round(24 * s), w: Math.round(480 * s), h: Math.round(270 * s) };
+    const b = cameraFrameBox(camBox, size);
     let id: number;
     if (this.snap.inputs.some((i) => i.name === name)) {
       id = (await c.call("CreateSceneItem", { sceneName: scene, sourceName: name })).sceneItemId;
-      await c.call("SetInputSettings", { inputName: name, inputSettings: { width, height } as never });
+      await c.call("SetInputSettings", { inputName: name, inputSettings: { width: b.width, height: b.height } as never });
     } else {
       const kind = this.versioned("browser_source") ?? "browser_source";
-      const settings = { url, width, height, shutdown: false, restart_when_active: false, css: "body { background-color: rgba(0, 0, 0, 0); margin: 0; overflow: hidden; }" };
+      const settings = { url, width: b.width, height: b.height, shutdown: false, restart_when_active: false, css: "body { background-color: rgba(0, 0, 0, 0); margin: 0; overflow: hidden; }" };
       id = (await c.call("CreateInput", { sceneName: scene, inputName: name, inputKind: kind, inputSettings: settings as never, sceneItemEnabled: true })).sceneItemId;
     }
-    const t = { positionX: Math.round(box.x), positionY: Math.round(box.y), alignment: 5, scaleX: 1, scaleY: 1, boundsType: "OBS_BOUNDS_NONE" };
+    const t = { positionX: b.x, positionY: b.y, alignment: 5, scaleX: 1, scaleY: 1, boundsType: "OBS_BOUNDS_NONE" };
     await c.call("SetSceneItemTransform", { sceneName: scene, sceneItemId: id, sceneItemTransform: t as never });
-    this.note(cam ? `Added "${name}" over "${cam.name}" in "${scene}"` : `Added "${name}" to "${scene}"`);
+    this.note(cam ? `Added "${name}" around "${cam.name}" in "${scene}"` : `Added "${name}" to "${scene}"`);
     return cam?.name ?? null;
+  }
+
+  /**
+   * Puts the camera frame around the camera again (after the camera moved, or the frame's width or shadow changed):
+   * in the scene on air first, else the first scene that has both. The camera's name, or null when no scene has both.
+   */
+  async fitCameraFrame(name: string, size: { thickness: number; shadow: number }): Promise<string | null> {
+    const c = this.need();
+    const current = this.snap.scene;
+    const order = [...(current ? [current] : []), ...this.snap.scenes.filter((x) => x !== current)];
+    for (const scene of order) {
+      const items = ((await this.safe(() => c.call("GetSceneItemList", { sceneName: scene })))?.sceneItems ?? []) as Array<{ sourceName?: string; sceneItemId?: number }>;
+      const frame = items.find((i) => i.sourceName === name);
+      if (!frame) continue;
+      const cam = await this.cameraIn(scene);
+      if (!cam) continue;
+      const b = cameraFrameBox(cam.box, size);
+      await c.call("SetInputSettings", { inputName: name, inputSettings: { width: b.width, height: b.height } as never });
+      const t = { positionX: b.x, positionY: b.y, alignment: 5, scaleX: 1, scaleY: 1, rotation: 0, cropLeft: 0, cropTop: 0, cropRight: 0, cropBottom: 0, boundsType: "OBS_BOUNDS_NONE" };
+      await c.call("SetSceneItemTransform", { sceneName: scene, sceneItemId: Number(frame.sceneItemId), sceneItemTransform: t as never });
+      this.note(`Fitted "${name}" around "${cam.name}" in "${scene}"`);
+      return cam.name;
+    }
+    return null;
+  }
+
+  /** The camera in a scene (the top one when there are several), shown or hidden, with its box on the canvas. */
+  private async cameraIn(scene: string): Promise<{ name: string; box: Box } | null> {
+    const c = this.need();
+    const items = ((await this.safe(() => c.call("GetSceneItemList", { sceneName: scene })))?.sceneItems ?? []) as Array<{
+      sourceName?: string;
+      sceneItemId?: number;
+      sceneItemIndex?: number;
+      inputKind?: string | null;
+    }>;
+    const cam = items
+      .filter((i) => /dshow_input|av_capture_input|macos-avcapture|v4l2_input|pipewire-camera/.test(i.inputKind ?? ""))
+      .sort((a, b) => Number(b.sceneItemIndex ?? 0) - Number(a.sceneItemIndex ?? 0))[0];
+    if (!cam) return null;
+    const res = await c.call("GetSceneItemTransform", { sceneName: scene, sceneItemId: Number(cam.sceneItemId) });
+    return { name: String(cam.sourceName ?? ""), box: boxOf(readTransform(res.sceneItemTransform as Record<string, unknown>)) };
   }
 
   /**

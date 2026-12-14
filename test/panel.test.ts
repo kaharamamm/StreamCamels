@@ -313,27 +313,45 @@ describe("OBS bridge", () => {
     await bridge.stop();
   });
 
-  it("puts the camera frame over the camera in its size with the strip under it, or at the top left without one", async () => {
+  it("puts the camera frame around the camera (hiding none of it) with the strip under it, fits it again, or puts it at the top left", async () => {
     const fake = fakeObs(() => 0);
     const call = fake.client.call;
-    (fake.client as { call: (req: string, data?: unknown) => Promise<unknown> }).call = async (req, data) =>
-      req === "GetSceneItemTransform" ? { sceneItemTransform: { positionX: 1400, positionY: 700, alignment: 5, scaleX: 0.5, scaleY: 0.5, sourceWidth: 1280, sourceHeight: 720 } } : call(req, data);
+    let camera = true;
+    let frameInScene = false;
+    (fake.client as { call: (req: string, data?: unknown) => Promise<unknown> }).call = async (req, data) => {
+      if (req === "GetSceneItemTransform") return { sceneItemTransform: { positionX: 1400, positionY: 700, alignment: 5, scaleX: 0.5, scaleY: 0.5, sourceWidth: 1280, sourceHeight: 720 } };
+      if (req === "GetSceneItemList") {
+        const items = [{ sceneItemId: 1, sourceName: "Dota 2", inputKind: "game_capture", sceneItemEnabled: true, sceneItemIndex: 0 }];
+        if (camera) items.push({ sceneItemId: 2, sourceName: "Webcam", inputKind: "dshow_input", sceneItemEnabled: false, sceneItemIndex: 1 });
+        if (frameInScene) items.push({ sceneItemId: 9, sourceName: "CamelBot camera frame", inputKind: "browser_source", sceneItemEnabled: true, sceneItemIndex: 2 });
+        return { sceneItems: items };
+      }
+      return call(req, data);
+    };
     const db = openDatabase(":memory:");
     const bridge = new ObsBridge({ settings: new SettingsStore(db), secrets: new SecretStore(db, new SecretBox("k".repeat(40))), activity: new ActivityLog(db), log: silentLogger(), now: () => 1, createClient: () => fake.client as never, pollMs: 60_000 });
     bridge.start();
     await new Promise((r) => setTimeout(r, 20));
-    // The webcam is hidden in this scene: no camera to frame.
+    const size = { thickness: 6, shadow: 4 };
+    // The camera (hidden for now, still framed): its box on the canvas (1280x720 at half size), the frame 6 px outside
+    // it on every side, the 4 px shadow right and down, 64 px for the strip.
     fake.calls.length = 0;
-    expect(await bridge.addCameraFrame("CamelBot camera frame", "http://x/overlay/camera.html", 64)).toBeNull();
-    expect(fake.calls.find((c) => c.req === "CreateInput")?.data).toMatchObject({ inputSettings: { width: 480, height: 334 } });
-    expect(fake.calls.find((c) => c.req === "SetSceneItemTransform")?.data).toMatchObject({ sceneItemTransform: { positionX: 24, positionY: 24 } });
-    // Shown: the frame takes the camera's box on the canvas (1280×720 at half size) plus 64 px.
-    const snap = (bridge as unknown as { snap: { sources: Array<{ name: string; enabled: boolean }> } }).snap;
-    snap.sources.find((s) => s.name === "Webcam")!.enabled = true;
+    expect(await bridge.addCameraFrame("CamelBot camera frame", "http://x/overlay/camera.html", size)).toBe("Webcam");
+    expect(fake.calls.find((c) => c.req === "CreateInput")?.data).toMatchObject({ inputSettings: { width: 656, height: 440 } });
+    expect(fake.calls.find((c) => c.req === "SetSceneItemTransform")?.data).toMatchObject({ sceneItemTransform: { positionX: 1394, positionY: 694, scaleX: 1 } });
+    // A thinner frame: fitted again around the camera.
+    frameInScene = true;
     fake.calls.length = 0;
-    expect(await bridge.addCameraFrame("CamelBot frame 2", "http://x/overlay/camera.html", 64)).toBe("Webcam");
-    expect(fake.calls.find((c) => c.req === "CreateInput")?.data).toMatchObject({ inputSettings: { width: 640, height: 424 } });
-    expect(fake.calls.find((c) => c.req === "SetSceneItemTransform")?.data).toMatchObject({ sceneItemTransform: { positionX: 1400, positionY: 700, scaleX: 1 } });
+    expect(await bridge.fitCameraFrame("CamelBot camera frame", { thickness: 2, shadow: 0 })).toBe("Webcam");
+    expect(fake.calls.find((c) => c.req === "SetInputSettings")?.data).toMatchObject({ inputName: "CamelBot camera frame", inputSettings: { width: 644, height: 428 } });
+    expect(fake.calls.find((c) => c.req === "SetSceneItemTransform")?.data).toMatchObject({ sceneItemId: 9, sceneItemTransform: { positionX: 1398, positionY: 698 } });
+    // No camera in the scene: the top left, and nothing to fit to.
+    camera = false;
+    frameInScene = false;
+    fake.calls.length = 0;
+    expect(await bridge.addCameraFrame("CamelBot frame 2", "http://x/overlay/camera.html", size)).toBeNull();
+    expect(fake.calls.find((c) => c.req === "SetSceneItemTransform")?.data).toMatchObject({ sceneItemTransform: { positionX: 18, positionY: 18 } });
+    expect(await bridge.fitCameraFrame("CamelBot camera frame", size)).toBeNull();
     await bridge.stop();
   });
 
@@ -720,7 +738,14 @@ describe("People, Commands, Settings and Overlays pages", () => {
 
     const cam = vi.spyOn(bot.obs, "addCameraFrame").mockResolvedValue("Kamera");
     expect((await post(bot, "/api/overlay/add-to-obs", { kind: "camera" })).json()).toEqual({ ok: true, camera: "Kamera" });
-    expect(cam).toHaveBeenCalledWith("CamelBot camera frame", expect.stringMatching(/\/overlay\/camera\.html$/), 64);
+    // The Control Room look has no shadow of its own: the frame's 6 px only.
+    expect(cam).toHaveBeenCalledWith("CamelBot camera frame", expect.stringMatching(/\/overlay\/camera\.html$/), { thickness: 6, shadow: 0 });
+    // A new thickness fits the frame in OBS again.
+    const fit = vi.spyOn(bot.obs, "fitCameraFrame").mockResolvedValue("Kamera");
+    vi.spyOn(bot.obs, "snapshot").mockReturnValue({ ...bot.obs.snapshot(), connected: true, inputs: [{ name: "CamelBot camera frame", kind: "browser_source" }] } as never);
+    bot.settings.update("overlays", { camera: { ...bot.settings.get().overlays.camera, thickness: 3 } });
+    bot.settings.update("overlays", { shadow: 2 });
+    expect(fit.mock.calls.map((c) => c[1])).toEqual([{ thickness: 3, shadow: 0 }, { thickness: 3, shadow: 2 }]);
   });
 
   it("makes a scene screen's OBS scene and starts the countdowns again from the panel", async () => {

@@ -34,6 +34,8 @@ export interface OverlayConfig {
   /** Donations: the bigger alert from this much (in the King's currency), and that currency. */
   bigFrom?: number;
   currency?: string;
+  /** The hard shadow under the boxes, in pixels; null = the design's own. */
+  shadow?: number | null;
 }
 
 /** A design: colours, fonts, shapes, how alerts appear, and words that replace the chat-language ones. */
@@ -277,6 +279,8 @@ export function connect(handlers: {
     // Capitals follow the chat language (an English stream must not get Turkish dotted İ in its labels).
     if (c.lang) document.documentElement.lang = c.lang;
     if (!draft) applyDesign(c.design);
+    if (typeof c.shadow === "number") document.documentElement.style.setProperty("--sc-shadow", `${c.shadow}px`);
+    else document.documentElement.style.removeProperty("--sc-shadow");
     handlers.settings?.(c);
   });
   window.addEventListener("message", (e: MessageEvent<{ scDesign?: Design | null }>) => {

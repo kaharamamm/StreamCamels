@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api, type ObsSnapshot } from "../../api";
 import { Help, Toggle } from "../../components";
 import { PANEL_HELP } from "../../help";
@@ -13,6 +13,10 @@ export interface CameraSettings {
   songFirst: boolean;
   seconds: number;
   text: string;
+  thickness: number;
+  color: "look" | "accent" | "text" | "custom";
+  customColor: string;
+  radius: number | null;
 }
 const ITEMS: Array<[Item, string]> = [
   ["song", "Song playing"],
@@ -29,6 +33,8 @@ export function CameraPanel({ obs }: { obs: ObsSnapshot | null }) {
   const { settings, notify } = useLive();
   const c = settings?.overlays.camera;
   const [text, setText] = useState<string | null>(null);
+  const [color, setColor] = useState<string | null>(null);
+  const colorTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const save = async (patch: Partial<CameraSettings>) => {
     if (!c) return;
     try {
@@ -45,7 +51,16 @@ export function CameraPanel({ obs }: { obs: ObsSnapshot | null }) {
       notify((err as Error).message, true);
     }
   };
+  const fit = async () => {
+    try {
+      const r = await api<{ camera: string }>("/api/overlay/camera/fit", { method: "POST" });
+      notify(`Camera frame fitted around "${r.camera}"`);
+    } catch (err) {
+      notify((err as Error).message, true);
+    }
+  };
   const inScene = obs?.sources.some((s) => s.name === SOURCE) ?? false;
+  const inObs = obs?.inputs.some((i) => i.name === SOURCE) ?? false;
   const toggle = (item: Item, on: boolean) => {
     if (!c) return;
     // Kept in the list's own order, so the strip shows them in the order seen here.
@@ -60,13 +75,72 @@ export function CameraPanel({ obs }: { obs: ObsSnapshot | null }) {
           Camera frame <Help entry={PANEL_HELP.cameraFrame} />
         </h2>
         <span className="spacer" />
+        {inObs ? (
+          <button type="button" className="btn" disabled={!obs?.connected} onClick={() => void fit()}>
+            Fit to my camera
+          </button>
+        ) : null}
         <button type="button" className="btn" disabled={!obs?.connected || inScene} onClick={() => void add()}>
-          {inScene ? "The frame is in this scene" : "Put it over my camera"}
+          {inScene ? "The frame is in this scene" : "Put it around my camera"}
         </button>
       </div>
       <div className="scene-layout">
         <Scaled src="/overlay/camera.html" width={640} height={424} title="Camera frame preview" />
         <div className="stack" style={{ gap: 12 }}>
+          <label className="row" style={{ gap: 8 }}>
+            <span className="muted">Thickness</span>
+            <select className="field compact" aria-label="Frame thickness" value={c?.thickness ?? 6} onChange={(e) => void save({ thickness: Number(e.target.value) })}>
+              {[1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20].map((n) => (
+                <option key={n} value={n}>
+                  {n} px
+                </option>
+              ))}
+            </select>
+            <span className="muted">Corners</span>
+            <select
+              className="field compact"
+              aria-label="Frame corners"
+              value={c?.radius === null || c?.radius === undefined ? "design" : String(c.radius)}
+              onChange={(e) => void save({ radius: e.target.value === "design" ? null : Number(e.target.value) })}
+            >
+              <option value="design">Design's own</option>
+              {[0, 4, 8, 12, 16, 24].map((n) => (
+                <option key={n} value={n}>
+                  {n === 0 ? "Square" : `${n} px`}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+            <Seg
+              label="Frame colour"
+              value={c?.color ?? "look"}
+              onChange={(v) => void save({ color: v })}
+              options={[
+                ["look", "Design's"],
+                ["accent", "Main"],
+                ["text", "Text"],
+                ["custom", "Mine"],
+              ]}
+            />
+            {c?.color === "custom" ? (
+              <input
+                type="color"
+                aria-label="My frame colour"
+                value={color ?? c.customColor}
+                onChange={(e) => {
+                  // Saved once the picking stops (the picker sends every colour it passes through).
+                  const v = e.target.value;
+                  setColor(v);
+                  clearTimeout(colorTimer.current);
+                  colorTimer.current = setTimeout(() => {
+                    void save({ customColor: v });
+                    setColor(null);
+                  }, 400);
+                }}
+              />
+            ) : null}
+          </div>
           <Seg
             label="Frame style"
             value={c?.style ?? "frame"}

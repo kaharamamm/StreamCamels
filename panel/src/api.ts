@@ -286,6 +286,7 @@ export interface Settings {
     scenes: { startMinutes: number; brbMinutes: number; brbText: string; nextStream: string; footer: string; afterStart: string; afterBrb: string; music: { starting: boolean; brb: boolean; ending: boolean }; musicVolume: number };
     design: string;
     designs: Design[];
+    shadow: number | null;
     camera: CameraSettings;
   };
   giveaway: { subTickets: number; skipRecentWinners: boolean };

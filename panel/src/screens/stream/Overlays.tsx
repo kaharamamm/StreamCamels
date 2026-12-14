@@ -101,6 +101,22 @@ export function Overlays({ obs }: { obs: ObsSnapshot | null }) {
               <span className="muted">Volume</span>
               <AlertVolume saved={o?.volume ?? 0.7} onSend={(volume) => void set({ volume })} />
             </label>
+            <label className="row" style={{ gap: 8 }}>
+              <span className="muted">Shadow</span>
+              <select
+                className="field compact"
+                aria-label="Shadow under the boxes"
+                value={o?.shadow === null || o?.shadow === undefined ? "design" : String(o.shadow)}
+                onChange={(e) => void set({ shadow: e.target.value === "design" ? null : Number(e.target.value) })}
+              >
+                <option value="design">Design's own</option>
+                {[0, 1, 2, 3, 4, 5, 6, 8, 10, 12].map((n) => (
+                  <option key={n} value={n}>
+                    {n === 0 ? "None" : `${n} px`}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
           <div className="overlay-previews">
             <figure className="preview-box">
@@ -196,7 +212,7 @@ export function Overlays({ obs }: { obs: ObsSnapshot | null }) {
           </div>
           {urls ? (
             <span className="faint" style={{ fontSize: 12, overflowWrap: "anywhere" }}>
-              Or add a Browser source by hand: <span className="mono">{urls.alerts}</span> (1920×1080), <span className="mono">{urls.chat}</span> (480×820), <span className="mono">{urls.goal}</span> (640×150), <span className="mono">{urls.camera}</span> (your camera's size, 64 px taller for the strip). The scene screens and the camera frame have their own buttons below.
+              Or add a Browser source by hand: <span className="mono">{urls.alerts}</span> (1920×1080), <span className="mono">{urls.chat}</span> (480×820), <span className="mono">{urls.goal}</span> (640×150), <span className="mono">{urls.camera}</span> (best added with its own button below, which sizes it around your camera). The scene screens and the camera frame have their own buttons below.
             </span>
           ) : null}
         </section>

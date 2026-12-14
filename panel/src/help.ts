@@ -837,7 +837,7 @@ export const PANEL_HELP: Record<string, HelpEntry> = {
     title: "Camera frame",
     body: [
       "A frame for your camera, alone or with a strip under it. The strip shows, in turn, what you switch on: the song playing, your latest follower and sub, the goal, your channel or a line of your own. With Only the song while one plays, the rest wait while a song is on.",
-      "Put it over my camera adds the frame to the scene that is on now, over your camera and in its size, with room for the strip under it. It follows the design in use.",
+      "Put it around my camera adds the frame to the scene that is on now, around your camera (it hides none of the picture), with room for the strip under it. Thickness, Corners and the colour change the frame; Shadow (at the top of this page) sets the shadow under the frame and every other box, or none. Fit to my camera puts the frame around the camera again after you moved or resized the camera in OBS; a new thickness or shadow fits it by itself.",
     ],
   },
   modLog: {

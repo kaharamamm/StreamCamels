@@ -1847,3 +1847,20 @@ subs; a failed paid AI call (refusal, cut-off) is not counted in the daily budge
 Kick refused it; one emote sent three times in 30 s counts as spam; a failed OpenDota hero list is fetched again for
 every reaction; Steam is not reopened when writing its launch option fails. Tests: `test/qaFixes.test.ts` (the second
 check's cases), and updated cases in `test/phase1.test.ts`, `test/donations.test.ts` and `test/sounds.test.ts`.
+
+## 2026-12-14: Camera frame around the camera, thinner frame and shadows, frame options
+
+Owner: the frame was too thick (10 px plus a 7 px shadow over the camera's edges), "same with the like goal etc.",
+and the frame had no options. What looked like missing sides was the shadow.
+
+- The frame page is now the camera plus the frame on every side, the shadow right and down and 64 px for the strip.
+  "Put it around my camera" sizes and places the OBS source so the frame hides none of the picture; a new thickness
+  or shadow fits it again by itself (in every scene that has the frame and a camera), and "Fit to my camera" does it
+  after the camera was moved in OBS. The strip's room stays when the strip is off, so the frame never stretches into
+  it.
+- Frame options: thickness (1-20 px, default 6), corners (the design's own or 0-24 px), colour (the design's, its
+  main colour, its text colour or the streamer's own).
+- One Shadow setting on the Overlays page for every box (chat lines, song card, goal bar, camera frame): the design's
+  own (Kaharamamm 4 px, was 6-7; the others none), none, or 1-12 px.
+- Owner approved the look from sample pictures (6 px frame, 4 px shadow). Tests: the OBS fit cases in
+  `test/panel.test.ts`.

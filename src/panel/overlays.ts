@@ -8,6 +8,7 @@ import type { ObsBridge } from "../obs/obs.js";
 import { EN } from "../i18n/en.js";
 import { chatLang, t, type LineKey } from "../i18n/i18n.js";
 import { ALERT_TYPES, AlertCenter, type AlertType } from "../overlays/alerts.js";
+import { cameraFrameSize } from "../overlays/cameraFrame.js";
 import { activeDesign } from "../overlays/designs.js";
 import { NO_PACK, type DesignPack } from "../overlays/designPack.js";
 import type { SettingsStore } from "../settings/settings.js";
@@ -65,8 +66,13 @@ const MUSIC_MODEL = "music_v2_5";
 
 const SOUND_TYPES: Record<string, string> = { ".mp3": "audio/mpeg", ".wav": "audio/wav", ".ogg": "audio/ogg", ".m4a": "audio/mp4", ".webm": "audio/webm" };
 const MAX_SOUND_BYTES = 5 * 1024 * 1024;
-/** The camera frame's strip height on the page (panel/src/overlay/overlay.css .cam-strip). */
-const CAMERA_STRIP = 64;
+const CAMERA_FRAME = "CamelBot camera frame";
+
+/** The camera frame's width and shadow with the design in use. */
+function frameSize(settings: SettingsStore, pack: DesignPack = NO_PACK) {
+  const s = settings.get();
+  return cameraFrameSize(s.overlays.camera.thickness, s.overlays.shadow, activeDesign(s.overlays.design, s.overlays.designs, pack));
+}
 
 /**
  * The chat lines the overlay pages show (overlay.*), in the chat language with their {marks} left in; and the word
@@ -78,7 +84,7 @@ const OVERLAY_KEYS = (Object.keys(EN) as LineKey[]).filter((k) => k.startsWith("
 export function overlayConfig(settings: SettingsStore, pack: DesignPack = NO_PACK) {
   const s = settings.get();
   const { designs, ...rest } = s.overlays;
-  return { ...rest, design: activeDesign(s.overlays.design, designs, pack), bigFrom: s.donations.bigFrom, currency: s.bot.currency, botName: s.bot.name, lang: chatLang(), lines: Object.fromEntries(OVERLAY_KEYS.map((k) => [k, t(k)])) };
+  return { ...rest, cameraFrame: frameSize(settings, pack), design: activeDesign(s.overlays.design, designs, pack), bigFrom: s.donations.bigFrom, currency: s.bot.currency, botName: s.bot.name, lang: chatLang(), lines: Object.fromEntries(OVERLAY_KEYS.map((k) => [k, t(k)])) };
 }
 
 /**
@@ -88,8 +94,15 @@ export function overlayConfig(settings: SettingsStore, pack: DesignPack = NO_PAC
 export function registerOverlays(app: FastifyInstance, d: OverlayDeps): void {
   d.alerts.subscribe((a) => d.hub.send("alert", a));
   d.chatLog.subscribe((entry, change) => d.hub.send("chat", { change, entry }));
+  // A new frame width or shadow (or a design with another shadow) changes the frame's size in OBS: fitted again.
+  let frame = JSON.stringify(frameSize(d.settings, d.pack));
   d.settings.onChange((_s, group) => {
     if (group === "overlays" || group === "bot") d.hub.send("settings", overlayConfig(d.settings, d.pack));
+    const now = JSON.stringify(frameSize(d.settings, d.pack));
+    if (group !== "overlays" || now === frame) return;
+    frame = now;
+    if (!d.obs.snapshot().connected || !d.obs.snapshot().inputs.some((i) => i.name === CAMERA_FRAME)) return;
+    d.obs.fitCameraFrame(CAMERA_FRAME, frameSize(d.settings, d.pack)).catch((err: Error) => d.activity.add("error", `The camera frame could not be fitted in OBS: ${err.message}`));
   });
 
   // The panel's design list: this PC's private designs, and the card styles and rooms it has pictures for.
@@ -313,6 +326,19 @@ export function registerOverlays(app: FastifyInstance, d: OverlayDeps): void {
     return { ok: true };
   });
 
+  // The camera moved or was resized: the frame goes around it again.
+  app.post("/api/overlay/camera/fit", async (_req, reply) => {
+    if (!d.obs.snapshot().connected) return reply.code(409).send({ error: "OBS is not connected." });
+    try {
+      const cam = await d.obs.fitCameraFrame(CAMERA_FRAME, frameSize(d.settings, d.pack));
+      if (!cam) return reply.code(409).send({ error: "No scene has both the camera frame and a camera." });
+      d.activity.add("obs", `Fitted the camera frame around "${cam}" in OBS`);
+      return { ok: true, camera: cam };
+    } catch (err) {
+      return reply.code(409).send({ error: (err as Error).message });
+    }
+  });
+
   app.post<{ Body: { kind?: string } }>("/api/overlay/add-to-obs", async (req, reply) => {
     const screen = SCENE_SCREENS[req.body?.kind as SceneScreen] as (typeof SCENE_SCREENS)[SceneScreen] | undefined;
     if (screen) {
@@ -327,7 +353,7 @@ export function registerOverlays(app: FastifyInstance, d: OverlayDeps): void {
     const alerts = req.body?.kind !== "chat" && req.body?.kind !== "goal" && req.body?.kind !== "camera";
     try {
       if (req.body?.kind === "camera") {
-        const cam = await d.obs.addCameraFrame("CamelBot camera frame", `http://localhost:${d.port}/overlay/camera.html`, CAMERA_STRIP);
+        const cam = await d.obs.addCameraFrame(CAMERA_FRAME, `http://localhost:${d.port}/overlay/camera.html`, frameSize(d.settings, d.pack));
         d.activity.add("obs", cam ? `Put the camera frame over "${cam}" in OBS` : "Added the camera frame to OBS");
         return { ok: true, camera: cam };
       }

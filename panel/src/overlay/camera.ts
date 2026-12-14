@@ -14,6 +14,9 @@ interface CameraConfig {
   songFirst: boolean;
   seconds: number;
   text: string;
+  color?: "look" | "accent" | "text" | "custom";
+  customColor?: string;
+  radius?: number | null;
 }
 
 const PATHS: Record<Item, string> = {
@@ -36,7 +39,21 @@ function svg(item: Item): SVGSVGElement {
 }
 
 const root = document.getElementById("cam") as HTMLElement;
-let cfg: (OverlayConfig & { camera?: CameraConfig; goal?: { on?: boolean } }) | undefined;
+let cfg: (OverlayConfig & { camera?: CameraConfig; cameraFrame?: { thickness: number; shadow: number }; goal?: { on?: boolean } }) | undefined;
+
+/** The frame's width, shadow, colour and corners as CSS tokens (the OBS source is sized to the same width and shadow). */
+function frameLook(): void {
+  const r = root.style;
+  const f = cfg?.cameraFrame;
+  const c = cfg?.camera;
+  r.setProperty("--cam-t", `${f?.thickness ?? 6}px`);
+  r.setProperty("--cam-s", `${f?.shadow ?? 0}px`);
+  const color = c?.color === "accent" ? "var(--sc-accent)" : c?.color === "text" ? "var(--sc-text)" : c?.color === "custom" ? (c.customColor ?? "") : "";
+  if (color) r.setProperty("--cam-color", color);
+  else r.removeProperty("--cam-color");
+  if (typeof c?.radius === "number") r.setProperty("--cam-r", `${c.radius}px`);
+  else r.removeProperty("--cam-r");
+}
 let scene: SceneState | undefined;
 let songs: SongsState | undefined;
 let goal: GoalState | undefined;
@@ -126,6 +143,7 @@ connect({
     const before = cfg?.camera?.seconds;
     cfg = c;
     shown = "";
+    frameLook();
     if (before !== cfg.camera?.seconds) restart();
     draw();
   },

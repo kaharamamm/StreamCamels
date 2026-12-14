@@ -486,6 +486,9 @@ export const settingsSchema = z.object({
         .prefault({}),
       /** The design in use (src/overlays/designs.ts): a built-in one's id or one of `designs`. */
       design: z.string().max(40).default("streamcamels"),
+      /** The hard shadow under the boxes (chat lines, song card, goal, camera frame), in pixels; null = the design's
+       *  own (Kaharamamm has one in its main colour, the others none). */
+      shadow: z.number().int().min(0).max(20).nullable().default(null),
       /** The streamer's own designs. */
       designs: z.array(designSchema).max(30).default([]),
       /** The camera frame (/overlay/camera.html): a frame alone, or with a strip showing what the streamer picks. */
@@ -499,6 +502,13 @@ export const settingsSchema = z.object({
           /** Seconds each item stays before the next. */
           seconds: z.number().int().min(3).max(120).default(10),
           text: z.string().trim().max(80).default(""),
+          /** The frame around the camera: its width in OBS pixels (it sits outside the camera, hiding none of it). */
+          thickness: z.number().int().min(1).max(40).default(6),
+          /** Its colour: the design's own, the design's main colour, its text colour, or one picked. */
+          color: z.enum(["look", "accent", "text", "custom"]).default("look"),
+          customColor: hexColor.default("#ffffff"),
+          /** Rounded corners in pixels; null = the design's own. */
+          radius: z.number().int().min(0).max(40).nullable().default(null),
         })
         .prefault({}),
       /** The scene screens (/overlay/scene.html?s=starting|brb|ending, src/overlays/scenes.ts). */
