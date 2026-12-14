@@ -52,6 +52,7 @@ import { registerStreamTools } from "./streamTools.js";
 import type { TimerStore } from "../plugins/timers.js";
 import type { AlertCenter } from "../overlays/alerts.js";
 import type { Moderator } from "../moderation/moderator.js";
+import { isLocalHost } from "./localHost.js";
 import type { PanelHub } from "./hub.js";
 import type { Changes } from "../core/changes.js";
 import type { KickBanSync } from "../moderation/kickBans.js";
@@ -210,13 +211,10 @@ export const APP_HEADER = "x-camelbot-app";
  * panel's header (stops other web pages from posting to it).
  */
 export async function registerPanel(app: FastifyInstance, ctx: PanelContext): Promise<void> {
-  // The host NAME is what stops DNS rebinding (an outside domain pointed at 127.0.0.1 still sends its own name).
-  const hostName = (host: string) => (host.startsWith("[") ? host.slice(0, host.indexOf("]") + 1) : host.split(":")[0] ?? "");
-  const localNames = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
   app.addHook("onRequest", async (req, reply) => {
     if (!req.url.startsWith("/api/")) return;
-    if (!localNames.has(hostName(req.headers.host ?? "").toLowerCase())) return reply.code(403).send({ error: "This panel only opens on this PC (localhost)." });
+    if (!isLocalHost(req.headers.host)) return reply.code(403).send({ error: "This panel only opens on this PC (localhost)." });
     if (req.method !== "GET" && req.headers[PANEL_HEADER] !== "panel") return reply.code(403).send({ error: "Missing panel header." });
   });
 

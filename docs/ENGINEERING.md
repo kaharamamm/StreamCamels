@@ -16,6 +16,7 @@ React panel it serves.
 | Database | SQLite (`node:sqlite`), append-only migrations | One file per channel in the data folder |
 | Web servers | Fastify 5 | Private panel server on 127.0.0.1:3000, public webhook server on 127.0.0.1:3001 |
 | Panel | React 19, Vite 8 | Served by the bot; also the OBS overlays |
+| Live updates | Server-sent events (panel), ws 8 WebSockets (overlays) | OBS's browser allows 6 connections per address; WebSockets don't count, so any number of overlays connect |
 | Kick | Official API: OAuth 2.1 (PKCE) and RSA-signed webhooks | Webhooks reach the PC through Tailscale Funnel |
 | AI | Anthropic SDK (Claude Opus 5.5 by default), Gemini as a free backup | Prompt caching; per-day budget |
 | Voice | ElevenLabs; Groq Whisper for Discord listening | |

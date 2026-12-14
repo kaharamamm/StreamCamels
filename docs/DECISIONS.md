@@ -1740,3 +1740,18 @@ address as "KİCK.COM/...". Song titles would get the same dotted İ. The noir r
 line (song, footer, address), the monitor labels, and the Kaharamamm alert card's unit line (a reward's own name) now take Turkish capitals only when the text has a letter only Turkish uses, else English
 ones (`panel/src/overlay/capitals.ts`, test `test/capitals.test.ts`). Not chosen: a language setting per design, which
 needs a new field and an editor row for something the text itself shows.
+
+## 2026-12-14: Overlay pages: a WebSocket instead of an event stream
+
+Found while adding the three scene screens to the owner's OBS: the Health check said the alerts page was not
+answering, and reloading it did not help. OBS's browser keeps at most 6 connections to one address (Chromium's
+HTTP/1.1 limit), and every overlay page held one for its event stream (`/api/overlay/events`); with alerts, chat,
+songs, camera frame and three scene screens (8 pages) the last ones queued for good, so the alerts page never loaded.
+Checked with 8 chat overlays in one browser: 6 connected and 2 stayed stuck on 0.3.7; all 8 with the change. Overlay
+pages now take their feed from a WebSocket at `/api/overlay/socket` (WebSockets do not count toward that limit),
+reconnecting by themselves; the event stream stays for pages from older builds. Because any site's page may open a
+WebSocket (no CORS), the socket takes only this PC's Host and an Origin from this PC on this port
+(`src/panel/overlaySocket.ts`, `src/panel/localHost.ts`; test `test/overlaySocket.test.ts`). `ws` (MIT), already
+shipped inside obs-websocket-js and discord.js, is now a direct dependency (8.23.2). Not chosen: a host name per
+overlay (`alerts.localhost`, ...), which would change every OBS source's address and only move the limit; one shared
+connection through a SharedWorker, which OBS's browser sources do not reliably share.

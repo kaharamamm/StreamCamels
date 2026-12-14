@@ -196,7 +196,7 @@ export interface SceneState {
   settings: { startMinutes: number; brbMinutes: number; brbText: string; nextStream: string; footer: string; afterStart: string; afterBrb: string; music?: Record<string, boolean>; musicVolume?: number };
 }
 
-/** Live feed from CamelBot; reconnects by itself (EventSource does). */
+/** Live feed from CamelBot; reconnects by itself. */
 /** What the song player in OBS should be doing (sent by CamelBot on every change). */
 export interface SongsState {
   /** username is the playlist's name when source is "playlist" (background music). */
@@ -222,15 +222,35 @@ export function connect(handlers: {
   sceneTimer?: (t: { kind: string | null }) => void;
   sceneOutro?: (t: { kind: string }) => void;
 }): void {
-  const es = new EventSource("/api/overlay/events");
-  const on = (name: string, fn: (data: never) => void) =>
-    es.addEventListener(name, (e) => {
+  // A WebSocket, not an event stream: OBS's browser keeps at most 6 connections to one address and each event stream
+  // held one, so past six overlays the rest never connected (src/panel/hub.ts). It comes back on its own.
+  const listeners = new Map<string, Array<(data: never) => void>>();
+  const on = (name: string, fn: (data: never) => void) => listeners.set(name, [...(listeners.get(name) ?? []), fn]);
+  let wait = 1000;
+  const open = () => {
+    const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/overlay/socket`);
+    ws.onopen = () => (wait = 1000);
+    ws.onmessage = (e: MessageEvent<string>) => {
+      let frame: { event?: string; data?: unknown };
       try {
-        fn(JSON.parse((e as MessageEvent<string>).data) as never);
+        frame = JSON.parse(e.data) as { event?: string; data?: unknown };
       } catch {
-        /* skip a broken frame */
+        return; // a broken frame
       }
-    });
+      for (const fn of listeners.get(frame.event ?? "") ?? []) {
+        try {
+          fn(frame.data as never);
+        } catch {
+          /* one handler's error must not stop the others */
+        }
+      }
+    };
+    ws.onclose = () => {
+      setTimeout(open, wait);
+      wait = Math.min(wait * 2, 5000);
+    };
+  };
+  open();
   // The design comes with the settings. The panel's design editor shows a design before it is saved by sending it
   // to its preview pages (same site only); null goes back to the saved one.
   let cfg: OverlayConfig | null = null;

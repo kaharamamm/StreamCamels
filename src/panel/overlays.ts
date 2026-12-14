@@ -12,6 +12,7 @@ import { activeDesign } from "../overlays/designs.js";
 import { NO_PACK, type DesignPack } from "../overlays/designPack.js";
 import type { SettingsStore } from "../settings/settings.js";
 import type { PanelHub } from "./hub.js";
+import { attachOverlaySocket } from "./overlaySocket.js";
 import { SCENE_SCREENS, type SceneScreen } from "../overlays/sceneSwitch.js";
 
 export interface OverlayDeps {
@@ -92,15 +93,25 @@ export function registerOverlays(app: FastifyInstance, d: OverlayDeps): void {
   const pack = d.pack ?? NO_PACK;
   app.get("/api/overlay/pack", async () => ({ designs: pack.designs, looks: pack.looks, rooms: pack.rooms }));
 
+  /** What a page gets first: its settings and the state of what it shows. */
+  const firstFrames = (): Array<[string, unknown]> => [
+    ["settings", overlayConfig(d.settings, d.pack)],
+    ...(d.songState ? [["songs", d.songState()] as [string, unknown]] : []),
+    ...(d.goalState ? [["goal", d.goalState()] as [string, unknown]] : []),
+    ...(d.sceneState ? [["scene", d.sceneState()] as [string, unknown]] : []),
+  ];
+
+  // Pages from before the WebSocket (an OBS cache, a build still open) keep the event stream.
   app.get("/api/overlay/events", (req, reply) => {
     reply.hijack();
     d.hub.add(reply.raw);
-    reply.raw.write(`event: settings\ndata: ${JSON.stringify(overlayConfig(d.settings, d.pack))}\n\n`);
-    if (d.songState) reply.raw.write(`event: songs\ndata: ${JSON.stringify(d.songState())}\n\n`);
-    if (d.goalState) reply.raw.write(`event: goal\ndata: ${JSON.stringify(d.goalState())}\n\n`);
-    if (d.sceneState) reply.raw.write(`event: scene\ndata: ${JSON.stringify(d.sceneState())}\n\n`);
+    for (const [event, data] of firstFrames()) reply.raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     req.raw.on("close", () => reply.raw.end());
   });
+
+  // The overlay pages' live feed.
+  const closeSockets = attachOverlaySocket(app.server, d.hub, d.port, firstFrames);
+  app.addHook("onClose", async () => closeSockets());
 
   app.get<{ Querystring: { limit?: string } }>("/api/overlay/chat", async (req) =>
     d.chatLog.list({ limit: Math.min(30, Math.max(1, Number(req.query.limit ?? 12) || 12)) }).filter((c) => !c.deleted),
