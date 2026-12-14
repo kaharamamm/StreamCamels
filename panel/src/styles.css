@@ -5497,3 +5497,41 @@ details.design-group > summary {
     grid-row: 2;
   }
 }
+/* Stream → Control: dragging sources into order */
+.source-list {
+  position: relative;
+}
+.source-grip {
+  display: inline-flex;
+  padding: 4px 2px;
+  color: var(--faint);
+  cursor: grab;
+  touch-action: none;
+  flex-shrink: 0;
+}
+.source-grip:hover {
+  color: var(--muted);
+}
+.source-list.dragging,
+.source-list.dragging .source-grip {
+  cursor: grabbing;
+  user-select: none;
+}
+.source-row.lifted {
+  position: relative;
+  z-index: 2;
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.source-drop {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--green);
+  z-index: 1;
+  pointer-events: none;
+}

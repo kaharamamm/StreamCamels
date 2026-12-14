@@ -873,6 +873,16 @@ export class ObsBridge {
     await this.need().call("SetSceneItemIndex", { sceneName: this.currentScene(), sceneItemId: id, sceneItemIndex: index });
   }
 
+  /** Puts a source at a place in OBS's order (0 = the bottom, drawn under everything): dragged in the panel. */
+  async moveSourceTo(id: number, index: number): Promise<void> {
+    const s = this.source(id);
+    if (!Number.isFinite(index)) throw new Error("Where should it go?");
+    const max = Math.max(0, this.snap.sources.length - 1);
+    const to = Math.min(max, Math.max(0, Math.round(index)));
+    if (to === s.index) return;
+    await this.need().call("SetSceneItemIndex", { sceneName: this.currentScene(), sceneItemId: id, sceneItemIndex: to });
+  }
+
   async removeSource(id: number): Promise<void> {
     const s = this.source(id);
     await this.need().call("RemoveSceneItem", { sceneName: this.currentScene(), sceneItemId: id });

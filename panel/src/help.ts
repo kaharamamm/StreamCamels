@@ -28,6 +28,7 @@ export const SCREEN_HELP: Record<string, HelpEntry> = {
     body: [
       "Control OBS from here: go live, record, switch scenes, mute sources, and see the stream's health. Mark moment saves this moment to find it in the video later (Stats → Markers).",
       "Move sources (above the picture) lets you drag and resize sources like in OBS; changes show on stream at once.",
+      "The list of the scene's sources is OBS's order: the top one is drawn over the rest. Drag a source by its dotted handle to put it higher or lower (on a phone, hold the handle a moment first); the arrows move it one step. Esc while dragging puts it back.",
       "Overlays has the alert, chat-box and goal-bar pages to put in OBS as Browser sources, and each alert's own look: its words, motion, place, colour, picture or video, sound, and bigger tiers for bigger amounts. OBS setup has every stream setting of OBS (where it streams, encoder, video, audio, network, recording) and a check that sets OBS up for Kick by itself.",
       "Needs OBS open with its WebSocket server on. StreamCamels turns the server on itself before it opens OBS, minimized to the tray, once when it starts; if you close OBS it stays closed until you press Open OBS (here, on Overview, in Settings → OBS or in the tray icon's menu). OBS opened before StreamCamels is found too: CamelBot reads its password from OBS.",
     ],

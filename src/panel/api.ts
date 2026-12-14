@@ -582,6 +582,7 @@ function registerObs(app: FastifyInstance, ctx: PanelContext): void {
       source: () => o.setSourceEnabled(n("id"), flag("enabled")),
       "source-lock": () => o.setSourceLocked(n("id"), flag("locked")),
       "source-move": () => o.moveSource(n("id"), s("direction") === "down" ? "down" : "up"),
+      "source-order": () => o.moveSourceTo(n("id"), n("index")),
       "source-remove": () => o.removeSource(n("id")),
       "source-add-existing": () => o.addExisting(s("name")),
       "source-create": () => o.createSource(s("kind"), s("name"), obj("settings")),

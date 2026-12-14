@@ -12,6 +12,7 @@ import { ObsSetup } from "./stream/Setup";
 import { LiveBitrate } from "./stream/LiveBitrate";
 import { FindObsButton, OpenObsButton } from "../obsOpen";
 import { SourceDrawer } from "./stream/SourceDrawer";
+import { SourceList } from "./stream/SourceList";
 
 function SceneCard({ name, obs, onPick, onRename, onDelete }: { name: string; obs: ObsSnapshot; onPick: () => void; onRename: () => void; onDelete: () => void }) {
   const live = name === obs.scene;
@@ -425,52 +426,7 @@ export function Stream() {
                     </button>
                   </div>
                   {obs.sources.length ? (
-                    obs.sources.map((src, i) => (
-                      <div key={src.id} className="source-row">
-                        <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
-                          <span style={{ fontWeight: 600, color: src.enabled ? undefined : "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{src.name}</span>
-                          <span className="faint" style={{ fontSize: 12 }}>
-                            {src.label}
-                          </span>
-                        </span>
-                        <span className="row" style={{ gap: 4 }}>
-                          <button
-                            type="button"
-                            className="icon-btn small"
-                            aria-label={`${src.enabled ? "Hide" : "Show"} ${src.name}`}
-                            aria-pressed={src.enabled}
-                            style={{ color: src.enabled ? "var(--green)" : "var(--faint)" }}
-                            onClick={() => void act("source", { id: src.id, enabled: !src.enabled })}
-                          >
-                            <Path d={src.enabled ? P.eyeOn : P.eyeOff} size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            className="icon-btn small"
-                            aria-label={`${src.locked ? "Unlock" : "Lock"} ${src.name}`}
-                            aria-pressed={src.locked}
-                            style={{ color: src.locked ? "var(--amber)" : "var(--faint)" }}
-                            onClick={() => void act("source-lock", { id: src.id, locked: !src.locked })}
-                          >
-                            <Path d={src.locked ? P.lock : P.unlock} size={14} />
-                          </button>
-                          <button type="button" className="icon-btn small" aria-label={`Move ${src.name} up`} disabled={i === 0} onClick={() => void act("source-move", { id: src.id, direction: "up" })}>
-                            <Path d={P.up} size={14} />
-                          </button>
-                          <button type="button" className="icon-btn small" aria-label={`Move ${src.name} down`} disabled={i === obs.sources.length - 1} onClick={() => void act("source-move", { id: src.id, direction: "down" })}>
-                            <Path d={P.down} size={14} />
-                          </button>
-                          {src.kind !== "scene" && src.kind !== "group" ? (
-                            <button type="button" className="icon-btn small" aria-label={`Settings of ${src.name}`} onClick={() => setDrawer(src.name)}>
-                              <Path d={P.gear} size={14} />
-                            </button>
-                          ) : null}
-                          <button type="button" className="icon-btn small" aria-label={`Remove ${src.name} from this scene`} onClick={() => setDeleting({ kind: "source", name: src.name, id: src.id })}>
-                            <Path d={P.trash} size={14} />
-                          </button>
-                        </span>
-                      </div>
-                    ))
+                    <SourceList sources={obs.sources} act={act} onSettings={setDrawer} onRemove={(src) => setDeleting({ kind: "source", name: src.name, id: src.id })} />
                   ) : (
                     <div className="panel-pad faint">This scene is empty. Add a source.</div>
                   )}

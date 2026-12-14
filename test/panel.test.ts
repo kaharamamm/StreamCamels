@@ -406,6 +406,13 @@ describe("OBS bridge", () => {
     });
     await bridge.moveSource(1, "up");
     expect(fake.calls.at(-1)).toMatchObject({ req: "SetSceneItemIndex", data: { sceneItemId: 1, sceneItemIndex: 1 } });
+    // Dragged in the panel: straight to a place, kept inside the list; already there, nothing is sent.
+    await bridge.moveSourceTo(1, 99);
+    expect(fake.calls.at(-1)).toMatchObject({ req: "SetSceneItemIndex", data: { sceneItemId: 1, sceneItemIndex: 1 } });
+    const before = fake.calls.length;
+    await bridge.moveSourceTo(1, 0);
+    expect(fake.calls.length).toBe(before);
+    await expect(bridge.moveSourceTo(1, Number.NaN)).rejects.toThrow(/Where/);
     await expect(bridge.setVideo({ baseWidth: 1920, baseHeight: 1080, outputWidth: 1280, outputHeight: 720, fpsNum: 60, fpsDen: 1 })).rejects.toThrow(/Stop streaming/);
     await bridge.stop();
   });

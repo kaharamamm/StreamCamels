@@ -1946,3 +1946,17 @@ the streamer can switch scenes or skip a song from inside a game. None are set a
   remove one instead. Without the desktop app (a browser, `npm start`) shortcuts are kept but do nothing; on a phone
   they are only listed.
 - Tests: `test/shortcuts.test.ts`. Not tried in the desktop app's window yet.
+
+## 2026-12-14: Drag sources into order
+
+From the approved design page. Stream → Control's list of the scene's sources has a dotted handle on each row: drag
+it up or down and a green line shows where it lands; letting go puts it there in OBS (`SetSceneItemIndex` through the
+new `source-order` action, which keeps the place inside the list). The arrows stay for one step and the keyboard.
+
+- A mouse drags at once; a finger holds the handle for a moment (350 ms) first, so a swipe still scrolls the page.
+  Esc puts the row back. The new order shows at once and gives way to OBS's own list when it arrives.
+- A row moves out of the way once the dragged row's leading edge passes its middle
+  (`panel/src/screens/stream/sourceOrder.ts`).
+- Only sources, not scenes (owner's choice on the design page). Groups move as one row; what is inside a group is
+  not listed here.
+- Tests: `test/sourceOrder.test.ts`, the OBS call in `test/panel.test.ts`.
