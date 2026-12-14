@@ -6,7 +6,14 @@ import type { ObsSnapshot } from "../src/obs/obs.js";
 import { AlertCenter } from "../src/overlays/alerts.js";
 import { SettingsStore, type Shortcut } from "../src/settings/settings.js";
 
-const press = (code: string, mods: Partial<{ ctrlKey: boolean; altKey: boolean; shiftKey: boolean; metaKey: boolean }> = {}) => ({ code, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...mods });
+const press = (code: string, mods: Partial<{ ctrlKey: boolean; altKey: boolean; shiftKey: boolean; metaKey: boolean }> = {}) => ({
+  code,
+  ctrlKey: false,
+  altKey: false,
+  shiftKey: false,
+  metaKey: false,
+  ...mods,
+});
 
 describe("shortcut keys", () => {
   it("takes spare keys on their own and typing keys only with Ctrl or Alt", () => {

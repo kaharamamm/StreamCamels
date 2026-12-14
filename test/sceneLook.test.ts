@@ -11,7 +11,9 @@ describe("scene screens' own look", () => {
     expect(screens.ending).toMatchObject({ nowPlaying: false, goal: false });
 
     const scenes = settings.get().overlays.scenes;
-    settings.update("overlays", { scenes: { ...scenes, screens: { ...scenes.screens, brb: { ...scenes.screens.brb, background: "picture", file: "media-1.jpg", darken: 60, countdown: "s", chat: false } } } });
+    settings.update("overlays", {
+      scenes: { ...scenes, screens: { ...scenes.screens, brb: { ...scenes.screens.brb, background: "picture", file: "media-1.jpg", darken: 60, countdown: "s", chat: false } } },
+    });
     const after = settings.get().overlays.scenes.screens;
     expect(after.brb).toMatchObject({ background: "picture", file: "media-1.jpg", darken: 60, countdown: "s", chat: false });
     expect(after.starting).toEqual(screens.starting);

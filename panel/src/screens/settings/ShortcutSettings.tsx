@@ -169,7 +169,12 @@ export function ShortcutSettings() {
       {touch ? <div className="faint">Set and change shortcuts on the PC running StreamCamels.</div> : null}
       {adding ? (
         <div className="shortcut-add row" style={{ gap: 10, flexWrap: "wrap" }}>
-          <select className="field" aria-label="What the shortcut does" value={adding.action} onChange={(e) => setAdding({ action: e.target.value as ShortcutAction, target: firstTarget(e.target.value as ShortcutAction) })}>
+          <select
+            className="field"
+            aria-label="What the shortcut does"
+            value={adding.action}
+            onChange={(e) => setAdding({ action: e.target.value as ShortcutAction, target: firstTarget(e.target.value as ShortcutAction) })}
+          >
             {ACTIONS.map((g) => (
               <optgroup key={g.group} label={g.group}>
                 {g.items.map(([a, label]) => (
@@ -181,7 +186,12 @@ export function ShortcutSettings() {
             ))}
           </select>
           {need ? (
-            <select className="field" aria-label={need === "scene" ? "Scene" : need === "audio" ? "Audio source" : "Source"} value={adding.target} onChange={(e) => setAdding({ ...adding, target: e.target.value })}>
+            <select
+              className="field"
+              aria-label={need === "scene" ? "Scene" : need === "audio" ? "Audio source" : "Source"}
+              value={adding.target}
+              onChange={(e) => setAdding({ ...adding, target: e.target.value })}
+            >
               {choices(need).length ? null : <option value="">{obs?.connected ? "None in OBS" : "Connect OBS to pick one"}</option>}
               {choices(need).map((n) => (
                 <option key={n} value={n}>
@@ -207,7 +217,16 @@ export function ShortcutSettings() {
               {g.rows.map((x) => {
                 const dup = usedBy(x);
                 const isWaiting = waiting === x.id;
-                const note = problem?.id === x.id ? problem.text : dup ? <>Already used by <Name s={dup} /></> : taken.has(x.id) ? "Another program holds this key. Pick another one." : null;
+                const note =
+                  problem?.id === x.id ? (
+                    problem.text
+                  ) : dup ? (
+                    <>
+                      Already used by <Name s={dup} />
+                    </>
+                  ) : taken.has(x.id) ? (
+                    "Another program holds this key. Pick another one."
+                  ) : null;
                 return (
                   <div key={x.id} className="shortcut-row">
                     <Name s={x} />
