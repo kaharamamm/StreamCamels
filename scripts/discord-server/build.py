@@ -1,6 +1,7 @@
 """Builds out/plan.json (CamelBot's orders) and out/review.html (a picture of the planned server) from spec.py.
 
 python -X utf8 scripts/discord-server/build.py [out/layout.json]
+python -X utf8 scripts/discord-server/build.py settings out/layout-after.json   (out/settings.json from AUTOMATIC)
 
 layout.json is GET /api/discord/layout with fields added by hand (see plan()). With it, the plan first deletes every
 channel and every other role. Without it, the plan only builds. See README.md here.
@@ -149,6 +150,30 @@ code{background:#1e1f22;padding:1px 4px;border-radius:3px;font-size:12.5px}.ment
 <div class=panel style="margin-top:20px"><h2>Forums and their tags</h2>{"".join(forums)}</div></div>
 <div class=panel><h2>👋 welcome (pinned)</h2><div class=post>{md(welcome)}</div><h2>📜 rules (pinned)</h2><div class=post>{md(RULES)}</div><h2>🧰 apps: one post each</h2><div class=post>{md(next(p for c in CATEGORIES for ch in c["channels"] if ch["name"]=="🧰・apps" for p in ch["posts"])["text"])}</div></div>
 </div></body></html>"""
+
+def settings(layout):
+    """The PATCH /api/settings/discord body for AUTOMATIC, with the ids of the built server (GET /api/discord/layout)."""
+    ch = {c["name"]: c["id"] for c in layout["channels"]}
+    role = {r["name"]: r["id"] for r in layout["roles"]}
+    a = AUTOMATIC
+    posts = [(ch_["kind"], p) for c in CATEGORIES for ch_ in c["channels"] if ch_["name"] in (a["games_forum"], a["apps_forum"]) for p in [dict(x, forum=ch_["name"]) for x in ch_.get("posts", [])]]
+    products = [{"name": p["title"], "kind": "game" if p["forum"] == a["games_forum"] else "app", "text": p["text"], "link": "", "repo": REPOS.get(p["title"], "")} for _, p in posts]
+    t = a["testers"]
+    return {
+        "language": a["language"],
+        "testers": {"enabled": True, "roleId": role[t["role"]], "requestsChannelId": ch[t["requests"]], "welcomeChannelId": ch[t["welcome"]]},
+        "studio": {"products": products, "gamesForumId": ch[a["games_forum"]], "appsForumId": ch[a["apps_forum"]], "tagForumIds": [ch[n] for n in a["tag_forums"]],
+                   "releases": True, "releasesChannelId": ch[a["releases"]], "gamesMention": role[a["games_ping"]], "appsMention": role[a["apps_ping"]], "testBuildsForumId": ch[a["test_builds"]]},
+        "clips": {"enabled": True, "channelId": ch[a["clips"]]},
+        "thanks": {"enabled": True, "channelId": ch[a["thanks"]]},
+    }, ch[t["button"]]
+
+if __name__ == "__main__" and len(sys.argv) > 2 and sys.argv[1] == "settings":
+    body, button = settings(json.loads(Path(sys.argv[2]).read_text(encoding="utf-8")))
+    (HERE / "settings.json").write_text(json.dumps(body, ensure_ascii=False, indent=1), encoding="utf-8")
+    (HERE / "button.json").write_text(json.dumps({"channelId": button}), encoding="utf-8")
+    print(f"{len(body['studio']['products'])} products; out/settings.json and out/button.json written")
+    sys.exit(0)
 
 if __name__ == "__main__":
     layout = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8")) if len(sys.argv) > 1 else None

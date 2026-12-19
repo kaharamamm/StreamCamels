@@ -2139,4 +2139,10 @@ token but we kinda need to make sure that our bot can do most of these stuff as 
 - **The server's own language:** the owner chats in Turkish but his server is English, so what CamelBot posts there
   by itself has its own language setting (English, Turkish or the chat's); his orders and its chat answers stay in
   the chat language. Before this the /link answer on his English server was Turkish.
-- Released in 0.3.14.
+- Released in 0.3.14 (Windows and Linux) and set up on the owner's server the same day ("yes release and set it all
+  up"): a public "🧪・become-a-tester" channel under MCVC GAMES with the button, "🧪・tester-requests" under STAFF,
+  welcomes in tester-chat; the tester-info post's last line (only testers could read "Want to test? Ask the team") now
+  points friends to become-a-tester; the five products from the forum posts word for word (sync changed nothing);
+  releases from StreamCamels and Lore-Forge to devlog, games pinging Game News and apps App News, pre-releases to
+  test-builds; tags in test-builds, tester-bugs and bug-reports; clips to clips; sub thanks in stream-chat; posts in
+  English. All in `scripts/discord-server/spec.py` (`AUTOMATIC`) and `build.py settings`.

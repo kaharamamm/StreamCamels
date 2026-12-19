@@ -34,7 +34,7 @@ owner's own character; ask him before reworking it for others).
 
 ## Current state (19 December 2026)
 
-- **Latest release:** v0.3.13 (Windows installer, and the Linux AppImage, .deb and .rpm from the same commit). The
+- **Latest release:** v0.3.14 (Windows installer, and the Linux AppImage, .deb and .rpm from the same commit). The
   release notes on GitHub list what each version added. Check the newest with `gh release list --repo kaharamamm/StreamCamels`.
 - **Branch:** `main` only (no feature branches; see rules). Verify the tip with `git log -1` and
   `git ls-remote origin main` before reporting; never assume.
@@ -58,7 +58,8 @@ owner's own character; ask him before reworking it for others).
 
 1. MCVC Games Discord server: the owner looks at it in Discord; change what he wants by order (or in
    `scripts/discord-server/spec.py` for a rebuild). Nobody has the Tester role yet; only the owner has MCVC Team.
-   Not tried yet: a new member's join screen, the live message on a real stream, `/link` giving Kick Sub.
+   Not tried yet: a new member's join screen, the live message on a real stream, `/link` giving Kick Sub, a real
+   tester request (button, form, Approve), a release, clip or sub thanks post (all set up and checked by tests only).
 2. The voice-order fixes of 0.3.12 (spoken yes, 3 minutes, short spoken question) are not yet tried by voice.
 3. Linux: wait for the tester's report on issue #1; fix on main; drop the README's test-build line after his OK.
 4. Open owner to-dos are in docs/PLAN.md ("Owner actions").

@@ -65,7 +65,7 @@ Testers try our games and apps before release.
 📥 New builds and how to get them: <#test-builds>
 🐞 Found a problem? A post in <#tester-bugs> with what you did, what happened and what you expected.
 🤫 Builds and what you see here stay here until we announce them.
-Want to test? Ask the team in <#help>."""
+A friend wants to test too? Send them to <#become-a-tester>."""
 
 # (kind, name, options) per category; "access" applies to the category and every channel in it.
 CATEGORIES = [
@@ -99,6 +99,8 @@ CATEGORIES = [
     ]},
     {"name": "🕹️ MCVC GAMES", "access": None, "channels": [
         {"kind": "announcement", "name": "🛠️・devlog", "readonly": [TEAM], "topic": "What we are building, as we build it."},
+        # The "Become a tester" button is posted here by the app (AUTOMATIC below), not by the plan.
+        {"kind": "text", "name": "🧪・become-a-tester", "readonly": [TEAM], "topic": "Want to try our games and apps before everyone else? Press the button."},
         {"kind": "forum", "name": "🎮・games", "readonly": [TEAM], "tags": ["Released", "In testing", "In development", "Android", "PC"], "topic": "One post per MCVC game. Reply with your thoughts.",
          "posts": [{"title": "Arcanomaly", "tags": "In testing, Android", "text": "**Arcanomaly**: survive the horde, bend time, and hunt the one who killed your kingdom.\nThe closed test is live on Google Play, with online leaderboards and Tower seasons.\n🌐 <https://mcvcgames.com/arcanomaly>"}]},
         {"kind": "forum", "name": "🧰・apps", "readonly": [TEAM], "tags": ["Windows", "Linux", "Free", "In testing", "In development"], "topic": "One post per MCVC app. Reply with questions and ideas.",
@@ -137,6 +139,7 @@ CATEGORIES = [
     {"name": "🛡️ STAFF", "access": [TEAM, MODS], "channels": [
         {"kind": "text", "name": "🛡️・mod-chat", "topic": "Team and moderators only."},
         {"kind": "text", "name": "📒・mod-updates", "topic": "Discord's own news for server staff."},
+        {"kind": "text", "name": "🧪・tester-requests", "topic": "Tester requests: Approve or Decline."},
         {"kind": "voice", "name": "🛡️・Staff Voice"},
     ]},
 ]
@@ -145,3 +148,17 @@ SETTINGS_1 = ["rules: rules", "updates: mod-updates", "verification: medium", "c
 SETTINGS_2 = ["afk: AFK", "afk timeout: 900", "system: welcome", "notifications: mentions", "filter: all",
               "description: MCVC Games and Kaharamamm's stream: our games and apps, devlogs, showcases and a home for makers."]
 ONBOARDING = ("What brings you here?", ["Kaharamamm's streams -> Stream Pings", "MCVC games -> Game News", "Our apps -> App News", "I make games, apps or art -> Developer"])
+
+# What the app does on this server by itself (Settings → Discord), by channel and role name; `build.py settings
+# out/layout-after.json` turns it into the PATCH /api/settings/discord body with ids. Owner, 19 Dec 2026: testers
+# "Apply, team approves"; release posts, new products added, Kick clips posted, sub thanks on Discord. The products'
+# texts are the forum posts above, word for word, so syncing changes nothing; links are inside the texts.
+REPOS = {"StreamCamels": "kaharamamm/StreamCamels", "Lore-Forge": "kaharamamm/Lore-Forge"}
+AUTOMATIC = {
+    "language": "en",
+    "testers": {"role": TESTER, "requests": "🧪・tester-requests", "welcome": "🧪・tester-chat", "button": "🧪・become-a-tester"},
+    "games_forum": "🎮・games", "apps_forum": "🧰・apps",
+    "tag_forums": ["📥・test-builds", "🐞・tester-bugs", "🐞・bug-reports"],
+    "releases": "🛠️・devlog", "games_ping": GAMENEWS, "apps_ping": APPNEWS, "test_builds": "📥・test-builds",
+    "clips": "🎬・clips", "thanks": "💬・stream-chat",
+}

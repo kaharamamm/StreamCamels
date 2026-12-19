@@ -36,6 +36,13 @@ the server with its role at the top of the role list.
    Each step comes back `ok` or with the reason (a missing channel or role). Fix the spec until every step is ok.
 6. Run it: the same with `"apply": true`. Steps run in order; a failed step is reported and the rest go on. Read the
    result's `failed` list, then `GET /api/discord/layout` again to check.
+7. What the app does by itself (spec.py's `AUTOMATIC`: tester requests, the games and apps, release, clip and sub
+   thanks posts, the posts' language): save the new layout as `out/layout-after.json`, run
+   `python -X utf8 scripts/discord-server/build.py settings scripts/discord-server/out/layout-after.json`, then send
+   `out/settings.json` with `PATCH /api/settings/discord` (each nested object is whole, so nothing else is reset; the
+   live message is not in it), `POST /api/discord/studio/sync` (posts and tags; with the spec's texts it changes
+   nothing), and `POST /api/discord/testers/button` with `out/button.json` (the "Become a tester" button). Send curl
+   bodies with `--data-binary @file`: emoji in a command line get mangled on Windows.
 
 ## Order inside a plan (why build.py sorts it so)
 
