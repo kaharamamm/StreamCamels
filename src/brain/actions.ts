@@ -10,10 +10,16 @@ import type { TimerStore } from "../plugins/timers.js";
 import type { MemoryStore } from "./memory.js";
 import type { BrainAction } from "./persona.js";
 
-const CONFIRM_TTL_MS = 60_000;
+/** Long enough for a spoken order: the question is read aloud and answered by voice (60 s ran out, 19 Dec 2026). */
+const CONFIRM_TTL_MS = 180_000;
 // The chat language's own "yes" / "no" words count too (king.word.yes, king.word.no).
 const YES = new Set(["evet", "onayla", "onayliyorum", "tamam", "yap", "olur", "evet yap", "yes", "confirm", "ok", "okay", "do it", "yes do it"]);
 const NO = new Set(["hayir", "iptal", "vazgec", "yapma", "dur", "no", "cancel", "stop", "dont"]);
+/** Single words that say yes or no inside a short answer ("camelbot evet onayliyorum", "yes do it"). */
+const YES_WORDS = new Set(["evet", "onayla", "onayliyorum", "onayladim", "tamam", "yap", "olur", "aynen", "tabii", "yes", "yeah", "yep", "confirm", "confirmed", "ok", "okay", "sure"]);
+const NO_WORDS = new Set(["hayir", "iptal", "vazgec", "vazgectim", "yapma", "dur", "no", "nope", "cancel", "stop", "dont"]);
+/** A longer sentence is an order or a question, not an answer, even when it has "evet" in it. */
+const MAX_ANSWER_WORDS = 8;
 
 export interface ExecutorDeps {
   api: KickApi;
@@ -92,6 +98,8 @@ export interface MadeInOrder {
 /** Does what the patron asks. Destructive actions wait for his "evet". Returns lines to post in chat (problems, confirmations). */
 export class ActionExecutor {
   private pending: { actions: BrainAction[]; expiresAt: number; origin: OrderOrigin } | undefined;
+  /** The last "needs your OK" line (said shorter in voice, with the list written in the chat). */
+  lastAsk: { line: string; count: number } | undefined;
   private readonly now: () => number;
 
   constructor(private readonly d: ExecutorDeps) {
@@ -213,7 +221,9 @@ export class ActionExecutor {
     }
     if (later.length) {
       this.pending = { actions: later, expiresAt: this.now() + CONFIRM_TTL_MS, origin };
-      lines.push(this.say("king.needsOk", { list: later.map((x) => describe(x)).join(", "), yes: t("king.word.yes"), no: t("king.word.no") }));
+      const line = this.say("king.needsOk", { list: later.map((x) => describe(x)).join(", "), yes: t("king.word.yes"), no: t("king.word.no") });
+      this.lastAsk = { line, count: later.length };
+      lines.push(line);
     }
     return lines;
   }
@@ -224,6 +234,12 @@ export class ActionExecutor {
     const said = foldTr(content).replace(/[.!?]+$/g, "").trim();
     if (NO.has(said) || said === foldTr(t("king.word.no"))) return this.confirm(false);
     if (YES.has(said) || said === foldTr(t("king.word.yes"))) return this.confirm(true);
+    // Spoken answers come with the name and more words: "CamelBot, evet onaylıyorum", "evet, yap artık".
+    const words = said.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    if (!words.length || words.length > MAX_ANSWER_WORDS) return undefined;
+    const yes = words.some((w) => YES_WORDS.has(w) || w === foldTr(t("king.word.yes")));
+    const no = words.some((w) => NO_WORDS.has(w) || w === foldTr(t("king.word.no")));
+    if (yes !== no) return this.confirm(yes);
     return undefined;
   }
 

@@ -437,7 +437,8 @@ export const EN = {
   // Answers to the streamer's own orders ({address}: how CamelBot addresses him)
   "king.word.yes": "yes",
   "king.word.no": "cancel",
-  "king.needsOk": "Needs your OK, {address}: {list}. Write \"{yes}\" to confirm or \"{no}\" to drop it (60 s).",
+  "king.needsOk": "Needs your OK, {address}: {list}. Write \"{yes}\" to confirm or \"{no}\" to drop it (3 min).",
+  "king.needsOkVoice": "{address}, {n} changes wait for your OK; the list is in this channel's chat. {yes}?",
   "king.nothingPending": "Nothing is waiting for your OK.",
   "king.cancelled": "Cancelled, {address}.",
   "king.done": "Done, {address}.",

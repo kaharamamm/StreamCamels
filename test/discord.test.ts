@@ -502,3 +502,40 @@ describe("Discord server settings and rights", () => {
     expect(block).toContain("AFK channel none after 300 s");
   });
 });
+
+describe("Saying yes by voice", () => {
+  it("takes a spoken yes with its name and more words, but not a mixed or long one", async () => {
+    const ai = new EchoAi({ reply: "Siliyorum", actions: [action("discord_delete_channel", "dire")] });
+    const { bot } = harness(ai);
+    vi.spyOn(bot.discord, "check").mockResolvedValue(undefined);
+    const run = vi.spyOn(bot.discord, "run").mockResolvedValue(undefined);
+    const spoken: string[] = [];
+    const written: string[] = [];
+    const voice = { who: king, where: "Discord voice (the voice channel Dota 2)", voice: true, recent: [], discordUserId: "king", write: async (l: string) => void written.push(l) };
+    await bot.brain.converse({ ...voice, text: "camelbot dire'yi sil" }, async (l) => void spoken.push(l));
+    expect(written[0]).toContain(t("king.describe.discordDeleteChannel", { name: "dire" }));
+    // Spoken: only how many wait (the list is in the chat).
+    expect(spoken.at(-1)).toMatch(/1 /);
+    expect(spoken.at(-1)).not.toContain("dire");
+
+    await bot.brain.converse({ ...voice, text: "CamelBot, onaylıyorum. Evet. Yapma." }, async (l) => void spoken.push(l));
+    expect(run).not.toHaveBeenCalled();
+    await bot.brain.converse({ ...voice, text: "evet ama önce bütün rolleri bir gözden geçir sonra kanalları da düzelt" }, async (l) => void spoken.push(l));
+    expect(run).not.toHaveBeenCalled();
+    expect(ai.inputs.at(-1)).toContain("WAITING FOR HIS YES");
+    await bot.brain.converse({ ...voice, text: "CamelBot, evet onaylıyorum, yap artık." }, async (l) => void spoken.push(l));
+    expect(run).toHaveBeenCalledOnce();
+  });
+
+  it("gives a spoken question three minutes", async () => {
+    let now = 1_000_000;
+    const { bot } = harness();
+    (bot.executor as unknown as { now: () => number }).now = () => now;
+    vi.spyOn(bot.discord, "run").mockResolvedValue(undefined);
+    await bot.executor.run([action("discord_ban", "ahmet", "x")], {});
+    now += 150_000;
+    expect(bot.executor.hasPending()).toBe(true);
+    now += 40_000;
+    expect(bot.executor.hasPending()).toBe(false);
+  });
+});

@@ -1367,9 +1367,12 @@ export class DiscordBot {
     const called =
       heardName(text, s.bot.name) ||
       this.d.nameKeys().some((k) => foldTr(text).includes(k)) ||
-      (last !== undefined && last.where === "voice" && this.d.now() - last.at < s.discord.followupSeconds * 1000) ||
+      // The time to go on without its name counts from when it stopped talking, not from when the answer was ready.
+      (last !== undefined && last.where === "voice" && Date.now() - Math.max(this.voice.quietSince(), last.at) < s.discord.followupSeconds * 1000) ||
       (isKing && this.d.hasPending());
     if (!called || (!isKing && !s.discord.replies && !(member && this.roleOf(member) === "moderator"))) return;
+    // The King talking to it while it speaks stops it: it listens (it heard him all along).
+    if (isKing) this.voice.hush();
     const answered = await this.d.converse(
       {
         text,
@@ -1379,6 +1382,9 @@ export class DiscordBot {
         recent: (this.lines.get("voice") ?? []).slice(0, -1),
         channelId: null,
         discordUserId: clip.userId,
+        write: async (text) => {
+          if (here.isSendable()) await here.send({ content: text.slice(0, 2000), allowedMentions: { parse: [] } });
+        },
       },
       async (line) => {
         this.remember("voice", `${s.bot.name}: ${line}`);

@@ -49,6 +49,8 @@ export class DiscordVoice {
   private readonly player = createAudioPlayer({ behaviors: { noSubscriber: NoSubscriberBehavior.Pause } });
   private readonly queue: Buffer[] = [];
   private readonly capturing = new Set<string>();
+  /** When CamelBot last stopped talking (the "go on without its name" time counts from there). */
+  private quietAt = 0;
 
   constructor(private readonly d: VoiceDeps) {
     this.player.on(AudioPlayerStatus.Idle, () => this.playNext());
@@ -64,6 +66,11 @@ export class DiscordVoice {
 
   speaking(): boolean {
     return this.player.state.status !== AudioPlayerStatus.Idle;
+  }
+
+  /** Since when it has been quiet (now while it talks). */
+  quietSince(): number {
+    return this.speaking() ? Date.now() : this.quietAt;
   }
 
   async join(channel: VoiceBasedChannel): Promise<void> {
@@ -157,6 +164,7 @@ export class DiscordVoice {
   }
 
   private playNext(): void {
+    this.quietAt = Date.now();
     const next = this.queue.shift();
     if (next) this.player.play(createAudioResource(Readable.from(next, { objectMode: false }), { inputType: StreamType.Raw }));
     this.d.onChange();

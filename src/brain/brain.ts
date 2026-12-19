@@ -69,6 +69,8 @@ export interface Conversation {
   messageId?: string | null;
   /** Their Discord account ("come to my channel" means theirs). */
   discordUserId?: string | null;
+  /** Writes without speaking (in voice: the voice channel's chat), for lists too long to read aloud. */
+  write?: (text: string) => Promise<void>;
 }
 
 /** What a Discord moderator may order: calling CamelBot to voice, moving it, sending it away (owner, 19 Dec 2026). */
@@ -302,6 +304,9 @@ export class Brain {
       this.d.channelContext?.(c.text) ?? undefined,
       this.d.dotaKnowledge?.(c.text) ?? undefined,
       role === "patron" || mod ? (this.d.discordContext?.() ?? undefined) : undefined,
+      role === "patron" && this.d.executor.hasPending()
+        ? `WAITING FOR HIS YES: ${this.d.executor.pendingSummary(english)}. His yes or no is handled by the system itself: never send these actions again, and never say they are done.`
+        : undefined,
       `RECENT ${c.voice ? "VOICE CHAT" : "MESSAGES"} THERE (oldest first):\n${c.recent.slice(-RECENT_LINES).join("\n") || "(empty)"}`,
       `MESSAGE FROM ${name}${c.replyingTo ? ` (replying to ${c.replyingTo.name}: "${c.replyingTo.text.slice(0, 150)}")` : ""}:\n"""${c.text.slice(0, 500)}"""`,
       `TASK: ${role === "patron" ? this.pr("Answer the King and carry out what he asks.") : "Answer this message in character."}${c.voice ? " Your reply is spoken aloud in the voice channel." : ""}`,
@@ -338,7 +343,12 @@ export class Brain {
     if (checked.keep.length) {
       for (const line of await this.d.executor.run(checked.keep, origin)) {
         this.d.activity.add("order", line);
-        await say(line);
+        // In voice the question is short; the list of what waits goes to the channel's chat.
+        const ask = this.d.executor.lastAsk;
+        if (c.voice && c.write && ask?.line === line) {
+          await c.write(line);
+          await say(t("king.needsOkVoice", { address: ownerWords(this.d.settings.get().bot).address, n: ask.count, yes: t("king.word.yes") }));
+        } else await say(line);
       }
     }
     return true;
@@ -450,7 +460,8 @@ export class Brain {
       input,
       schema: brainOutputSchema,
       effort: role === "patron" ? ai.orderEffort : ai.chatEffort,
-      maxTokens: role === "patron" ? 3000 : 1500,
+      // An order to rebuild a Discord server is dozens of actions after the thinking: 3000 cut the JSON off (19 Dec 2026).
+      maxTokens: role === "patron" ? 16_000 : 1500,
       who,
       webSearch: ai.webSearch,
     });

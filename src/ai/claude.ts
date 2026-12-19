@@ -43,7 +43,7 @@ export class ClaudeProvider implements AiProvider {
     if (this.fixedClient) return this.fixedClient;
     const key = this.key();
     if (!key) return undefined;
-    if (this.cached?.key !== key) this.cached = { key, client: new Anthropic({ apiKey: key, maxRetries: 2, timeout: 30_000 }).beta.messages };
+    if (this.cached?.key !== key) this.cached = { key, client: new Anthropic({ apiKey: key, maxRetries: 2, timeout: 120_000 }).beta.messages };
     return this.cached.client;
   }
 

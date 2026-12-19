@@ -432,7 +432,8 @@ export const TR: Readonly<Record<LineKey, Line>> = {
   // Answers to the streamer's own orders ({address}: how CamelBot addresses him)
   "king.word.yes": "evet",
   "king.word.no": "iptal",
-  "king.needsOk": "Onay gerekiyor {address}: {list}. Onaylamak için \"{yes}\", vazgeçmek için \"{no}\" yazın (60 sn).",
+  "king.needsOk": "Onay gerekiyor {address}: {list}. Onaylamak için \"{yes}\", vazgeçmek için \"{no}\" yazın (3 dk).",
+  "king.needsOkVoice": "{address}, {n} değişiklik onayınızı bekliyor, listesi bu kanalın sohbetinde. {yes} mi?",
   "king.nothingPending": "Onay bekleyen bir şey yok.",
   "king.cancelled": "İptal edildi {address}.",
   "king.done": "Tamamdır {address}, yapıldı.",
