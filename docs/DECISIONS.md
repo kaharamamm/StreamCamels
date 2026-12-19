@@ -2060,5 +2060,6 @@ him to delete it". Mods: "Call it to voice". Following: "Follows me unless i tel
 - Rejected: a switch for following (the owner chose the behaviour), mods ordering more than voice, deleting a
   category but leaving its channels; server icon, emojis, events and AutoMod rules by order (rare, and easier in
   Discord itself).
+- Released in 0.3.11 (19 Dec 2026) with Start and close, and the Linux files.
 - Not tried on a real server in this change: the tests use a stand-in server (`test/discord.test.ts`); the owner's
   first match night is the live check.
