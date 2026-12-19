@@ -49,6 +49,7 @@ def plan(layout=None):
     # Categories first, in order; then the plain text channels Community needs (and those above them); then Community.
     for c in CATEGORIES: out.append(act("discord_create_channel", "category", c["name"]))
     first = {"👋・welcome": "📌 START HERE", "📜・rules": "📌 START HERE", "🛡️・mod-chat": "🛡️ STAFF", "📒・mod-updates": "🛡️ STAFF"}
+    # Read-only on a voice channel: everyone may join and listen, the roles named may talk.
     for name, cat in first.items(): out.append(act("discord_create_channel", "text", name, [cat]))
     out.append(act("discord_server_settings", None, None, SETTINGS_1))
     # Every other channel, in order (each is added at the bottom of its category), with its topic and tags.

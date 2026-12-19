@@ -2097,5 +2097,13 @@ token but we kinda need to make sure that our bot can do most of these stuff as 
   removes it); new announcement and stage channels land at the top of their list (the builder moves each under the
   channel before it); moving a channel down with "below X" went one place too far (fixed in the code, with a test).
   The live message goes to live-now and pings Stream Pings.
+- Owner after looking at it (19 Dec 2026): "where is my own stream category and voice/text channels ? (that i'm gonna
+  join and stream for ?)" and "for some users i might have like custom names for them, can you remove those as well".
+  STREAM became "🔴 KAHARAMAMM'S STREAM" with a voice channel "🎙️・Live with Kaharamamm" (everyone may join and listen;
+  the team, mods and Kick subs may talk, so a random visitor cannot talk over the stream; one order changes it). The
+  server nicknames of all 38 members CamelBot may rename were cleared (19 had one, mostly the 🚨 names; Discord does not
+  let a bot rename the server owner; the old names are kept in the ignored `scripts/discord-server/out/`). The go-live
+  message got an English text: "🔴 **{name} is live on Kick!** Come watch and chat: {link}" (Kick's title and category
+  are in the card under it). No release was needed: all of it went through the running 0.3.12 app's orders.
 - Rejected: skipping the yes for the AI's own big orders (a misheard voice order could wipe a server); one channel
   per product (forums with a post per game and app grow with new products without new channels).

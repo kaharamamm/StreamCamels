@@ -48,9 +48,9 @@ owner's own character; ask him before reworking it for others).
   streamer between voice channels unless told to stay, moderators can call it to voice, and it manages the whole
   server by order (channels, categories, forums, access, roles, rights, settings, Community, the join screen); deletes,
   rights and settings wait for the streamer's yes (3 minutes; a short spoken yes counts). A server plan runner builds a
-  whole server without the AI; the owner's MCVC Games server was rebuilt with it on 19 Dec 2026 (40 channels, 8
-  categories, Community and the join screen on, live message to live-now pinging Stream Pings). The owner has not
-  looked at it in Discord yet.
+  whole server without the AI; the owner's MCVC Games server was rebuilt with it on 19 Dec 2026 (41 channels, 8
+  categories, Community and the join screen on, live message to live-now pinging Stream Pings). The owner looked at it
+  the same day: his stream category got its own voice channel and name, and members' server nicknames were cleared.
 - **Not yet tried live:** a real stream's thanks and recap, reward redemptions by a viewer, the bitrate script while
   live, shortcuts and design files in the app window (see the status table in docs/PLAN.md for each).
 
@@ -70,7 +70,7 @@ The full folder map is in [docs/ENGINEERING.md](docs/ENGINEERING.md#layout). The
 | Flow | Where |
 |---|---|
 | Start, wiring, the chat pipeline | `src/index.ts` → `src/app.ts` (`CamelBot`) |
-| Settings (one zod schema, groups, defaults) | `src/settings/settings.ts`; the panel changes them with `PATCH /api/settings/:group` |
+| Settings (one zod schema, groups, defaults) | `src/settings/settings.ts`; the panel changes them with `PATCH /api/settings/:group`, which merges top-level keys only: send a nested object (such as `discord.notify`) whole, or its other fields go back to their defaults |
 | The panel's server API | `src/panel/*.ts`, registered in `src/panel/api.ts`. Every non-GET request needs the header `x-camelbot: panel` |
 | Panel screens and Help | `panel/src/screens/*.tsx`, `panel/src/help.ts`, built by `npm run panel:build` into `panel-dist/` |
 | The AI | `src/ai/router.ts` (Claude first, Gemini when Claude fails), `src/ai/claude.ts`, prices and budget |
