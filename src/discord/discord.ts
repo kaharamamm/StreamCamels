@@ -16,6 +16,7 @@ import {
   type GuildBasedChannel,
   type GuildChannelEditOptions,
   type GuildEditOptions,
+  type GuildOnboardingPromptData,
   type GuildMember,
   type Interaction,
   type Message,
@@ -25,7 +26,7 @@ import {
 } from "discord.js";
 import type { BrainAction } from "../brain/persona.js";
 import type { Conversation } from "../brain/brain.js";
-import type { MadeInOrder, OrderOrigin } from "../brain/actions.js";
+import { letters, type MadeInOrder, type OrderOrigin } from "../brain/actions.js";
 import type { ActivityLog } from "../core/activity.js";
 import { RecentChat } from "../core/recentChat.js";
 import type { Role } from "../core/roles.js";
@@ -565,10 +566,10 @@ export class DiscordBot {
       case "discord_lock_channel":
       case "discord_edit_channel":
       case "discord_channel_access":
-        return this.channel(g, a.target, "any") || made.channels.has(foldTr(a.target ?? "").replace(/^#/, "").trim()) ? undefined : this.say("king.discord.channel", { name: a.target ?? "?" });
+        return this.channel(g, a.target, "any") || made.channels.has(letters(a.target ?? "")) ? undefined : this.say("king.discord.channel", { name: a.target ?? "?" });
       case "discord_role_rights": {
         const r = this.role(g, a.target, true);
-        if (!r && !made.roles.has(foldTr(a.target ?? "").trim())) return this.say("king.discord.role", { name: a.target ?? "?" });
+        if (!r && !made.roles.has(letters(a.target ?? ""))) return this.say("king.discord.role", { name: a.target ?? "?" });
         const bad = rightsChange(a.options).bad;
         if (bad.length) return this.say("king.discord.unclear", { what: bad.join(", ") });
         if (r) a.target = r.name;
@@ -577,13 +578,48 @@ export class DiscordBot {
       case "discord_edit_role":
       case "discord_delete_role": {
         const r = this.role(g, a.target);
-        if (!r) return a.type === "discord_edit_role" && made.roles.has(foldTr(a.target ?? "").trim()) ? undefined : this.say("king.discord.role", { name: a.target ?? "?" });
+        if (!r) return a.type === "discord_edit_role" && made.roles.has(letters(a.target ?? "")) ? undefined : this.say("king.discord.role", { name: a.target ?? "?" });
         if (a.type === "discord_delete_role") a.target = r.name;
         return undefined;
       }
       default:
         return undefined;
     }
+  }
+
+  /**
+   * A whole server change as a list of Discord orders, without the AI (no AI tokens): checked step by step (`apply`
+   * false lists what each would do and what is wrong), then run in order. The list is the streamer's own, read
+   * before it is applied, so deletes, rights and settings do not ask again.
+   */
+  async runPlan(actions: BrainAction[], apply: boolean): Promise<{ steps: Array<{ n: number; action: string; target: string | null; ok: boolean; note?: string }>; done: number; failed: number }> {
+    const g = this.guild();
+    if (!g) throw new Error("CamelBot is not on your server yet.");
+    const made: MadeInOrder = { channels: new Set(), roles: new Set() };
+    const steps: Array<{ n: number; action: string; target: string | null; ok: boolean; note?: string }> = [];
+    for (const [i, a] of actions.entries()) {
+      const step = { n: i + 1, action: a.type, target: a.target ?? a.text };
+      if (!a.type.startsWith("discord_")) {
+        steps.push({ ...step, ok: false, note: "not a Discord order" });
+        continue;
+      }
+      const problem = await this.check(a, made);
+      if (problem) {
+        steps.push({ ...step, ok: false, note: problem });
+        continue;
+      }
+      if (a.type === "discord_create_channel" && a.text?.trim()) made.channels.add(letters(a.text));
+      if (a.type === "discord_create_role" && a.text?.trim()) made.roles.add(letters(a.text));
+      if (!apply) {
+        steps.push({ ...step, ok: true });
+        continue;
+      }
+      const note = await this.run(a, {});
+      // Lines that start with the streamer's address are problems (failed, not found, unclear).
+      steps.push(note ? { ...step, ok: false, note } : { ...step, ok: true });
+    }
+    if (apply) this.d.activity.add("order", `Discord: ran a server plan of ${actions.length} steps, ${steps.filter((x) => !x.ok).length} failed`);
+    return { steps, done: steps.filter((x) => x.ok).length, failed: steps.filter((x) => !x.ok).length };
   }
 
   /** Runs one Discord order. Returns what to tell the King, if anything. */
@@ -680,13 +716,25 @@ export class DiscordBot {
       case "discord_create_channel": {
         if (!a.text?.trim()) return this.say("king.discord.unclear", { what: "channel name" });
         const kind = foldTr(a.target ?? "text");
-        const type = /voice|ses/.test(kind) ? ChannelType.GuildVoice : /categor|kategori/.test(kind) ? ChannelType.GuildCategory : ChannelType.GuildText;
+        const type = /forum/.test(kind)
+          ? ChannelType.GuildForum
+          : /announce|duyuru|news/.test(kind)
+            ? ChannelType.GuildAnnouncement
+            : /stage|sahne/.test(kind)
+              ? ChannelType.GuildStageVoice
+              : /voice|ses/.test(kind)
+                ? ChannelType.GuildVoice
+                : /categor|kategori/.test(kind)
+                  ? ChannelType.GuildCategory
+                  : ChannelType.GuildText;
         let parent: string | null = null;
         if (type !== ChannelType.GuildCategory) {
           const named = a.options?.[0] ? pick(g.channels.cache.filter((c) => c.type === ChannelType.GuildCategory).values(), a.options[0], (c) => [c.name]) : undefined;
+          // A named category that is not there is a mistake to report, not a reason to put it somewhere else.
+          if (a.options?.[0] && !named) return this.say("king.discord.channel", { name: a.options[0] });
           parent = named?.id ?? this.kingVoice(g)?.parentId ?? null;
         }
-        await g.channels.create({ name: a.text.trim().slice(0, 100), type, ...(parent ? { parent } : {}), reason: "CamelBot: the King's order" });
+        await g.channels.create({ name: a.text.trim().slice(0, 100), type, ...(parent ? { parent } : {}), reason: REASON });
         return undefined;
       }
       case "discord_delete_channel": {
@@ -733,9 +781,19 @@ export class DiscordBot {
       }
       case "discord_say": {
         if (!a.text?.trim()) return this.say("king.discord.unclear", { what: "what to write" });
+        const how = new Map(changes(a.options));
+        const forum = a.target ? pick(g.channels.cache.filter((x) => x.type === ChannelType.GuildForum).values(), a.target, (x) => [x.name]) : undefined;
+        if (forum?.type === ChannelType.GuildForum && (!this.channel(g, a.target, "text") || letters(forum.name) === letters(a.target ?? ""))) {
+          // A forum: a new post with a title (and the forum's tags it names).
+          const wanted = (how.get("tags") ?? "").split(",").map((x) => letters(x)).filter(Boolean);
+          const tags = forum.availableTags.filter((x) => wanted.includes(letters(x.name))).map((x) => x.id);
+          await forum.threads.create({ name: (how.get("title") ?? a.text.trim().split("\n")[0] ?? "Post").slice(0, 100), message: { content: a.text.trim().slice(0, 2000), allowedMentions: { parse: [] } }, appliedTags: tags, reason: REASON });
+          return undefined;
+        }
         const c = this.channel(g, a.target, "text") ?? (origin.discordChannelId ? g.channels.cache.get(origin.discordChannelId) : undefined) ?? this.firstText(g);
         if (!c?.isSendable()) return this.say("king.discord.channel", { name: a.target ?? "?" });
-        await c.send({ content: a.text.trim().slice(0, 2000), allowedMentions: { parse: [] } });
+        const sent = await c.send({ content: a.text.trim().slice(0, 2000), allowedMentions: { parse: [] } });
+        if ((a.options ?? []).some((o) => /^(pin|sabitle)$/i.test(o.trim()))) await sent.pin(REASON).catch(() => undefined);
         this.remember(c.id, `${this.d.settings.get().bot.name}: ${a.text.trim()}`);
         return undefined;
       }
@@ -769,7 +827,14 @@ export class DiscordBot {
         const edit: GuildChannelEditOptions = { reason: REASON };
         for (const [key, value] of changes(a.options)) {
           if (/^(name|isim|ad)$/.test(key) && value) edit.name = value.slice(0, 100);
-          else if (/^(topic|konu|aciklama)$/.test(key) && isText(c)) edit.topic = value.slice(0, 1024);
+          else if (/^(topic|konu|aciklama|guidelines)$/.test(key) && (isText(c) || c.type === ChannelType.GuildForum)) edit.topic = value.slice(0, 1024);
+          else if (/^(tags|etiketler)$/.test(key) && c.type === ChannelType.GuildForum)
+            edit.availableTags = value
+              .split(",")
+              .map((x) => x.trim())
+              .filter(Boolean)
+              .slice(0, 20)
+              .map((name) => ({ name: name.slice(0, 20) }));
           else if (/^(limit|sinir|kisi)$/.test(key) && c.type === ChannelType.GuildVoice) edit.userLimit = Math.min(99, Math.max(0, Number.parseInt(value, 10) || 0));
           else if (/^(slowmode|yavas|yavasmod)$/.test(key) && c.type === ChannelType.GuildText) edit.rateLimitPerUser = Math.min(21_600, Math.max(0, Number.parseInt(value, 10) || 0));
           else if (/^(position|sira|yer)$/.test(key)) {
@@ -801,21 +866,26 @@ export class DiscordBot {
         if (!c || c.isThread()) return this.say("king.discord.channel", { name: a.target ?? "?" });
         const mode = foldTr(a.text ?? "").trim();
         const kind = /^(public|herkes|acik|normal)/.test(mode) ? "public" : /^(read|salt|sadece|okuma)/.test(mode) ? "readonly" : "private";
-        const who: Array<DiscordRole | GuildMember> = [];
-        for (const n of kind === "public" ? [] : (a.options ?? [])) {
+        // "Tester: read": may see it and read, not write or talk (build notes testers read but do not post in).
+        const who: Array<{ x: DiscordRole | GuildMember; read: boolean }> = [];
+        for (const raw of kind === "public" ? [] : (a.options ?? [])) {
+          const read = /:\s*(read|oku|okur)\s*$/i.test(raw);
+          const n = raw.replace(/:\s*(read|write|oku|okur|yazar)\s*$/i, "").trim();
           const r = this.role(g, n);
           const m = r ? null : this.member(g, n);
-          if (r) who.push(r);
-          else if (m && typeof m !== "string") who.push(m);
+          if (r) who.push({ x: r, read });
+          else if (m && typeof m !== "string") who.push({ x: m, read });
           else return this.say("king.discord.role", { name: n });
         }
         if (kind !== "public" && !who.length) return this.say("king.discord.unclear", { what: "who may see it" });
-        const everyone = kind === "public" ? { ViewChannel: null, SendMessages: null, Connect: null, Speak: null } : kind === "private" ? { ViewChannel: false } : { ViewChannel: null, SendMessages: false, Speak: false };
+        // Read-only leaves who sees it alone (a private channel stays private).
+        const everyone = kind === "public" ? { ViewChannel: null, SendMessages: null, Connect: null, Speak: null } : kind === "private" ? { ViewChannel: false } : { SendMessages: false, Speak: false };
         const allowed = { ViewChannel: true, SendMessages: true, Connect: true, Speak: true };
+        const readOnly = { ViewChannel: true, SendMessages: false, Connect: true, Speak: false };
         for (const ch of c.type === ChannelType.GuildCategory ? [c, ...this.inside(g, c.id)] : [c]) {
           if (!("permissionOverwrites" in ch)) continue;
           await ch.permissionOverwrites.edit(g.roles.everyone, everyone, { reason: REASON });
-          for (const x of who) await ch.permissionOverwrites.edit(x, allowed, { reason: REASON });
+          for (const { x, read } of who) await ch.permissionOverwrites.edit(x, read ? readOnly : allowed, { reason: REASON });
         }
         return undefined;
       }
@@ -857,11 +927,46 @@ export class DiscordBot {
           else if (/^(verification|dogrulama)$/.test(key) && v in VERIFICATION) edit.verificationLevel = VERIFICATION[v];
           else if (/^(notifications|bildirim|bildirimler)$/.test(key) && v in NOTIFICATIONS) edit.defaultMessageNotifications = NOTIFICATIONS[v];
           else if (/^(filter|contentfilter|filtre)$/.test(key) && v in FILTER) edit.explicitContentFilter = FILTER[v];
+          else if (/^(rules|kurallar)$/.test(key) && textNamed()) edit.rulesChannel = textNamed()!.id;
+          else if (/^(updates|guncellemeler|moderatorupdates)$/.test(key) && textNamed()) edit.publicUpdatesChannel = textNamed()!.id;
+          else if (/^(description|aciklama)$/.test(key)) edit.description = value.slice(0, 120) || null;
+          else if (/^(community|topluluk)$/.test(key)) {
+            const on = !off && onOff(value);
+            const others = g.features.filter((f) => f !== "COMMUNITY");
+            edit.features = on ? [...others, "COMMUNITY"] : others;
+            // Discord's conditions for Community: verified emails, the media filter for everyone, a rules and an updates channel.
+            if (on && g.verificationLevel === GuildVerificationLevel.None && edit.verificationLevel === undefined) edit.verificationLevel = GuildVerificationLevel.Low;
+            if (on && edit.explicitContentFilter === undefined) edit.explicitContentFilter = GuildExplicitContentFilter.AllMembers;
+          }
           else return this.say("king.discord.unclear", { what: `${key}: ${value}` });
         }
         if (Object.keys(edit).length === 1) return this.say("king.discord.unclear", { what: "which setting" });
+        if (edit.features?.includes("COMMUNITY") && !g.features.includes("COMMUNITY") && !(edit.rulesChannel ?? g.rulesChannelId) && !(edit.publicUpdatesChannel ?? g.publicUpdatesChannelId))
+          return this.say("king.discord.unclear", { what: "a rules channel and an updates channel (Community needs both)" });
         await g.edit(edit);
         this.d.activity.add("order", `Discord: server settings ${(a.options ?? []).join(", ")}`);
+        return undefined;
+      }
+      case "discord_onboarding": {
+        // One question on Discord's join screen; each answer gives a role. The same question again replaces it.
+        if (!a.text?.trim()) return this.say("king.discord.unclear", { what: "the question" });
+        const answers: Array<{ title: string; roles: string[] }> = [];
+        for (const o of a.options ?? []) {
+          const [label, roleName] = o.split(/\s*(?:->|=>|→)\s*/);
+          const r = roleName ? this.role(g, roleName) : undefined;
+          if (!label?.trim() || !r) return this.say("king.discord.role", { name: roleName ?? o });
+          answers.push({ title: label.trim().slice(0, 50), roles: [r.id] });
+        }
+        if (!answers.length) return this.say("king.discord.unclear", { what: "the answers (Answer -> Role)" });
+        const now = await g.fetchOnboarding();
+        const keep = [...now.prompts.values()]
+          .filter((p) => letters(p.title) !== letters(a.text ?? ""))
+          .map((p) => ({ id: p.id, title: p.title, singleSelect: p.singleSelect, required: p.required, inOnboarding: p.inOnboarding, type: p.type, options: [...p.options.values()].map((x) => ({ id: x.id, title: x.title, description: x.description, roles: [...x.roles.keys()], channels: [...x.channels.keys()] })) }));
+        const prompt: GuildOnboardingPromptData = { title: a.text.trim().slice(0, 100), singleSelect: false, required: false, inOnboarding: true, options: answers };
+        // Default channels: the ones everyone sees (Discord wants a few before it turns the join screen on).
+        const open = [...g.channels.cache.values()].filter((x) => (isText(x) || x.type === ChannelType.GuildForum) && !("permissionOverwrites" in x && x.permissionOverwrites.cache.get(g.id)?.deny.has(PermissionFlagsBits.ViewChannel)) && !(x.parent && "permissionOverwrites" in x.parent && x.parent.permissionOverwrites.cache.get(g.id)?.deny.has(PermissionFlagsBits.ViewChannel)));
+        const defaults = now.defaultChannels.size ? [...now.defaultChannels.keys()] : open.slice(0, 15).map((x) => x.id);
+        await g.editOnboarding({ prompts: [...keep, prompt], defaultChannels: defaults, enabled: a.target !== "off", reason: REASON });
         return undefined;
       }
       case "discord_delete_role": {
@@ -1017,6 +1122,7 @@ export class DiscordBot {
     // "(private)": @everyone cannot see it; who can is in its permissions.
     const hidden = (c: GuildBasedChannel): string => ("permissionOverwrites" in c && c.permissionOverwrites.cache.get(g.id)?.deny.has(PermissionFlagsBits.ViewChannel) ? " (private)" : "");
     const text = [...g.channels.cache.values()].filter(isText).sort(byPlace).slice(0, 50).map((c) => `#${c.name}${"parent" in c && c.parent ? ` (in ${c.parent.name})` : ""}${hidden(c)}`);
+    const forums = [...g.channels.cache.values()].filter((c) => c.type === ChannelType.GuildForum).sort(byPlace).map((c) => `${c.name}${"parent" in c && c.parent ? ` (in ${c.parent.name})` : ""}${hidden(c)}`);
     const categories = [...g.channels.cache.values()].filter((c) => c.type === ChannelType.GuildCategory).sort(byPlace).map((c) => `${c.name}${hidden(c)}`);
     const rightsOf = (r: DiscordRole) => SHOWN_RIGHTS.filter((p) => r.permissions.has(PermissionFlagsBits[p], false));
     const roles = [...g.roles.cache.values()]
@@ -1038,6 +1144,7 @@ export class DiscordBot {
       `DISCORD SERVER "${g.name}" (you: ${here ? `in the voice channel ${here.name}` : "not in a voice channel"}; listening ${s.listen ? "on" : "off"}):`,
       `Voice channels:\n${voice.join("\n") || "(none)"}`,
       `Text channels: ${text.join(", ") || "(none)"}`,
+      forums.length ? `Forums: ${forums.join(", ")}` : undefined,
       categories.length ? `Categories: ${categories.join(", ")}` : undefined,
       `Roles, highest first, with their moderator rights: ${roles.join(", ") || "(none)"}${everyoneRights.length ? `; @everyone has [${everyoneRights.join(", ")}]` : ""}`,
       `Settings: ${settings.join(", ")}`,

@@ -184,8 +184,8 @@ export class ActionExecutor {
           continue;
         }
         // "Make a Dire category and lock it": later orders may name what the earlier ones make.
-        if (a.type === "discord_create_channel" && a.text?.trim()) made.channels.add(foldTr(a.text.trim()));
-        if (a.type === "discord_create_role" && a.text?.trim()) made.roles.add(foldTr(a.text.trim()));
+        if (a.type === "discord_create_channel" && a.text?.trim()) made.channels.add(letters(a.text));
+        if (a.type === "discord_create_role" && a.text?.trim()) made.roles.add(letters(a.text));
       }
       const rules = ActionExecutor.targetRules(a);
       if (rules) {
@@ -468,6 +468,9 @@ export class ActionExecutor {
     return who;
   }
 }
+
+/** A name as letters and digits only, so "📢・announcements" and "announcements" are the same. */
+export const letters = (s: string): string => foldTr(s).replace(/[^\p{L}\p{N}]+/gu, "");
 
 /** Kick allows timeouts of 1 minute to 7 days. */
 const timeoutMinutes = (a: BrainAction) => Math.min(10_080, Math.max(1, a.minutes ?? 10));

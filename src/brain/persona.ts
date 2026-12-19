@@ -51,6 +51,7 @@ export const ACTION_TYPES = [
   "discord_delete_role",
   "discord_role_rights",
   "discord_server_settings",
+  "discord_onboarding",
   "discord_create_channel",
   "discord_delete_channel",
   "discord_rename_channel",
@@ -289,15 +290,16 @@ function discordActions(server: string, yes: string): string {
 - discord_edit_role: target = role name, options = the changes, each "name: new name", "color: #rrggbb", "separate: on/off" (listed apart in the member list) or "mention: on/off" (anyone may @mention it)
 - discord_delete_role: target = role name (the system asks him to confirm)
 - discord_role_rights: target = role name ("everyone" for @everyone), options = Discord's permission names with + to give or - to take, e.g. ["+KickMembers", "+BanMembers", "-Administrator"] (the system asks him to confirm). A role can only change roles below CamelBot's own
-- discord_server_settings: options = the changes, each "name: new name", "afk: voice channel" (or "none"), "afk timeout: 60/300/900/1800/3600" (seconds), "system: text channel" (where Discord welcomes new people; "none" = off), "verification: none/low/medium/high/highest", "notifications: all/mentions", "filter: off/without roles/all" (the system asks him to confirm)
-- discord_create_channel: target = "voice", "text" or "category", text = the name, options = [the category to put it in] or null (then it goes next to the voice channel he is in)
+- discord_server_settings: options = the changes, each "name: new name", "afk: voice channel" (or "none"), "afk timeout: 60/300/900/1800/3600" (seconds), "system: text channel" (where Discord welcomes new people; "none" = off), "verification: none/low/medium/high/highest", "notifications: all/mentions", "filter: off/without roles/all", "rules: text channel", "updates: text channel" (where Discord sends moderator news), "description: text", "community: on/off" (Community needs a rules and an updates channel; it turns on forums' news, announcement channels and the join screen) (the system asks him to confirm)
+- discord_onboarding: one question on Discord's join screen (needs Community): text = the question, options = the answers, each "Answer -> Role name" (picking it gives that role), target = "off" to switch the join screen off, else null
+- discord_create_channel: target = "text", "voice", "category", "forum" (posts with titles and tags: showcases, feedback, bug reports, help), "announcement" (news people can follow; needs Community) or "stage", text = the name, options = [the category to put it in] or null (then it goes next to the voice channel he is in)
 - discord_delete_channel: target = channel or category name; a category goes with every channel in it, people in its voice channels are moved to his voice channel first (the system asks him to confirm)
 - discord_rename_channel: target = channel name, text = the new name
-- discord_edit_channel: target = channel name, options = the changes, each "topic: text", "category: name" (moves it there; "category: none" takes it out), "position: top", "position: bottom", "position: 3" or "position: above #name" / "below #name", "limit: 5" (voice: most people at once, 0 = no limit) or "slowmode: 10" (seconds)
-- discord_channel_access: target = channel or category name (a category's channels follow it), text = "private" (only the roles or people in options see it), "readonly" (everyone sees it, only those in options may write or talk) or "public" (back to normal), options = role or person names (null for "public"). For team channels: make the roles, give them, then make each category private to its role
+- discord_edit_channel: target = channel name, options = the changes, each "topic: text" (a forum's guidelines too), "tags: Bug, Idea, Done" (a forum's tags), "category: name" (moves it there; "category: none" takes it out), "position: top", "position: bottom", "position: 3" or "position: above #name" / "below #name", "limit: 5" (voice: most people at once, 0 = no limit) or "slowmode: 10" (seconds)
+- discord_channel_access: target = channel or category name (a category's channels follow it), text = "private" (only the roles or people in options see it), "readonly" (everyone sees it, only those in options may write or talk) or "public" (back to normal), options = role or person names, "Role: read" to let them see and read but not write (null for "public"). For team channels: make the roles, give them, then make each category private to its role
 - discord_lock_channel: target = channel name, text = "on" (only admins may write or join) or "off"
 - discord_slowmode: target = text channel name, minutes = seconds between messages (0 = off)
-- discord_say: target = text channel name (null = where he wrote, else the first text channel), text = the message, written by you
+- discord_say: target = text channel name (null = where he wrote, else the first text channel), text = the message, written by you (up to 2000 characters; Discord markdown works), options = ["pin"] to pin it; in a forum it is a new post: options = ["title: Post title", "tags: Bug, Idea"]
 - discord_delete_messages: target = text channel name (null = where he wrote), minutes = how many of the latest messages (1-100), options = [person] to delete only theirs
 - discord_join: target = voice channel (null = his): you join it, listen and talk there. When he moves to another voice channel you follow him, unless he told you to stay
 - discord_leave: no fields; you leave voice

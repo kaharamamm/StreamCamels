@@ -1,4 +1,6 @@
 import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import { actionSchema } from "../brain/persona.js";
 import type { DiscordBot } from "../discord/discord.js";
 
 /** The Discord screen: the connection, the server, voice, the live message, the sub role and linked accounts. */
@@ -33,6 +35,17 @@ export function registerDiscord(app: FastifyInstance, discord: DiscordBot): void
   app.post("/api/discord/live/test", async (_req, reply) => run(reply, () => discord.wentLive(true)));
 
   app.post("/api/discord/sub-role", async (_req, reply) => run(reply, () => discord.createSubRole()));
+
+  /** The server as CamelBot sees it (channels, private ones, roles and their rights, settings). */
+  app.get("/api/discord/layout", async () => ({ text: discord.context() }));
+
+  /** A list of Discord orders run without the AI: `apply: false` checks it, `apply: true` runs it. */
+  const plan = z.object({ actions: z.array(actionSchema).min(1).max(400), apply: z.boolean() });
+  app.post("/api/discord/plan", async (req, reply) => {
+    const body = plan.safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: body.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ") });
+    return run(reply, () => discord.runPlan(body.data.actions, body.data.apply));
+  });
 
   app.get("/api/discord/links", async () => discord.links.all());
 

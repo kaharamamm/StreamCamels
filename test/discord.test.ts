@@ -281,7 +281,12 @@ function fakeServer() {
     explicitContentFilter: 0,
     defaultMessageNotifications: 0,
     edit: vi.fn(async () => undefined),
-    channels: { cache: channels },
+    features: [] as string[],
+    rulesChannelId: null,
+    publicUpdatesChannelId: null,
+    fetchOnboarding: vi.fn(async () => ({ prompts: new Collection(), defaultChannels: new Collection() })),
+    editOnboarding: vi.fn(async () => undefined),
+    channels: { cache: channels, create: vi.fn() },
     members: { cache: members, me: null },
     roles: { cache: roles, everyone },
   };
@@ -302,7 +307,10 @@ function fakeServer() {
       members: new Collection(),
       isThread: () => false,
       isVoiceBased: () => type === ChannelType.GuildVoice,
-      isSendable: () => false,
+      isSendable: () => type === ChannelType.GuildText,
+      send: vi.fn(async () => ({ pin: vi.fn(async () => undefined) })),
+      availableTags: [] as Array<{ id: string; name: string }>,
+      threads: { create: vi.fn(async () => undefined) },
       delete: vi.fn(async () => void channels.delete(id)),
       edit: vi.fn(async () => undefined),
       permissionOverwrites: { cache: new Collection(), edit: vi.fn(async () => undefined) },
@@ -323,6 +331,8 @@ function fakeServer() {
     roles.set(id, r);
     return r;
   };
+  let made = 0;
+  g.channels.create = vi.fn(async (o: { name: string; type: ChannelType; parent?: string }) => channel(`new${++made}`, o.name, o.type, o.parent ?? null));
   return { g, channel, member, role, place };
 }
 
@@ -537,5 +547,69 @@ describe("Saying yes by voice", () => {
     expect(bot.executor.hasPending()).toBe(true);
     now += 40_000;
     expect(bot.executor.hasPending()).toBe(false);
+  });
+});
+
+describe("Building a whole server", () => {
+  it("checks a plan without changing anything, then builds it in order without the AI", async () => {
+    const ai = new EchoAi();
+    const { bot } = harness(ai);
+    const s = fakeServer();
+    s.channel("old", "eski-kanal", ChannelType.GuildText);
+    onServer(bot, s);
+    const plan = [
+      action("discord_delete_channel", "eski-kanal"),
+      action("discord_create_channel", "category", "📌 START HERE"),
+      { ...action("discord_create_channel", "text", "📜・rules"), options: ["START HERE"] },
+      { ...action("discord_create_channel", "forum", "🏆・showcase"), options: ["START HERE"] },
+      { ...action("discord_edit_channel", "showcase"), options: ["tags: Game, Art, App", "topic: Show what you made"] },
+      { ...action("discord_say", "rules", "1. Be kind."), options: ["pin"] },
+      action("discord_create_channel", "text", "nowhere-channel"),
+      { ...action("discord_create_channel", "text", "lost"), options: ["NO SUCH CATEGORY"] },
+    ];
+    const dry = await bot.discord.runPlan(plan, false);
+    expect(dry.steps.map((x) => x.ok)).toEqual([true, true, true, true, true, true, true, true]);
+    expect(s.g.channels.create).not.toHaveBeenCalled();
+
+    const done = await bot.discord.runPlan(plan, true);
+    expect(done.steps.filter((x) => !x.ok).map((x) => x.n)).toEqual([8]);
+    const byName = (n: string) => [...s.g.channels.cache.values()].find((c: any) => c.name === n);
+    expect(byName("eski-kanal")).toBeUndefined();
+    expect(byName("📜・rules").parentId).toBe(byName("📌 START HERE").id);
+    expect(byName("🏆・showcase").type).toBe(ChannelType.GuildForum);
+    expect(byName("🏆・showcase").edit).toHaveBeenCalledWith(expect.objectContaining({ availableTags: [{ name: "Game" }, { name: "Art" }, { name: "App" }], topic: "Show what you made" }));
+    expect(byName("📜・rules").send).toHaveBeenCalledWith(expect.objectContaining({ content: "1. Be kind." }));
+    expect(ai.inputs).toHaveLength(0);
+  });
+
+  it("posts in a forum with a title and its tags", async () => {
+    const { bot } = harness();
+    const s = fakeServer();
+    const games = s.channel("f1", "🎮・games", ChannelType.GuildForum);
+    games.availableTags = [{ id: "t1", name: "Released" }, { id: "t2", name: "In testing" }];
+    onServer(bot, s);
+    await bot.discord.run({ ...action("discord_say", "games", "Survive the horde."), options: ["title: Arcanomaly", "tags: In testing"] }, {});
+    expect(games.threads.create).toHaveBeenCalledWith(expect.objectContaining({ name: "Arcanomaly", appliedTags: ["t2"], message: expect.objectContaining({ content: "Survive the horde." }) }));
+  });
+
+  it("turns on Community only with a rules and an updates channel, and sets the join screen's question", async () => {
+    const { bot } = harness();
+    const s = fakeServer();
+    s.channel("r", "📜・rules", ChannelType.GuildText);
+    s.channel("u", "🛡️・mod-updates", ChannelType.GuildText);
+    s.channel("gen", "💬・general", ChannelType.GuildText);
+    const pings = s.role("p1", "Stream Pings");
+    s.g.verificationLevel = 0;
+    onServer(bot, s);
+    expect(await bot.discord.run({ ...action("discord_server_settings", null), options: ["community: on"] }, {})).toContain("rules");
+    expect(s.g.edit).not.toHaveBeenCalled();
+    await bot.discord.run({ ...action("discord_server_settings", null), options: ["rules: rules", "updates: mod-updates", "community: on"] }, {});
+    expect(s.g.edit).toHaveBeenCalledWith(expect.objectContaining({ features: ["COMMUNITY"], rulesChannel: "r", publicUpdatesChannel: "u", verificationLevel: 1, explicitContentFilter: 2 }));
+
+    await bot.discord.run({ ...action("discord_onboarding", null, "What brings you here?"), options: ["Kaharamamm's streams -> Stream Pings"] }, {});
+    const sent = (s.g.editOnboarding.mock.calls[0] as unknown[])[0] as { prompts: Array<{ title: string; options: Array<{ title: string; roles: string[] }> }>; enabled: boolean; defaultChannels: string[] };
+    expect(sent.prompts).toEqual([expect.objectContaining({ title: "What brings you here?", options: [{ title: "Kaharamamm's streams", roles: [pings.id] }] })]);
+    expect(sent.enabled).toBe(true);
+    expect(sent.defaultChannels).toEqual(["r", "u", "gen"]);
   });
 });
