@@ -14,7 +14,7 @@ import { REPEAT_TIMEOUT_MINUTES, type RepeatGuard, type RepeatStep, type RepeatV
 import type { SettingsStore } from "../settings/settings.js";
 import type { ActionExecutor } from "./actions.js";
 import type { MemoryStore, Profile } from "./memory.js";
-import { brainOutputSchema, buildSystemPrompt, type BrainOutput } from "./persona.js";
+import { brainOutputSchema, buildSystemPrompt, type BrainAction, type BrainOutput } from "./persona.js";
 import { stripEmotes, withEmote } from "../kick/emotes.js";
 import { chatLang, english, languageName, ownerWords, t } from "../i18n/i18n.js";
 
@@ -67,7 +67,12 @@ export interface Conversation {
   /** Discord's text channel it came from (orders like "say it here" or "delete the last 5"), and the message. */
   channelId?: string | null;
   messageId?: string | null;
+  /** Their Discord account ("come to my channel" means theirs). */
+  discordUserId?: string | null;
 }
+
+/** What a Discord moderator may order: calling CamelBot to voice, moving it, sending it away (owner, 19 Dec 2026). */
+const MOD_ORDERS = new Set<BrainAction["type"]>(["discord_join", "discord_leave"]);
 
 interface Generated {
   data: BrainOutput;
@@ -268,7 +273,8 @@ export class Brain {
    */
   async converse(c: Conversation, say: (text: string) => Promise<void>): Promise<boolean> {
     const { role, memoryId, name } = c.who;
-    const origin = { discordChannelId: c.channelId ?? null, discordMessageId: c.messageId ?? null };
+    const origin = { discordChannelId: c.channelId ?? null, discordMessageId: c.messageId ?? null, discordUserId: c.discordUserId ?? null };
+    const mod = role === "moderator" && Boolean(c.discordUserId);
     if (role === "patron") {
       const answered = await this.d.executor.answer(c.text);
       if (answered) {
@@ -295,7 +301,7 @@ export class Brain {
       this.streamLine(),
       this.d.channelContext?.(c.text) ?? undefined,
       this.d.dotaKnowledge?.(c.text) ?? undefined,
-      role === "patron" ? (this.d.discordContext?.() ?? undefined) : undefined,
+      role === "patron" || mod ? (this.d.discordContext?.() ?? undefined) : undefined,
       `RECENT ${c.voice ? "VOICE CHAT" : "MESSAGES"} THERE (oldest first):\n${c.recent.slice(-RECENT_LINES).join("\n") || "(empty)"}`,
       `MESSAGE FROM ${name}${c.replyingTo ? ` (replying to ${c.replyingTo.name}: "${c.replyingTo.text.slice(0, 150)}")` : ""}:\n"""${c.text.slice(0, 500)}"""`,
       `TASK: ${role === "patron" ? this.pr("Answer the King and carry out what he asks.") : "Answer this message in character."}${c.voice ? " Your reply is spoken aloud in the voice channel." : ""}`,
@@ -314,7 +320,8 @@ export class Brain {
       return true;
     }
     const out = gen.data;
-    const checked = role === "patron" && out.actions.length ? await this.d.executor.precheck(out.actions) : { keep: [], problems: [] };
+    const allowed = role === "patron" ? out.actions : mod ? out.actions.filter((a) => MOD_ORDERS.has(a.type)) : [];
+    const checked = allowed.length ? await this.d.executor.precheck(allowed) : { keep: [], problems: [] };
     const reply = checked.problems.length && !checked.keep.length ? "" : cleanReply(out.reply, name);
     if (reply) await say(reply);
     for (const line of checked.problems) await say(line);
@@ -324,11 +331,11 @@ export class Brain {
       Where: c.where,
       Message: c.text.slice(0, 300),
       Answer: reply || "(nothing)",
-      ...(role === "patron" ? { Actions: out.actions.map((a) => a.type).join(", ") || "none" } : {}),
+      ...(role === "patron" || allowed.length ? { Actions: allowed.map((a) => a.type).join(", ") || "none" } : {}),
       Model: gen.model,
       "Cost · time": `${money(gen.usd)} · ${(gen.ms / 1000).toFixed(1)} s`,
     });
-    if (role === "patron" && checked.keep.length) {
+    if (checked.keep.length) {
       for (const line of await this.d.executor.run(checked.keep, origin)) {
         this.d.activity.add("order", line);
         await say(line);

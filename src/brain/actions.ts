@@ -70,7 +70,7 @@ export interface ExecutorDeps {
   discord?: {
     run(a: BrainAction, origin: OrderOrigin): Promise<string | undefined>;
     /** Before answering: a problem with the order (the person or channel is not there), else undefined. */
-    check(a: BrainAction): Promise<string | undefined>;
+    check(a: BrainAction, made: MadeInOrder): Promise<string | undefined>;
   };
 }
 
@@ -79,6 +79,14 @@ export interface OrderOrigin {
   discordChannelId?: string | null;
   /** The King's message with the order ("delete the last 5" means the 5 before it). */
   discordMessageId?: string | null;
+  /** Who gave it on Discord ("come to my channel" from a moderator means theirs). */
+  discordUserId?: string | null;
+}
+
+/** Channel and role names made earlier in the same order (not on the server yet when it is checked). */
+export interface MadeInOrder {
+  channels: Set<string>;
+  roles: Set<string>;
 }
 
 /** Does what the patron asks. Destructive actions wait for his "evet". Returns lines to post in chat (problems, confirmations). */
@@ -110,6 +118,7 @@ export class ActionExecutor {
       a.type === "discord_kick" ||
       a.type === "discord_ban" ||
       a.type === "discord_delete_channel" ||
+      a.type === "discord_delete_role" ||
       (a.type === "discord_timeout" && (a.minutes ?? 0) > 60) ||
       (a.type === "discord_delete_messages" && (a.minutes ?? 1) > 20)
     );
@@ -141,6 +150,7 @@ export class ActionExecutor {
   async precheck(actions: BrainAction[]): Promise<{ keep: BrainAction[]; problems: string[] }> {
     const keep: BrainAction[] = [];
     const problems: string[] = [];
+    const made: MadeInOrder = { channels: new Set(), roles: new Set() };
     for (const a of actions) {
       // Removing a command or timer that does not exist: say so instead of asking for "evet" first.
       if (a.type === "remove_command") {
@@ -158,11 +168,14 @@ export class ActionExecutor {
         }
       }
       if (a.type.startsWith("discord_") && this.d.discord) {
-        const problem = await this.d.discord.check(a);
+        const problem = await this.d.discord.check(a, made);
         if (problem) {
           if (!problems.includes(problem)) problems.push(problem);
           continue;
         }
+        // "Make a Dire category and lock it": later orders may name what the earlier ones make.
+        if (a.type === "discord_create_channel" && a.text?.trim()) made.channels.add(foldTr(a.text.trim()));
+        if (a.type === "discord_create_role" && a.text?.trim()) made.roles.add(foldTr(a.text.trim()));
       }
       const rules = ActionExecutor.targetRules(a);
       if (rules) {
@@ -464,7 +477,9 @@ function describe(a: BrainAction, say: Say = t): string {
     case "discord_timeout":
       return say("king.describe.discordTimeout", { name, n: a.minutes ?? 10 });
     case "discord_delete_channel":
-      return say("king.describe.discordDeleteChannel", { name });
+      return a.options?.length ? say("king.describe.discordDeleteCategory", { name, n: a.options.length }) : say("king.describe.discordDeleteChannel", { name });
+    case "discord_delete_role":
+      return say("king.describe.discordDeleteRole", { name });
     case "discord_delete_messages":
       return say("king.describe.discordDeleteMessages", { name: a.target ?? "#", n: a.minutes ?? 1 });
     default:

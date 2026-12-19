@@ -618,6 +618,8 @@ export const TR: Readonly<Record<LineKey, Line>> = {
   "king.describe.discordBan": "{name} Discord'dan banlanacak",
   "king.describe.discordTimeout": "{name} Discord'da {n} dakika susturulacak",
   "king.describe.discordDeleteChannel": "{name} kanalı silinecek",
+  "king.describe.discordDeleteCategory": "{name} kategorisi içindeki {n} kanalla birlikte silinecek",
+  "king.describe.discordDeleteRole": "{name} rolü silinecek",
   "king.describe.discordDeleteMessages": "{name} kanalında {n} mesaj silinecek",
   "giveaway.needsPrize": "Çekilişin bir ödülü olmalı: !çekiliş ne kazanılacak.",
   "giveaway.alreadyOpen": "{prize} çekilişi hâlâ açık; önce onu çek ya da iptal et.",

@@ -320,7 +320,7 @@ export function Discord() {
                 <span className="stack" style={{ gap: 2 }}>
                   <span>Moderates text channels</span>
                   <span className="faint" style={{ fontSize: 12 }}>
-                    with your Kick rules and banned words (Settings → Moderation). Admins and mods are never touched.
+                    banned words, spam and floods, with your Kick rules (Settings → Moderation). Links are fine here. Admins and mods are never touched.
                   </span>
                 </span>
                 <Toggle label="" checked={s.automod} onChange={(v) => void patch({ automod: v })} />

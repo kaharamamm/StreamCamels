@@ -1,3 +1,4 @@
+import { ChannelType, Collection } from "discord.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AiProvider, AiRequest } from "../src/ai/types.js";
 import { CamelBot } from "../src/app.js";
@@ -6,6 +7,7 @@ import { openDatabase } from "../src/db/database.js";
 import { discordToSpeech, loudness, monoToDiscord, wav } from "../src/discord/audio.js";
 import { activeServer, channelOrder, compact, distance, heardName, peopleAbove, pick, serverSwitch } from "../src/discord/discord.js";
 import { DiscordLinks } from "../src/discord/links.js";
+import { RecentChat } from "../src/core/recentChat.js";
 import { t } from "../src/i18n/i18n.js";
 import { settingsSchema } from "../src/settings/settings.js";
 import { silentLogger } from "../src/logger.js";
@@ -196,7 +198,7 @@ describe("Discord conversations and orders", () => {
     expect(said[0]).toBe("Atıyorum");
     expect(said[1]).toContain(t("king.describe.discordKick", { name: "ahmet" }));
     await bot.brain.converse({ ...conversation, text: t("king.word.yes") }, async (l) => void said.push(l));
-    expect(run).toHaveBeenCalledWith(expect.objectContaining({ type: "discord_kick", target: "ahmet" }), { discordChannelId: "c1", discordMessageId: null });
+    expect(run).toHaveBeenCalledWith(expect.objectContaining({ type: "discord_kick", target: "ahmet" }), { discordChannelId: "c1", discordMessageId: null, discordUserId: null });
   });
 
   it("says why instead of pretending when the person is not on the server", async () => {
@@ -258,5 +260,187 @@ describe("Discord conversations and orders", () => {
     expect(line).toBe(t("king.notSetUp", { address: line?.split(",")[0] ?? "", what: t("king.feature.discord") }));
     const res = await bot.privateServer.inject({ method: "GET", url: "/api/discord", headers: { host: "localhost:3000" } });
     expect(res.json()).toMatchObject({ state: "off", configured: false, servers: [], server: null });
+  });
+});
+
+/* eslint-disable @typescript-eslint/no-explicit-any -- a stand-in Discord server with only what the orders touch */
+function fakeServer() {
+  const channels = new Collection<string, any>();
+  const members = new Collection<string, any>();
+  const roles = new Collection<string, any>();
+  const everyone = { id: "g", name: "@everyone", managed: false, position: 0 };
+  roles.set("g", everyone);
+  const g: any = { id: "g", name: "Kervan", afkChannelId: null, channels: { cache: channels }, members: { cache: members, me: null }, roles: { cache: roles, everyone } };
+  const place = (m: any, id: string | null) => {
+    if (m.voice.channelId) channels.get(m.voice.channelId)?.members.delete(m.id);
+    m.voice.channelId = id;
+    m.voice.channel = id ? channels.get(id) : null;
+    if (id) channels.get(id).members.set(m.id, m);
+  };
+  const channel = (id: string, name: string, type: ChannelType, parentId: string | null = null) => {
+    const c: any = {
+      id,
+      name,
+      type,
+      parentId,
+      rawPosition: channels.size,
+      guild: g,
+      members: new Collection(),
+      isThread: () => false,
+      isVoiceBased: () => type === ChannelType.GuildVoice,
+      isSendable: () => false,
+      delete: vi.fn(async () => void channels.delete(id)),
+      edit: vi.fn(async () => undefined),
+      permissionOverwrites: { edit: vi.fn(async () => undefined) },
+    };
+    Object.defineProperty(c, "parent", { get: () => (c.parentId ? channels.get(c.parentId) : null) });
+    channels.set(id, c);
+    return c;
+  };
+  const member = (id: string, name: string, voiceId: string | null = null) => {
+    const m: any = { id, displayName: name, nickname: null, user: { bot: false, username: name.toLowerCase(), globalName: name }, voice: { channelId: null } };
+    m.voice.setChannel = vi.fn(async (to: any) => place(m, to?.id ?? null));
+    members.set(id, m);
+    place(m, voiceId);
+    return m;
+  };
+  const role = (id: string, name: string) => {
+    const r = { id, name, managed: false, position: roles.size, edit: vi.fn(async () => undefined), delete: vi.fn(async () => undefined) };
+    roles.set(id, r);
+    return r;
+  };
+  return { g, channel, member, role, place };
+}
+
+function onServer(bot: CamelBot, server: ReturnType<typeof fakeServer>) {
+  vi.spyOn(bot.discord, "guild").mockReturnValue(server.g);
+  vi.spyOn(bot.discord, "ownerId").mockReturnValue("king");
+  // The King moving between voice channels, as Discord's gateway reports it.
+  return (from: string | null, to: string | null) => {
+    const state = (id: string | null) => ({ id: "king", channelId: id, channel: id ? server.g.channels.cache.get(id) : null, guild: server.g });
+    server.place(server.g.members.cache.get("king"), to);
+    (bot.discord as unknown as { onVoiceState(b: unknown, a: unknown): void }).onVoiceState(state(from), state(to));
+  };
+}
+
+describe("Discord server orders", () => {
+  it("deletes a category with its channels after his yes, moving the people in it back to where he came from", async () => {
+    const { bot } = harness();
+    const s = fakeServer();
+    const lobby = s.channel("lobby", "Lobby", ChannelType.GuildVoice);
+    const dire = s.channel("dire", "Dire", ChannelType.GuildCategory);
+    const chat = s.channel("dchat", "dire-chat", ChannelType.GuildText, "dire");
+    const voice = s.channel("dvoice", "Dire Voice", ChannelType.GuildVoice, "dire");
+    s.member("king", "Kral", "lobby");
+    const friend = s.member("f1", "Falcon", "dvoice");
+    const kingMoves = onServer(bot, s);
+    kingMoves("lobby", "dvoice");
+
+    const order = action("discord_delete_channel", "dire");
+    expect(await bot.discord.check(order, { channels: new Set(), roles: new Set() })).toBeUndefined();
+    expect(order.options).toEqual(["dire-chat", "Dire Voice"]);
+    const asked = await bot.executor.run([order], {});
+    expect(asked[0]).toContain(t("king.describe.discordDeleteCategory", { name: "Dire", n: 2 }));
+    expect(dire.delete).not.toHaveBeenCalled();
+    await bot.executor.confirm(true);
+    expect(friend.voice.channelId).toBe("lobby");
+    expect(s.g.members.cache.get("king").voice.channelId).toBe("lobby");
+    expect(chat.delete).toHaveBeenCalled();
+    expect(voice.delete).toHaveBeenCalled();
+    expect(dire.delete).toHaveBeenCalled();
+    expect(lobby.delete).not.toHaveBeenCalled();
+    expect(s.g.channels.cache.has("dire")).toBe(false);
+  });
+
+  it("lets one order make a team category and make it private to the team's role", async () => {
+    const { bot } = harness();
+    const s = fakeServer();
+    const team = s.role("r1", "Radiant");
+    onServer(bot, s);
+    const checked = await bot.executor.precheck([
+      action("discord_create_channel", "category", "Radiant"),
+      { ...action("discord_channel_access", "radiant", "private"), options: ["Radiant"] },
+      action("discord_rename_channel", "nowhere", "x"),
+    ]);
+    expect(checked.keep.map((a) => a.type)).toEqual(["discord_create_channel", "discord_channel_access"]);
+    expect(checked.problems).toHaveLength(1);
+
+    const cat = s.channel("rad", "Radiant", ChannelType.GuildCategory);
+    const inside = s.channel("rv", "Radiant Voice", ChannelType.GuildVoice, "rad");
+    expect(await bot.discord.run({ ...action("discord_channel_access", "Radiant", "private"), options: ["Radiant"] }, {})).toBeUndefined();
+    for (const c of [cat, inside]) {
+      expect(c.permissionOverwrites.edit).toHaveBeenCalledWith(s.g.roles.everyone, { ViewChannel: false }, expect.anything());
+      expect(c.permissionOverwrites.edit).toHaveBeenCalledWith(team, expect.objectContaining({ ViewChannel: true, Connect: true }), expect.anything());
+    }
+  });
+
+  it("changes a channel's topic, category and people limit, and a role's name and colour", async () => {
+    const { bot } = harness();
+    const s = fakeServer();
+    const cat = s.channel("games", "Games", ChannelType.GuildCategory);
+    const voice = s.channel("v1", "Oyun 1", ChannelType.GuildVoice);
+    const role = s.role("r1", "Dire");
+    onServer(bot, s);
+    await bot.discord.run({ ...action("discord_edit_channel", "oyun 1"), options: ["category: Games", "limit: 5"] }, {});
+    expect(voice.edit).toHaveBeenCalledWith(expect.objectContaining({ parent: cat.id, userLimit: 5, lockPermissions: true }));
+    await bot.discord.run({ ...action("discord_edit_role", "dire"), options: ["name: Dire Takımı", "renk: #c0392b"] }, {});
+    expect(role.edit).toHaveBeenCalledWith(expect.objectContaining({ name: "Dire Takımı", colors: { primaryColor: "#c0392b" } }));
+    const unclear = await bot.discord.run({ ...action("discord_edit_channel", "oyun 1"), options: ["colour: red"] }, {});
+    expect(unclear).toContain("colour: red");
+  });
+
+  it("follows the King to another voice channel unless he told it to stay", async () => {
+    const { bot } = harness();
+    const s = fakeServer();
+    const lobby = s.channel("lobby", "Lobby", ChannelType.GuildVoice);
+    const game = s.channel("game", "Game", ChannelType.GuildVoice);
+    const afk = s.channel("afk", "AFK", ChannelType.GuildVoice);
+    s.g.afkChannelId = "afk";
+    s.member("king", "Kral", "lobby");
+    const kingMoves = onServer(bot, s);
+    let here: any = lobby;
+    vi.spyOn(bot.discord.voice, "current").mockImplementation(() => here);
+    const join = vi.spyOn(bot.discord, "join").mockImplementation(async (c, why) => void ((here = c), why));
+
+    kingMoves("lobby", "game");
+    expect(join).toHaveBeenLastCalledWith(game, "follow");
+    kingMoves("game", "afk");
+    expect(join).toHaveBeenCalledTimes(1);
+    kingMoves("afk", "game");
+    expect(join).toHaveBeenCalledTimes(1); // it was not with him in AFK
+
+    await bot.discord.run(action("discord_stay", null, "on"), {});
+    kingMoves("game", "lobby");
+    expect(join).toHaveBeenCalledTimes(1);
+    expect(afk).toBeTruthy();
+  });
+
+  it("lets a Discord moderator call it to their own voice channel, and nothing more", async () => {
+    const ai = new EchoAi({ reply: "Geliyorum", actions: [action("discord_join", null), action("discord_ban", "ahmet", "x")] });
+    const { bot } = harness(ai);
+    const s = fakeServer();
+    const modRoom = s.channel("m", "Mod Room", ChannelType.GuildVoice);
+    s.channel("lobby", "Lobby", ChannelType.GuildVoice);
+    s.member("king", "Kral", "lobby");
+    s.member("mod1", "Mod", "m");
+    onServer(bot, s);
+    vi.spyOn(bot.discord, "context").mockReturnValue('DISCORD SERVER "Kervan"');
+    const join = vi.spyOn(bot.discord, "join").mockResolvedValue(undefined);
+    const run = vi.spyOn(bot.discord, "run");
+    const said: string[] = [];
+    const who = { name: "Mod", memoryId: bot.discord.links.personId("mod1", "Mod"), role: "moderator" as const };
+    await bot.brain.converse({ text: "camelbot kanalıma gel", who, where: "the Discord text channel #genel", voice: false, recent: [], discordUserId: "mod1" }, async (l) => void said.push(l));
+    expect(run).toHaveBeenCalledOnce();
+    expect(run.mock.calls[0]![0].type).toBe("discord_join");
+    expect(join).toHaveBeenCalledWith(modRoom);
+    expect(said).toEqual(["Geliyorum"]);
+    expect(ai.inputs.at(-1)).toContain("DISCORD SERVER");
+  });
+
+  it("lets links through on Discord while the Kick chat keeps its link rule", () => {
+    const { bot } = harness();
+    const msg = { message_id: "d1", broadcaster: { user_id: 0, username: "" }, sender: { user_id: 4242, username: "ayse", identity: null }, content: "bak https://clips.example/abc" };
+    expect(bot.moderator.judge(msg, "viewer", new RecentChat())?.kind).toBe("link");
+    expect(bot.moderator.judge(msg, "viewer", new RecentChat(), { links: false })).toBeUndefined();
   });
 });

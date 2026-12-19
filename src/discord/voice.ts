@@ -68,6 +68,9 @@ export class DiscordVoice {
 
   async join(channel: VoiceBasedChannel): Promise<void> {
     if (this.connection && this.channel?.id === channel.id) return;
+    // Already in a channel on this server: move the same connection over. Leaving first and joining again let the
+    // gateway's late "left" news end the new connection (CamelBot vanished when switched to another channel).
+    if (this.connection && this.channel?.guild.id === channel.guild.id) return this.switchTo(this.connection, channel);
     this.leave(true);
     const connection = joinVoiceChannel({
       channelId: channel.id,
@@ -92,6 +95,27 @@ export class DiscordVoice {
     }
     connection.subscribe(this.player);
     connection.receiver.speaking.on("start", (userId) => this.capture(userId));
+    this.d.onChange();
+  }
+
+  private async switchTo(connection: VoiceConnection, channel: VoiceBasedChannel): Promise<void> {
+    const from = this.channel;
+    this.channel = channel;
+    this.queue.length = 0;
+    this.capturing.clear();
+    this.player.stop(true);
+    connection.rejoin({ channelId: channel.id, selfDeaf: false, selfMute: false });
+    try {
+      await entersState(connection, VoiceConnectionStatus.Ready, 20_000);
+    } catch {
+      if (this.connection === connection) {
+        // Could not get there: back where it was if that still works, else out.
+        if (from && connection.rejoin({ channelId: from.id, selfDeaf: false, selfMute: false })) this.channel = from;
+        else this.leave(true);
+      }
+      this.d.onChange();
+      throw new Error("Could not connect to the voice channel");
+    }
     this.d.onChange();
   }
 

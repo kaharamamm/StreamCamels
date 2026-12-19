@@ -119,8 +119,11 @@ export class Moderator {
     return this.chatTerms.length;
   }
 
-  /** What should happen to this message (no side effects). `recent` is the chat it was written in (Discord has its own). */
-  judge(msg: ChatMessage, role: Role, recent: RecentChat = this.d.recent): ModVerdict {
+  /**
+   * What should happen to this message (no side effects). `recent` is the chat it was written in (Discord has its own).
+   * `links: false`: links are fine there (Discord, where sharing clips is normal; owner, 19 Dec 2026).
+   */
+  judge(msg: ChatMessage, role: Role, recent: RecentChat = this.d.recent, opts: { links?: boolean } = {}): ModVerdict {
     if (atLeast(role, "moderator") || msg.sender.user_id === this.d.botUserId()) return undefined;
     const uid = msg.sender.user_id;
     const now = this.now();
@@ -134,7 +137,7 @@ export class Moderator {
     }
 
     let kind: "link" | "spam" | "flood" | undefined;
-    if (!atLeast(role, r.linksFrom) && containsLink(msg.content) && !this.d.allowedLink?.(msg.content)) kind = "link";
+    if (opts.links !== false && !atLeast(role, r.linksFrom) && containsLink(msg.content) && !this.d.allowedLink?.(msg.content)) kind = "link";
     else {
       const mine = recent.fromUserSince(uid, now - r.floodSeconds * 1000);
       const same = normalizeForMatch(msg.content);

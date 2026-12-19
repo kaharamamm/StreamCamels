@@ -673,7 +673,7 @@ export class CamelBot {
         mature: (on) => this.siteAction(`18+ label ${on ? "on" : "off"}`, () => this.site.setMature(on)),
       },
       deleteMessages: (userId, count) => this.deleteMessages(userId, count),
-      discord: { run: (a, origin) => this.discord.run(a, origin), check: (a) => this.discord.check(a) },
+      discord: { run: (a, origin) => this.discord.run(a, origin), check: (a, made) => this.discord.check(a, made) },
       songs: (what, text, value) => this.songOrder(what, text, value),
       resetHeroVotes: () => this.rewards.resetHeroVotes(),
       giveaway: (what, prize, minutes) =>

@@ -2026,3 +2026,32 @@ this configurable so that they can enable/disable it."
   it on. PCs where it was switched on keep it; Start and close turns it off.
 - Tests: `test/channels.test.ts`. The Kick test helper now signs events with the current time: the fixed 2 Dec date
   became older than the 13 days the app keeps message ids, and the follow test failed on 19 Dec.
+
+## 2026-12-19: Discord: links allowed, following, mods call it to voice, the whole server by order
+
+Owner, after a review of the Discord part: "allow links", and CamelBot should switch voice channels cleanly, let his
+mods call it in, and do "nearly" everything he can on the server "except deleting the whole channel itself", which he
+then explained: "i mean the server itself. for the deletions, he needs to like ask me again for confirmation ... i may
+want bot to create 2 categorizes Dire and Radiant with voice and text channels, then like after a match ends i want
+him to delete it". Mods: "Call it to voice". Following: "Follows me unless i tell him to stay here before i move."
+
+- Links: Discord moderation skips the Kick link rule (`Moderator.judge(..., { links: false })`); banned words, spam
+  and floods still count. On Discord sharing clips and videos is normal, and nobody had linked a Kick account yet, so
+  the sub rule deleted nearly everyone's links.
+- Switching voice channels moves the same connection (`VoiceConnection.rejoin`). Before, CamelBot left and joined
+  again, and the gateway's late "left" news for the old channel could end the new connection.
+- Following: when the King moves and CamelBot was in his old channel, it follows (not into the AFK channel or a
+  stage). "Stay here" (`discord_stay`) keeps it until it is sent somewhere (an order, Join) or leaves. The "it
+  listens" note is written at most once an hour per channel, as following would repeat it.
+- Discord moderators (Administrator, Manage Messages or Moderate Members) may order only `discord_join` and
+  `discord_leave`; "my channel" is their own. They are heard even when answers to everyone are off.
+- New orders: `discord_edit_channel` (topic, category, people limit, slow mode, name), `discord_channel_access`
+  (private to roles or people, read-only, public; a category's channels follow it), `discord_edit_role` (name,
+  colour, listed apart, mentionable), `discord_delete_role` (asks first). Deleting a category deletes its channels
+  too, after one yes that names the real channel and how many go; people in its voice channels are moved to the
+  King's voice channel, or the one he was in before. One order can name what it makes earlier in the same order
+  ("make Dire, make it private"). No order deletes the server.
+- Rejected: a switch for following (the owner chose the behaviour), mods ordering more than voice, deleting a
+  category but leaving its channels.
+- Not tried on a real server in this change: the tests use a stand-in server (`test/discord.test.ts`); the owner's
+  first match night is the live check.

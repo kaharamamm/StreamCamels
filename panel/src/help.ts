@@ -724,7 +724,9 @@ export const PANEL_HELP: Record<string, HelpEntry> = {
   discordVoice: {
     title: "Voice",
     body: [
-      "Join puts CamelBot in a voice channel (where you are, or the one you pick); you can also tell it from anywhere: “camelbot come to my channel”. When it joins it writes in the channel's chat that it listens.",
+      "Join puts CamelBot in a voice channel (where you are, or the one you pick); you can also tell it from anywhere: “camelbot come to my channel”. When it joins it writes in the channel's chat that it listens (once an hour per channel).",
+      "When you move to another voice channel it follows you, if it was with you. Tell it “camelbot stay here” before you move and it stays; sending it somewhere or Join makes it follow you again. It never follows you into the AFK channel or a stage.",
+      "Your Discord moderators (people who can manage messages or time members out) can call it to their own voice channel, send it to another one or send it away: “camelbot come to my channel”. That is all they can order; everything else stays yours.",
       "It hears each person separately. Whoever says its name gets an answer out loud in CamelBot's voice (Bot Voice screen); you can go on without the name for a few seconds after it answers. Your spoken orders run like typed ones, and the ones that need your yes wait for “yes” said or typed anywhere.",
       "Speech becomes text with Groq (fast, free plan) or, without a Groq key, with your Gemini key. No audio is kept. Only you limits it to your voice and saves speech-to-text use. It leaves a channel it has been alone in for a few minutes.",
       "Discord lets an account be in one voice channel per server, so CamelBot is in one at a time; joining another moves it there. Picking another server makes it leave voice on the old one.",
@@ -734,7 +736,7 @@ export const PANEL_HELP: Record<string, HelpEntry> = {
     title: "Talking and moderation",
     body: [
       "Anyone who writes its name, mentions it or replies to it gets an answer, with the same character and memory as on Kick (people who linked their Kick account share one memory). You get an answer even when this is off, and you can order it in a private message too.",
-      "Moderation uses your Kick rules from Settings → Moderation: banned words, links from non-subs, spam and floods. The message is deleted, the person warned or timed out on the same ladder. Admins and people who can manage messages are never touched.",
+      "Moderation uses your Kick rules from Settings → Moderation: banned words, spam and floods. Links are fine on Discord (clips, videos), whoever posts them. The message is deleted, the person warned or timed out on the same ladder. Admins and people who can manage messages are never touched.",
     ],
   },
   discordLive: {
@@ -1146,6 +1148,19 @@ export const ORDERS: Array<{ group: string; items: Array<[tr: string, en: string
       ["camelbot sesini büyücü yap", "camelbot switch your voice to the wizard", "Switches CamelBot's voice at once."],
       ["camelbot kendi sesine dön", "camelbot back to your own voice", "Back to its own voice."],
       ["camelbot sus / okumayı geç", "camelbot quiet / skip the reading", "Stops what it is reading aloud (or type !stop tts)."],
+    ],
+  },
+  {
+    group: "Discord",
+    items: [
+      ["camelbot kanalıma gel / burada kal / çık", "camelbot come to my channel / stay here / leave", "Joins your voice channel; stays when you move; leaves voice."],
+      ["camelbot Dire ve Radiant kategorileri aç, her birine bir yazı ve bir ses kanalı", "camelbot make Dire and Radiant categories with a text and a voice channel each", "Makes them, in order."],
+      ["camelbot Dire rolü aç, falcon ile ahmet'e ver, Dire kategorisini sadece onlara aç", "camelbot make a Dire role, give it to falcon and ahmet, make the Dire category private to it", "A team room only that team sees."],
+      ["camelbot herkesi Lobby'ye taşı", "camelbot move everyone to Lobby", "Moves everyone in voice."],
+      ["camelbot Dire ve Radiant'ı sil", "camelbot delete Dire and Radiant", "Deletes both categories with their channels (asks for “{yes}”); people in them go back to your voice channel."],
+      ["camelbot Oyun 1'i Games kategorisine taşı, 5 kişilik yap", "camelbot move Oyun 1 into Games and limit it to 5", "Changes a channel: topic, category, people limit, slow mode, name."],
+      ["camelbot Dire rolünü kırmızı yap / sil", "camelbot make the Dire role red / delete it", "Changes a role (name, colour, listed apart, mentionable) or deletes it (asks first)."],
+      ["camelbot ahmet'i discorddan at", "camelbot kick ahmet from Discord", "Kick, ban, time out, mute, nickname (kick and ban ask first)."],
     ],
   },
   {
