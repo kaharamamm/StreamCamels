@@ -2,9 +2,11 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  LabelBuilder,
   MessageFlags,
   ModalBuilder,
   PermissionFlagsBits,
+  StringSelectMenuBuilder,
   TextInputBuilder,
   TextInputStyle,
   type ButtonInteraction,
@@ -38,6 +40,8 @@ const FORM = "tester:form";
 const WAIT_MS = 7 * 24 * 60 * 60_000;
 /** Rights that make someone team or moderator for tester requests. */
 const ANSWER_RIGHTS = [PermissionFlagsBits.Administrator, PermissionFlagsBits.ManageRoles, PermissionFlagsBits.ModerateMembers, PermissionFlagsBits.ManageMessages];
+/** The devices a tester may pick (owner, 19 Dec 2026: "platform, Android, IOS, Desktop etc."). */
+export const DEVICES = ["android", "ios", "windows", "mac", "linux"] as const;
 
 /** May this member answer tester requests (the King, admins and moderators)? */
 export function mayAnswer(member: { id: string; permissions: { has: (p: bigint) => boolean } }, kingId: string | null): boolean {
@@ -92,13 +96,60 @@ export class Testers {
       await i.reply({ content: problem, flags: MessageFlags.Ephemeral });
       return;
     }
-    const what = new TextInputBuilder().setCustomId("what").setLabel(this.line("discord.tester.what")).setStyle(TextInputStyle.Paragraph).setRequired(true).setMaxLength(500);
-    const devices = new TextInputBuilder().setCustomId("devices").setLabel(this.line("discord.tester.devices")).setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(200);
-    const modal = new ModalBuilder()
-      .setCustomId(FORM)
-      .setTitle(this.line("discord.tester.button").slice(0, 45))
-      .addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(what), new ActionRowBuilder<TextInputBuilder>().addComponents(devices));
-    await i.showModal(modal);
+    await i.showModal(this.form());
+  }
+
+  /** The form: the studio's games and apps and the devices as lists to pick from, and an optional note. */
+  form(): ModalBuilder {
+    // A select offers at most 25 choices; without a products list the person writes what they want to test.
+    const products = this.d.settings.get().discord.studio.products.slice(0, 25);
+    const what = new LabelBuilder().setLabel(this.line("discord.tester.what"));
+    if (products.length) {
+      what.setStringSelectMenuComponent(
+        new StringSelectMenuBuilder()
+          .setCustomId("what")
+          .setPlaceholder(this.line("discord.tester.pick"))
+          .setMinValues(1)
+          .setMaxValues(products.length)
+          .addOptions(products.map((p, n) => ({ label: p.name.slice(0, 100), value: String(n), description: this.line(p.kind === "game" ? "discord.tester.game" : "discord.tester.app") }))),
+      );
+    } else what.setTextInputComponent(new TextInputBuilder().setCustomId("what").setStyle(TextInputStyle.Paragraph).setRequired(true).setMaxLength(500));
+    const devices = new LabelBuilder()
+      .setLabel(this.line("discord.tester.devices"))
+      .setStringSelectMenuComponent(
+        new StringSelectMenuBuilder()
+          .setCustomId("devices")
+          .setPlaceholder(this.line("discord.tester.pick"))
+          .setMinValues(1)
+          .setMaxValues(DEVICES.length)
+          .addOptions(DEVICES.map((d) => ({ label: this.line(`discord.tester.device.${d}`), value: d }))),
+      );
+    const note = new LabelBuilder()
+      .setLabel(this.line("discord.tester.note"))
+      .setTextInputComponent(new TextInputBuilder().setCustomId("note").setStyle(TextInputStyle.Paragraph).setRequired(false).setMaxLength(300).setPlaceholder(this.line("discord.tester.notePh")));
+    return new ModalBuilder().setCustomId(FORM).setTitle(this.line("discord.tester.button").slice(0, 45)).addLabelComponents(what, devices, note);
+  }
+
+  /** The form's answers as text: the products and devices picked, and the note. */
+  private answers(i: ModalSubmitInteraction): { what: string; devices: string; note: string } {
+    const products = this.d.settings.get().discord.studio.products;
+    const picked = (id: string): string[] => {
+      try {
+        return [...i.fields.getStringSelectValues(id)];
+      } catch {
+        return [];
+      }
+    };
+    const text = (id: string): string => {
+      try {
+        return i.fields.getTextInputValue(id).trim();
+      } catch {
+        return "";
+      }
+    };
+    const chosen = picked("what").map((v) => products[Number(v)]?.name).filter(Boolean);
+    const devices = picked("devices").filter((d): d is (typeof DEVICES)[number] => (DEVICES as readonly string[]).includes(d)).map((d) => this.line(`discord.tester.device.${d}`));
+    return { what: chosen.length ? chosen.join(", ") : text("what"), devices: devices.join(", "), note: text("note") };
   }
 
   private async submit(i: ModalSubmitInteraction): Promise<void> {
@@ -111,13 +162,13 @@ export class Testers {
       await i.reply({ content: problem ?? this.line("discord.tester.closed"), flags: MessageFlags.Ephemeral });
       return;
     }
-    const what = i.fields.getTextInputValue("what").trim();
-    const devices = i.fields.getTextInputValue("devices").trim();
+    const { what, devices, note } = this.answers(i);
     const kick = this.d.kickOf(member.id);
     const day = (ms: number | null) => (ms ? `<t:${Math.floor(ms / 1000)}:D>` : "?");
     const fields = [
       { name: this.line("discord.tester.what"), value: what.slice(0, 1024) || "-" },
       ...(devices ? [{ name: this.line("discord.tester.devices"), value: devices.slice(0, 1024) }] : []),
+      ...(note ? [{ name: this.line("discord.tester.note"), value: note.slice(0, 1024) }] : []),
       { name: this.line("discord.tester.since"), value: day(member.user.createdTimestamp), inline: true },
       { name: this.line("discord.tester.joined"), value: day(member.joinedTimestamp), inline: true },
       ...(kick ? [{ name: this.line("discord.tester.kick"), value: kick, inline: true }] : []),

@@ -749,7 +749,7 @@ export const PANEL_HELP: Record<string, HelpEntry> = {
   discordTesters: {
     title: "Tester requests",
     body: [
-      "Post the button in a channel everyone can see. A person presses Become a tester and answers two questions: what they would like to test and which devices they have.",
+      "Post the button in a channel everyone can see. A person presses Become a tester and picks from two lists: your games and apps (from Games and apps on this screen) and their devices (Android, iPhone or iPad, Windows, Mac, Linux). They may add a note, such as their phone model. Without a games and apps list, they write what they want to test.",
       "The request goes to the channel you picked, with their answers, when they joined Discord and your server, and their linked Kick account. You or a moderator press Approve or Decline.",
       "Approve gives the tester role and welcomes them in the welcome channel. Decline sends them a kind direct message. Someone whose request nobody answered can ask again after a week. No AI is used.",
     ],

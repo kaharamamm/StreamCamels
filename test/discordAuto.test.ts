@@ -192,6 +192,9 @@ describe("Tester requests", () => {
     const db = openDatabase(":memory:");
     const settings = new SettingsStore(db);
     settings.update("discord", { language: "en", testers: { enabled: true, roleId: "900", requestsChannelId: "50", welcomeChannelId: "51" } });
+    const studio = settings.get().discord.studio;
+    const product = (name: string, kind: "game" | "app") => ({ name, kind, text: "", link: "", repo: "" });
+    settings.update("discord", { studio: { ...studio, products: [product("Arcanomaly", "game"), product("StreamCamels", "app")] } });
     const posts: Array<{ channel: string; body: { content?: string; embeds?: Array<{ title?: string; fields?: Array<{ name: string; value: string }> }>; components?: unknown[] } }> = [];
     const dms: string[] = [];
     const person = (id: string, name: string, rights: bigint[] = []) => {
@@ -224,9 +227,41 @@ describe("Tester requests", () => {
     const replies: string[] = [];
     const base = (user: string) => ({ user: { id: user }, guild, isButton: () => false, isModalSubmit: () => false, reply: async (r: { content: string }) => void replies.push(r.content) });
     const button = (user: string, customId: string, extra: object = {}) => ({ ...base(user), isButton: () => true, customId, showModal: async () => void replies.push("form opened"), ...extra });
-    const form = (user: string) => ({ ...base(user), isModalSubmit: () => true, customId: "tester:form", fields: { getTextInputValue: (k: string) => (k === "what" ? "Arcanomaly on my phone" : "Android") } });
+    // The answers as Discord sends them: the picked options' values and the note's text.
+    const picks: Record<string, string[]> = { what: ["0", "1"], devices: ["android", "ios", "windows"] };
+    const form = (user: string, note = "Pixel 8 and an old iPad") => ({
+      ...base(user),
+      isModalSubmit: () => true,
+      customId: "tester:form",
+      fields: {
+        getStringSelectValues: (k: string) => picks[k] ?? [],
+        getTextInputValue: (k: string) => {
+          if (k !== "note") throw new Error("no such field");
+          return note;
+        },
+      },
+    });
     return { testers, posts, dms, replies, people, button, form, settings };
   }
+
+  it("asks with lists: the studio's games and apps, the devices, and an optional note", () => {
+    const h = server();
+    const form = h.testers.form().toJSON() as unknown as { components: Array<{ label: string; component: { type: number; custom_id: string; max_values?: number; required?: boolean; options?: Array<{ label: string; value: string; description?: string }> } }> };
+    const [what, devices, note] = form.components;
+    expect(what?.label).toBe("What would you like to test?");
+    expect(what?.component.options).toEqual([
+      { label: "Arcanomaly", value: "0", description: "Game" },
+      { label: "StreamCamels", value: "1", description: "App" },
+    ]);
+    expect(what?.component.max_values).toBe(2);
+    expect(devices?.component.options?.map((o) => o.label)).toEqual(["Android", "iPhone or iPad", "Windows PC", "Mac", "Linux"]);
+    expect(note?.component.custom_id).toBe("note");
+    expect(note?.component.required).toBe(false);
+    // Without a products list, what to test is written by hand.
+    h.settings.update("discord", { studio: { ...h.settings.get().discord.studio, products: [] } });
+    expect((h.testers.form().toJSON() as unknown as typeof form).components[0]?.component.custom_id).toBe("what");
+    expect((h.testers.form().toJSON() as unknown as typeof form).components[0]?.component.type).toBe(4);
+  });
 
   it("sends the form's answers to staff; a moderator's Approve gives the role and welcomes the tester", async () => {
     const h = server();
@@ -237,7 +272,7 @@ describe("Tester requests", () => {
     const req = h.posts[0]!;
     expect(req.channel).toBe("tester-requests");
     expect(req.body.embeds?.[0]?.title).toBe("Tester request: FALCON");
-    expect(req.body.embeds?.[0]?.fields?.map((f) => f.value)).toEqual(["Arcanomaly on my phone", "Android", "<t:1600000000:D>", "<t:1700000000:D>", "falcon_kick"]);
+    expect(req.body.embeds?.[0]?.fields?.map((f) => f.value)).toEqual(["Arcanomaly, StreamCamels", "Android, iPhone or iPad, Windows PC", "Pixel 8 and an old iPad", "<t:1600000000:D>", "<t:1700000000:D>", "falcon_kick"]);
 
     // Asking again while it waits, and a viewer pressing Approve, are both refused.
     await h.testers.handle(h.button("2", "tester:apply") as never);

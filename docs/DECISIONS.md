@@ -2146,3 +2146,15 @@ token but we kinda need to make sure that our bot can do most of these stuff as 
   releases from StreamCamels and Lore-Forge to devlog, games pinging Game News and apps App News, pre-releases to
   test-builds; tags in test-builds, tester-bugs and bug-reports; clips to clips; sub thanks in stream-chat; posts in
   English. All in `scripts/discord-server/spec.py` (`AUTOMATIC`) and `build.py settings`.
+
+## 2026-12-19: The tester form picks from lists
+
+- Owner, after trying the 0.3.14 form: "become tester button is just input field ? can't it like give them a choice ?
+  like our games in dropdown menu, then platform, Android, IOS, Desktop etc. ? this is too manual."
+- The form now has two dropdowns (Discord's select menus inside a form, discord.js 14.28): the studio's games and apps
+  from the products list (one or more; "Game" or "App" under each), and the devices (one or more: Android, iPhone or
+  iPad, Windows PC, Mac, Linux; "Desktop" split by system, since the apps differ by system), then an optional note
+  (a phone model). Without a products list, what to test is still written by hand.
+- Rejected: Discord's newer checkbox groups for the devices (the owner asked for dropdowns, and select menus in forms
+  have worked in every Discord app for longer); a devices list in the settings (these five cover the studio's builds;
+  added when a product needs another).

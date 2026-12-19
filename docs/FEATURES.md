@@ -237,8 +237,9 @@ there at a time (a Discord rule).
 - **Kick sub role:** viewers type `/link` on Discord and `!bağla <code>` (or `!link <code>`) in Kick chat; Kick subs
   get the role and lose it when the sub ends. It must be a plain role (no moderator rights, below CamelBot's). Linked
   people share one memory with their Kick self.
-- **Tester requests:** a "Become a tester" button posted in any channel; a short form (what they want to test, their
-  devices) goes to a staff channel with their Discord and server age and linked Kick account; the streamer or a
+- **Tester requests:** a "Become a tester" button posted in any channel; a short form with two lists (the games and
+  apps from the products list, and their devices: Android, iPhone or iPad, Windows, Mac, Linux) and an optional note
+  goes to a staff channel with their Discord and server age and linked Kick account; the streamer or a
   moderator presses Approve (the tester role and a welcome post) or Decline (a kind direct message). An unanswered
   request may be sent again after a week. No AI.
 - **Games and apps:** one list of the studio's products; each gets its post in the games or apps forum (made when
