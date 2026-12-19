@@ -2063,3 +2063,30 @@ him to delete it". Mods: "Call it to voice". Following: "Follows me unless i tel
 - Released in 0.3.11 (19 Dec 2026) with Start and close, and the Linux files.
 - Not tried on a real server in this change: the tests use a stand-in server (`test/discord.test.ts`); the owner's
   first match night is the live check.
+
+## 2026-12-19: Voice yes, big orders, and building a whole server without the AI
+
+Owner, after trying 0.3.11: "since it asks for permission and talks too much (and i believe it does not listen to me
+while its speaking) it misses the 60 sec stuff so it can't execute the order", then: fix the MCVC Games server into
+a "perfect Stream + Our studio Discord Server", "if you can do it it's better so we do not like spend our bot's
+token but we kinda need to make sure that our bot can do most of these stuff as well".
+
+- What the activity showed: his spoken yes ("CamelBot, evet onaylıyorum") did not match the exact-word check, so it
+  went to the AI, which sent the order again and started a new 60 s; the long list of changes was read aloud each
+  time. Claude's answer to "rebuild the server" was cut at 3000 tokens (its JSON broke), so Gemini Flash-Lite
+  answered and made duplicate categories.
+- Fixes: a yes or no counts inside a short answer (up to 8 words, not both); 3 minutes to answer; in voice CamelBot
+  says only how many changes wait and writes the list in the voice channel's chat; the AI is told what waits and
+  never sends it again; orders may use 16000 tokens and Claude 120 s. The King talking stops CamelBot's speech, and
+  the "go on without its name" time counts from when it stops talking. Spoken replies are kept under 25 words.
+- New orders: forum, announcement and stage channels; forum tags and guidelines; forum posts with a title and tags;
+  pinned messages; Community mode with its rules and updates channels and server description; one question at a
+  time on Discord's join screen (answers give roles). "Role: read" lets a role see a channel without writing;
+  read-only no longer opens a private channel to everyone.
+- `POST /api/discord/plan` runs a list of these orders without the AI (`apply: false` checks each step first),
+  and `GET /api/discord/layout` shows the server as CamelBot sees it: the same orders the AI gives, so whatever a
+  plan does, CamelBot can do by order. The MCVC Games server was rebuilt with it (owner's answers: every product,
+  testers and a Tester role, Community on, delete everything but his role, CamelBot's and Kick Sub, small symbol
+  plus name).
+- Rejected: skipping the yes for the AI's own big orders (a misheard voice order could wipe a server); one channel
+  per product (forums with a post per game and app grow with new products without new channels).
