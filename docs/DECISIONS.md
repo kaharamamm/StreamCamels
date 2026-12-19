@@ -2158,3 +2158,6 @@ token but we kinda need to make sure that our bot can do most of these stuff as 
 - Rejected: Discord's newer checkbox groups for the devices (the owner asked for dropdowns, and select menus in forms
   have worked in every Discord app for longer); a devices list in the settings (these five cover the studio's builds;
   added when a product needs another).
+- Released in 0.3.15 (19 Dec 2026, Windows and Linux; owner: "Yes, release it"), installed on his PC; CamelBot's old
+  button post in become-a-tester replaced by the new one. The first live release post came with it: StreamCamels
+  v0.3.15 in devlog.
