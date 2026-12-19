@@ -57,10 +57,10 @@ owner's own character; ask him before reworking it for others).
 ## Next
 
 1. MCVC Games Discord server: the owner looks at it in Discord; change what he wants by order (or in
-   `scripts/discord-server/spec.py` for a rebuild). Nobody has the Tester role yet; only the owner has MCVC Team.
+   `scripts/discord-server/spec.py` for a rebuild). Only the owner has MCVC Team and Tester (his own test request, 19 Dec 2026).
    Not tried yet: a new member's join screen, the live message on a real stream, `/link` giving Kick Sub, a real
-   tester request (button, dropdown form, Approve), a clip or sub thanks post (set up and checked by tests only). A
-   release post works live (StreamCamels v0.3.15 in devlog, 19 Dec 2026).
+   clip or sub thanks post (set up and checked by tests only). Tried live on 19 Dec 2026: a release post (StreamCamels
+   v0.3.15 in devlog) and a tester request (the owner's own: dropdown form, Approve, role and welcome).
 2. The voice-order fixes of 0.3.12 (spoken yes, 3 minutes, short spoken question) are not yet tried by voice.
 3. Linux: wait for the tester's report on issue #1; fix on main; drop the README's test-build line after his OK.
 4. Open owner to-dos are in docs/PLAN.md ("Owner actions").
