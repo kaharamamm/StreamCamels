@@ -3793,6 +3793,51 @@ a.via:hover {
 .discord-owner {
   max-width: 180px;
 }
+/* Discord: the studio's games and apps */
+.product-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.product-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: center;
+}
+.product-actions {
+  display: flex;
+  gap: 12px;
+  justify-content: flex-end;
+}
+.product-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+  min-width: 0;
+}
+@media (max-width: 700px) {
+  .product-head {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .product-head > .field {
+    grid-column: 1 / -1;
+  }
+  .product-fields {
+    grid-template-columns: 1fr;
+  }
+  .chips {
+    justify-content: flex-start;
+  }
+}
 .discord-rooms {
   display: flex;
   flex-direction: column;

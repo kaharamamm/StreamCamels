@@ -38,7 +38,7 @@ owner's own character; ask him before reworking it for others).
   release notes on GitHub list what each version added. Check the newest with `gh release list --repo kaharamamm/StreamCamels`.
 - **Branch:** `main` only (no feature branches; see rules). Verify the tip with `git log -1` and
   `git ls-remote origin main` before reporting; never assume.
-- **Checks:** `npm run check` passes (TypeScript for server and panel, 43 test files, 443 tests on 19 Dec 2026).
+- **Checks:** `npm run check` passes (TypeScript for server and panel, 44 test files, 453 tests on 19 Dec 2026).
 - **In use:** the owner's PC runs the installed app with his Kick streamer and CamelBot accounts, OBS and Discord
   ("MCVC Games" server). The Linux build is tried by one tester (Nobara/Fedora, GitHub issue #1); the README marks it as
   a test build until he confirms it works.
@@ -49,7 +49,8 @@ owner's own character; ask him before reworking it for others).
   whole server without the AI; the owner's MCVC Games server was rebuilt with it on 19 Dec 2026 (41 channels, 8
   categories, Community and the join screen on, live message to live-now pinging Stream Pings). The owner looked at it
   the same day: his own voice channel "👑・The Throne" and "👑・throne-chat" (own category under START HERE), the stream category renamed,
-  members' server nicknames cleared.
+  members' server nicknames cleared. Then tester requests with Approve and Decline, the games-and-apps list with
+  release posts, Kick clip posts, sub thanks and the server's own language (0.3.14).
 - **Not yet tried live:** a real stream's thanks and recap, reward redemptions by a viewer, the bitrate script while
   live, shortcuts and design files in the app window (see the status table in docs/PLAN.md for each).
 

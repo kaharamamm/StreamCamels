@@ -32,14 +32,16 @@ import { RecentChat } from "../core/recentChat.js";
 import type { Role } from "../core/roles.js";
 import { foldTr } from "../core/text.js";
 import type { Database } from "../db/database.js";
-import { fill, ownerWords, t } from "../i18n/i18n.js";
+import { fill, ownerWords, t, tIn, type LineKey, type Vars } from "../i18n/i18n.js";
 import type { KickBadge } from "../kick/types.js";
 import type { Logger } from "../logger.js";
 import { warning, WHY, type Moderator } from "../moderation/moderator.js";
 import type { Settings, SettingsStore } from "../settings/settings.js";
 import { discordSeconds, discordToSpeech, loudness, monoToDiscord, wav } from "./audio.js";
+import { Feeds } from "./feeds.js";
 import { DiscordLinks } from "./links.js";
 import type { SpeechToText } from "./stt.js";
+import { Testers } from "./testers.js";
 import { DiscordVoice, type HeardClip } from "./voice.js";
 
 export type DiscordState = "off" | "connecting" | "ready" | "error";
@@ -255,6 +257,8 @@ const why = (err: unknown): string => (err instanceof DiscordAPIError ? err.mess
 export class DiscordBot {
   readonly links: DiscordLinks;
   readonly voice: DiscordVoice;
+  readonly testers: Testers;
+  readonly feeds: Feeds;
   private client: Client | null = null;
   private state: DiscordState = "off";
   private problem: string | null = null;
@@ -276,6 +280,9 @@ export class DiscordBot {
   private gen = 0;
   /** The stream went live before CamelBot was on the server: posted when it is (still within 15 minutes). */
   private pendingLive: number | null = null;
+  /** Releases and clips are checked on this timer (clips every 5 minutes, releases every 15). */
+  private feedTimer: NodeJS.Timeout | null = null;
+  private feedTicks = 0;
 
   constructor(private readonly d: DiscordDeps) {
     this.links = new DiscordLinks(d.db, d.now);
@@ -285,6 +292,14 @@ export class DiscordBot {
       onClip: (clip) => void this.heard(clip).catch((err: Error) => d.log.warn({ err: err.message }, "Discord voice: could not handle what was said")),
       onChange: () => d.changed(),
     });
+    const common = { db: d.db, settings: d.settings, activity: d.activity, log: d.log, now: d.now, guild: () => this.guild() };
+    this.testers = new Testers({ ...common, kingId: () => this.ownerId(), kickOf: (id) => this.links.of(id)?.kickUsername ?? null });
+    this.feeds = new Feeds({ ...common, kickLink: () => d.kick().link });
+  }
+
+  /** A line in the server's own language (Settings → Discord; the chat language when not set). */
+  private post(key: LineKey, vars?: Vars): string {
+    return tIn(this.d.settings.get().discord.language, key, vars);
   }
 
   // ── Connection ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -306,8 +321,10 @@ export class DiscordBot {
     this.gen++;
     this.voice.leave(true);
     if (this.sweep) clearInterval(this.sweep);
+    if (this.feedTimer) clearInterval(this.feedTimer);
     if (this.aloneTimer) clearTimeout(this.aloneTimer);
     this.sweep = null;
+    this.feedTimer = null;
     this.aloneTimer = null;
     const client = this.client;
     this.client = null;
@@ -397,6 +414,14 @@ export class DiscordBot {
     if (gen !== this.gen) return;
     // Linked subs whose sub ended lose the role (checked every hour).
     this.sweep = setInterval(() => void this.syncAllRoles(), 60 * 60_000);
+    this.feedTimer = setInterval(() => void this.runFeeds(), 5 * 60_000);
+  }
+
+  /** New clips (every tick) and new releases (every third tick, and the first). */
+  async runFeeds(): Promise<void> {
+    const tick = this.feedTicks++;
+    await this.feeds.checkClips().catch((err: Error) => this.d.log.warn({ err: err.message }, "Kick clips not checked"));
+    if (tick % 3 === 0) await this.feeds.checkReleases().catch((err: Error) => this.d.log.warn({ err: err.message }, "GitHub releases not checked"));
   }
 
   /** Reads the app (id, name, who made it) and turns on the member-list and message-text intents if they are off. */
@@ -423,7 +448,7 @@ export class DiscordBot {
     if (!g) return;
     await g.members.fetch().catch((err: Error) => this.d.log.warn({ err: err.message }, "Discord: could not load the members"));
     await g.commands
-      .set([{ name: "link", description: t("discord.link.description").slice(0, 100) }])
+      .set([{ name: "link", description: this.post("discord.link.description").slice(0, 100) }])
       .catch((err: Error) => this.d.log.warn({ err: err.message }, "Discord: could not add /link"));
     const name = this.d.settings.get().bot.name;
     const me = g.members.me;
@@ -431,6 +456,7 @@ export class DiscordBot {
     await this.loadSounds(true);
     this.d.changed();
     void this.syncAllRoles();
+    void this.runFeeds();
   }
 
   /** The server CamelBot is active on (see activeServer); it stays idle on the others. */
@@ -508,6 +534,7 @@ export class DiscordBot {
       owner: owner ? { id: owner, name: ownerMember?.displayName ?? null, avatar: ownerMember?.displayAvatarURL({ size: 64 }) ?? null, from: s.ownerId ? "you" : this.app?.ownerId === owner ? "app" : "server" } : null,
       members: g ? [...g.members.cache.values()].filter((m) => !m.user.bot).map((m) => ({ id: m.id, name: m.displayName })).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 500) : [],
       textChannels: g ? [...g.channels.cache.values()].filter(isText).sort(byPlace).map((c) => ({ id: c.id, name: c.name })) : [],
+      forums: g ? [...g.channels.cache.values()].filter((c) => c.type === ChannelType.GuildForum).sort(byPlace).map((c) => ({ id: c.id, name: c.name })) : [],
       voiceChannels: g ? [...g.channels.cache.values()].filter((c): c is VoiceBasedChannel => c.isVoiceBased()).sort(byPlace).map((c) => ({ id: c.id, name: c.name, people: people(c) })) : [],
       roles: g
         ? [...g.roles.cache.values()]
@@ -1321,11 +1348,12 @@ export class DiscordBot {
   // ── /link and Kick subs ─────────────────────────────────────────────────────────────────────────────────────────
 
   private async onInteraction(i: Interaction): Promise<void> {
+    if (await this.testers.handle(i)) return;
     if (!i.isChatInputCommand() || i.commandName !== "link") return;
     const name = (i.member && "displayName" in i.member ? i.member.displayName : null) ?? i.user.displayName;
     const code = this.links.newCode(i.user.id, name);
     const link = this.links.of(i.user.id);
-    const text = [link ? t("discord.link.current", { kick: link.kickUsername }) : "", t("discord.link.code", { code, link: this.d.kick().link })].filter(Boolean).join(" ");
+    const text = [link ? this.post("discord.link.current", { kick: link.kickUsername }) : "", this.post("discord.link.code", { code, link: this.d.kick().link })].filter(Boolean).join(" ");
     await i.reply({ content: text, flags: MessageFlags.Ephemeral });
   }
 
@@ -1410,10 +1438,25 @@ export class DiscordBot {
   async createSubRole(): Promise<{ id: string; name: string }> {
     const g = this.guild();
     if (!g) throw new Error("CamelBot is not on your server yet.");
-    const role = await g.roles.create({ name: t("discord.subRole"), colors: { primaryColor: "#53FC18" }, hoist: true, reason: "CamelBot: the Kick sub role" });
+    const role = await g.roles.create({ name: this.post("discord.subRole"), colors: { primaryColor: "#53FC18" }, hoist: true, reason: "CamelBot: the Kick sub role" });
     this.d.settings.update("discord", { subRoleId: role.id });
     void this.syncAllRoles();
     return { id: role.id, name: role.name };
+  }
+
+  /** A Kick sub, renewal or gifted subs, thanked in the picked channel too (no AI; one fixed line). */
+  async kickThanks(kind: "sub" | "renewal" | "gift", who: string, amount: number): Promise<void> {
+    const s = this.d.settings.get().discord.thanks;
+    const g = this.guild();
+    const c = s.enabled && s.channelId ? g?.channels.cache.get(s.channelId) : undefined;
+    if (!c?.isSendable()) return;
+    const line =
+      kind === "gift"
+        ? this.post(amount === 1 ? "discord.thanks.gift1" : "discord.thanks.gift", { who, count: amount })
+        : kind === "renewal" && amount > 1
+          ? this.post("discord.thanks.renewal", { who, months: amount })
+          : this.post("discord.thanks.sub", { who });
+    await c.send({ content: line, allowedMentions: { parse: [] } });
   }
 
   // ── Live notification ───────────────────────────────────────────────────────────────────────────────────────────
@@ -1436,7 +1479,7 @@ export class DiscordBot {
     if (!c?.isSendable()) throw new Error("That channel is gone or CamelBot cannot write there.");
     const k = this.d.kick();
     const vars = { name: k.name, title: k.title, category: k.category, link: k.link };
-    const text = fill(n.text.trim() || t("discord.live", vars), vars);
+    const text = fill(n.text.trim() || this.post("discord.live", vars), vars);
     const mention = n.mention === "everyone" ? "@everyone" : n.mention === "here" ? "@here" : n.mention ? `<@&${n.mention}>` : "";
     await c.send({
       content: [mention, text].filter(Boolean).join(" ").slice(0, 2000),
@@ -1462,7 +1505,7 @@ export class DiscordBot {
     const now = this.d.now();
     if (this.d.settings.get().discord.listen && channel.isSendable() && now - (this.noted.get(channel.id) ?? -Infinity) > NOTE_MS) {
       this.noted.set(channel.id, now);
-      await channel.send({ content: t("discord.listening", { bot: this.d.settings.get().bot.name }), allowedMentions: { parse: [] } }).catch(() => undefined);
+      await channel.send({ content: this.post("discord.listening", { bot: this.d.settings.get().bot.name }), allowedMentions: { parse: [] } }).catch(() => undefined);
     }
     this.checkAlone();
   }

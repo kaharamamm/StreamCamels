@@ -47,6 +47,17 @@ export function registerDiscord(app: FastifyInstance, discord: DiscordBot): void
     return run(reply, () => discord.runPlan(body.data.actions, body.data.apply));
   });
 
+  /** Posts the "Become a tester" button in a channel. */
+  app.post<{ Body: { channelId?: string } }>("/api/discord/testers/button", async (req, reply) => run(reply, () => discord.testers.postButton(String(req.body?.channelId ?? ""))));
+
+  /** Makes the products' forum posts and tags now (also after every save of the list). */
+  app.post("/api/discord/studio/sync", async (_req, reply) => run(reply, async () => ({ done: await discord.feeds.syncProducts() })));
+
+  /** Checks for new releases and clips now (they are also checked every 15 and 5 minutes). */
+  app.post("/api/discord/feeds/check", async (_req, reply) =>
+    run(reply, async () => ({ releases: await discord.feeds.checkReleases(), clips: await discord.feeds.checkClips() })),
+  );
+
   app.get("/api/discord/links", async () => discord.links.all());
 
   app.delete<{ Params: { id: string } }>("/api/discord/links/:id", async (req, reply) => {

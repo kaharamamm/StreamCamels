@@ -45,6 +45,17 @@ export function variants(key: LineKey): readonly string[] {
   return typeof line === "string" ? [line] : (line as readonly string[]);
 }
 
+/**
+ * A line in another language than the chat's (the Discord server's own): Turkish and English from the hand-written
+ * lines, the chat language's own lines when it is that language, else English. "" = the chat language.
+ */
+export function tIn(lang: string, key: LineKey, vars?: Vars, random: () => number = Math.random): string {
+  if (!lang || lang === source.lang()) return t(key, vars, random);
+  const own = BUILTIN[lang]?.[key] ?? BUILTIN[lang.split("-")[0]!]?.[key] ?? EN[key];
+  const all = typeof own === "string" ? [own] : own.length ? own : [EN[key] as string];
+  return said(all[Math.min(all.length - 1, Math.floor(random() * all.length))] ?? "", vars);
+}
+
 /** Puts the values into {name} marks; a mark without a value stays as it is. */
 export function fill(text: string, vars?: Vars): string {
   if (!vars) return text;

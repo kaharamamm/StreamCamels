@@ -54,7 +54,8 @@ what breaks in an [issue](https://github.com/kaharamamm/StreamCamels/issues).
 - **Statistics.** Average and peak viewers, chat and chatters for every stream, and how far you are from Kick's tick and partner program.
 - **Health check.** Tests every part (Kick, the public address, OBS, AI, Discord, donations, your data) and repairs what it can with one button.
 - **Discord.** CamelBot on your server: it chats, moderates, talks and listens in voice, posts when you go live and
-  gives your Kick subs a role.
+  gives your Kick subs a role. It also takes tester requests (your team approves with one button), keeps a post for
+  each of your games and apps, and posts new releases, Kick clips and sub thanks by itself.
 - **Dota 2.** Rank, wins and losses, last game and who you play with, reactions to your games in chat, and up-to-date
   knowledge of heroes, items, patches and the pro scene. Playing on more than one Steam account? Copy your hotkeys,
   options, chat wheel, hero grids and builds from one to the other with a button.
@@ -157,7 +158,7 @@ viewers' data stay in `%APPDATA%\StreamCamels` (`~/.config/StreamCamels` on Linu
 encrypted. StreamCamels talks only to the services you use: Kick, Tailscale, and, when you set them up, Anthropic or
 Google (AI replies), ElevenLabs, Discord, Groq, your donation platforms, YouTube (song requests), OpenDota, Steam,
 Valve and Liquipedia (Dota 2), Open-Meteo (`!weather`), the European Central Bank (currency rates) and GitHub
-(updates).
+(updates, and your repos' releases when you turn on release posts). Kick clip posts read kick.com's public clip list.
 
 CamelBot's optional kick.com login (for chat modes, clear chat, predictions, Kick polls and pins, which Kick's API
 does not offer) works the way Kick's own chat buttons do. Kick's developer terms do not allow automating its website,

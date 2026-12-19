@@ -302,6 +302,22 @@ export interface Settings {
     followupSeconds: number;
     notify: { enabled: boolean; channelId: string; mention: string; text: string };
     subRoleId: string;
+    /** The language of CamelBot's own posts on the server; "" = the chat language. */
+    language: string;
+    testers: { enabled: boolean; roleId: string; requestsChannelId: string; welcomeChannelId: string };
+    studio: {
+      products: Array<{ name: string; kind: "game" | "app"; text: string; link: string; repo: string }>;
+      gamesForumId: string;
+      appsForumId: string;
+      tagForumIds: string[];
+      releases: boolean;
+      releasesChannelId: string;
+      gamesMention: string;
+      appsMention: string;
+      testBuildsForumId: string;
+    };
+    clips: { enabled: boolean; channelId: string };
+    thanks: { enabled: boolean; channelId: string };
   };
   [group: string]: unknown;
 }

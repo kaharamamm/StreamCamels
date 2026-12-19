@@ -237,6 +237,21 @@ there at a time (a Discord rule).
 - **Kick sub role:** viewers type `/link` on Discord and `!bağla <code>` (or `!link <code>`) in Kick chat; Kick subs
   get the role and lose it when the sub ends. It must be a plain role (no moderator rights, below CamelBot's). Linked
   people share one memory with their Kick self.
+- **Tester requests:** a "Become a tester" button posted in any channel; a short form (what they want to test, their
+  devices) goes to a staff channel with their Discord and server age and linked Kick account; the streamer or a
+  moderator presses Approve (the tester role and a welcome post) or Decline (a kind direct message). An unanswered
+  request may be sent again after a week. No AI.
+- **Games and apps:** one list of the studio's products; each gets its post in the games or apps forum (made when
+  missing, its text kept up to date when CamelBot wrote it, never deleted) and a tag in the picked tag forums.
+- **Release posts:** each product's public GitHub repo is checked every 15 minutes; a new release goes to the
+  releases channel with its notes (a game's pings one role, an app's another; announcement channels pass it on to
+  following servers); a pre-release is a test build, posted in the test builds forum with its product's tag. Releases
+  from before it was turned on are never posted.
+- **Kick clips:** new clips of the channel posted every 5 minutes with their kick.com link. Kick's official API has no
+  clips, so they come from kick.com's public clip list (no login); a change on Kick's site can break it.
+- **Sub thanks:** new subs, renewals and gifted subs thanked in a channel with one fixed line (no AI).
+- **The server's language:** what CamelBot posts by itself (`/link`, the live message, tester, release, clip and
+  thanks posts) can be in another language than the chat (English, Turkish or the chat's).
 
 ## CamelBot's kick.com login (mod tools)
 
@@ -352,7 +367,8 @@ Screens:
   the rates used for the estimate.
 - **Discord:** setup (bot token, Invite CamelBot, the server, your Discord account, a warning when its role is not on
   top), voice (join where you are or any channel, leave, who is in which channel, listening, listens to everyone or
-  only you, the Groq key), the live message, talking and moderation switches, and the Kick sub role with the linked
+  only you, the Groq key), the live message, games and apps with release posts, tester requests, automatic posts
+  (clips, sub thanks, the posts' language), talking and moderation switches, and the Kick sub role with the linked
   accounts (unlink).
 - **Help:** the setup guides, talking to CamelBot, your orders, the chat commands (built-in and your own) and
   problems, with a search; at the end About (version, licence, open-source parts, MCVC Games). Every screen has the

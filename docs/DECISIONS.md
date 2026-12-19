@@ -2113,3 +2113,30 @@ token but we kinda need to make sure that our bot can do most of these stuff as 
   0.3.13 the same day ("Yes, release and update"; Windows and Linux files), and his app updated to it.
 - Rejected: skipping the yes for the AI's own big orders (a misheard voice order could wipe a server); one channel
   per product (forums with a post per game and app grow with new products without new channels).
+
+## 2026-12-19: Testers apply, and the server keeps itself up to date
+
+- Owner: "give the Tester role to my testers, can we like auto do this as well ? Basically most of the stuff in here
+  again needs to be auto/dynamic". Already automatic before this: the Kick Sub role (given on /link, taken when the sub
+  ends), the interest roles on the join screen, the live message.
+- **Testers (owner's pick: "Apply, team approves"):** a "Become a tester" button; a form (what to test, devices); the
+  request in a staff channel with Approve and Decline, which the streamer and anyone with Administrator, Manage Roles,
+  Timeout or Manage Messages may press. Rejected: picking the role on the join screen (anyone would get the test
+  builds) and giving it to Kick subs. Nobody gets it now ("Nobody yet, they'll apply").
+- **Automatic (owner picked all four):** release posts, new products added, Kick clips posted, sub thanks on Discord.
+  - Products are one list in the app; a post per product in the games or apps forum and a tag in the tag forums. A
+    removed product's post stays (deleting a post loses its replies). CamelBot edits only its own posts.
+  - Releases come from public GitHub repos (unauthenticated, 60 requests an hour; every 15 minutes is enough). A token
+    for private repos was left out: the private ones (Arcanomaly, Hermesona, SpectraStage) have no GitHub releases.
+    A pre-release is a test build for testers. A game's release pings one role and an app's another (his server has
+    Game News and App News), which was added after the first picture. The first look only remembers what is there.
+  - Kick clips: Kick's official API still has no clips or clip event (docs.kick.com checked 19 Dec 2026), so the 6 Dec
+    decision not to use kick.com's private API for clips is changed for this: `web.kick.com/api/v1/channels/<id>/clips`
+    (the list kick.com's clips page shows) answers without a login or browser, newest first; clip links are
+    `kick.com/<slug>/clips/<id>` and Discord shows their title and picture. It is the same kind of use as the mod
+    tools (2 Dec) and may break when Kick changes its site.
+  - Sub thanks are one fixed line per event, no AI (no cost per sub).
+- **The server's own language:** the owner chats in Turkish but his server is English, so what CamelBot posts there
+  by itself has its own language setting (English, Turkish or the chat's); his orders and its chat answers stay in
+  the chat language. Before this the /link answer on his English server was Turkish.
+- Released in 0.3.14.

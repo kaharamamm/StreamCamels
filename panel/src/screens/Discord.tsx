@@ -4,6 +4,7 @@ import { Header, Help, Tile, Toggle } from "../components";
 import { PANEL_HELP } from "../help";
 import { useChatLines } from "../lines";
 import { useLive } from "../store";
+import { AutoPosts, StudioProducts, TesterRequests } from "./DiscordAuto";
 import { Num, Seg, SecretRow, type Source } from "./settings/parts";
 
 type DiscordSettings = AllSettings["discord"];
@@ -14,7 +15,7 @@ interface Person {
   king?: boolean;
 }
 
-interface Status {
+export interface Status {
   state: "off" | "connecting" | "ready" | "error";
   problem: string | null;
   configured: boolean;
@@ -25,6 +26,7 @@ interface Status {
   owner: { id: string; name: string | null; avatar: string | null; from: "you" | "app" | "server" } | null;
   members: Person[];
   textChannels: Array<{ id: string; name: string }>;
+  forums: Array<{ id: string; name: string }>;
   voiceChannels: Array<{ id: string; name: string; people: Person[] }>;
   /** mod: has moderator rights; tooHigh: at or above CamelBot's role. Neither can be the sub role. */
   roles: Array<{ id: string; name: string; color: string; mod: boolean; tooHigh: boolean }>;
@@ -299,6 +301,8 @@ export function Discord() {
           ) : null}
 
           {server && s ? <LiveMessage s={s} st={st} placeholder={lines.word("discord.live")} onSave={patch} onTest={() => void post("/api/discord/live/test", "Test message posted")} /> : null}
+
+          {server && s && st ? <StudioProducts s={s} st={st} onSave={patch} /> : null}
         </div>
 
         <div className="col-side">
@@ -327,6 +331,10 @@ export function Discord() {
               </div>
             </section>
           ) : null}
+
+          {server && s && st ? <TesterRequests s={s} st={st} onSave={patch} /> : null}
+
+          {server && s && st ? <AutoPosts s={s} st={st} onSave={patch} /> : null}
 
           {server && s ? (
             <section className="panel" aria-label="Sub role">

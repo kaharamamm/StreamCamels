@@ -746,6 +746,30 @@ export const PANEL_HELP: Record<string, HelpEntry> = {
       "When your stream goes live CamelBot posts in the channel you pick, with your title, category and link, and pings nobody, @here, @everyone or a role. Write your own text or leave it empty for CamelBot's line in your chat language. Send a test posts it now.",
     ],
   },
+  discordTesters: {
+    title: "Tester requests",
+    body: [
+      "Post the button in a channel everyone can see. A person presses Become a tester and answers two questions: what they would like to test and which devices they have.",
+      "The request goes to the channel you picked, with their answers, when they joined Discord and your server, and their linked Kick account. You or a moderator press Approve or Decline.",
+      "Approve gives the tester role and welcomes them in the welcome channel. Decline sends them a kind direct message. Someone whose request nobody answered can ask again after a week. No AI is used.",
+    ],
+  },
+  discordStudio: {
+    title: "Games and apps",
+    body: [
+      "Your studio's games and apps, kept in one list. Save and sync makes a post for each new one in the games or apps forum, and a tag in every forum you picked (test builds, tester bugs), so a new product needs no hand work on Discord.",
+      "CamelBot keeps the text of its own posts up to date when you change it. Taking a product off the list does not delete its post.",
+      "Post new releases: when a product has a public GitHub repo, each new release there is posted in the releases channel with its notes. A pre-release counts as a test build and goes to the test builds forum, tagged with its product. Old releases are never posted.",
+    ],
+  },
+  discordAuto: {
+    title: "Automatic posts",
+    body: [
+      "New Kick clips of your channel are posted with their link, and Discord shows the clip's title and picture. Kick's own API has no clips, so CamelBot reads the public clip list of kick.com, the one its clips page shows. Clips made before you turned this on are not posted.",
+      "Thank Kick subs here too: new subs, renewals and gifted subs get a short thank-you line in the channel you pick, besides CamelBot's thanks in Kick chat.",
+      "Posts in: the language of everything CamelBot posts on the server by itself (the /link answer, the live message, tester, release, clip and thanks posts). Your orders and its chat answers stay in the chat language.",
+    ],
+  },
   discordSubs: {
     title: "Kick sub role",
     body: [

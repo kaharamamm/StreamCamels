@@ -466,6 +466,73 @@ export const settingsSchema = z.object({
       /** The role linked Kick subs get; "" = none. */
       subRoleId: z.string().trim().regex(/^\d*$/).default(""),
       /**
+       * The language of what CamelBot posts on the server by itself (/link, the live message, tester, release, clip and
+       * thanks posts); "" = the chat language (owner, 19 Dec 2026: his chat is Turkish, his server English).
+       */
+      language: z
+        .string()
+        .trim()
+        .regex(/^([a-z]{2,3}(-[A-Za-z]{2,4})?)?$/, "a language code such as en, tr or pt-BR")
+        .default(""),
+      /**
+       * Tester applications (owner, 19 Dec 2026: "Apply, team approves"): a "Become a tester" button; the request goes
+       * to the staff channel with Approve and Decline; Approve gives the tester role and a welcome.
+       */
+      testers: z
+        .object({
+          enabled: z.boolean().default(false),
+          roleId: z.string().trim().regex(/^\d*$/).default(""),
+          /** Where requests go (staff only). */
+          requestsChannelId: z.string().trim().regex(/^\d*$/).default(""),
+          /** Where an approved tester is welcomed; "" = no welcome post. */
+          welcomeChannelId: z.string().trim().regex(/^\d*$/).default(""),
+        })
+        .prefault({}),
+      /**
+       * The studio's games and apps (owner, 19 Dec 2026: "the stuff we will be created in the future as well"): each
+       * gets its post in the games or apps forum and a tag in the tag forums; a GitHub repo's new releases are posted.
+       */
+      studio: z
+        .object({
+          products: z
+            .array(
+              z.object({
+                name: z.string().trim().min(1).max(80),
+                kind: z.enum(["game", "app"]).default("app"),
+                /** The forum post's text. */
+                text: z.string().max(1500).default(""),
+                link: z.union([z.literal(""), z.string().trim().url()]).default(""),
+                /** "owner/name" of a public GitHub repo whose releases are posted; "" = none. */
+                repo: z
+                  .string()
+                  .trim()
+                  .regex(/^([\w.-]+\/[\w.-]+)?$/, "owner/name of a GitHub repo")
+                  .default(""),
+              }),
+            )
+            .max(40)
+            .default([]),
+          gamesForumId: z.string().trim().regex(/^\d*$/).default(""),
+          appsForumId: z.string().trim().regex(/^\d*$/).default(""),
+          /** Forums where every product gets a tag (test builds, tester bugs). */
+          tagForumIds: z.array(z.string().regex(/^\d+$/)).max(10).default([]),
+          /** New releases: on (repos are checked every 15 minutes) or off. */
+          releases: z.boolean().default(false),
+          /** Where a release is posted (devlog or announcements). */
+          releasesChannelId: z.string().trim().regex(/^\d*$/).default(""),
+          /** Who a game's release pings: "everyone", "here", a role id (Game News) or "" for no ping. */
+          gamesMention: z.string().trim().regex(/^(everyone|here|\d*)$/).default(""),
+          /** Who an app's release pings (App News). */
+          appsMention: z.string().trim().regex(/^(everyone|here|\d*)$/).default(""),
+          /** A pre-release is a test build: posted in this forum for testers; "" = treated like a release. */
+          testBuildsForumId: z.string().trim().regex(/^\d*$/).default(""),
+        })
+        .prefault({}),
+      /** New Kick clips of the channel posted in a channel (checked every 5 minutes). */
+      clips: z.object({ enabled: z.boolean().default(false), channelId: z.string().trim().regex(/^\d*$/).default("") }).prefault({}),
+      /** Kick subs, renewals and gifted subs thanked in a channel too. */
+      thanks: z.object({ enabled: z.boolean().default(false), channelId: z.string().trim().regex(/^\d*$/).default("") }).prefault({}),
+      /**
        * The live channel, its ping and the sub role of the other servers CamelBot is on, by server id: picking a server
        * again brings them back (only the picked server is active; owner, 6 Dec 2026).
        */

@@ -1222,6 +1222,7 @@ export class CamelBot {
         this.events.add({ type: "sub", who: who ?? "Someone", amount: months, title: type.endsWith("renewal") ? "renewal" : null });
         this.activity.add("kick", `${who ?? "Someone"} ${type.endsWith("new") ? "subscribed" : `renewed their sub${months ? ` (${months} months)` : ""}`}`);
         this.thanks.add("sub", who, months ?? 1);
+        if (who) void this.discord.kickThanks(type.endsWith("renewal") ? "renewal" : "sub", who, months ?? 1).catch((err: Error) => this.log.warn({ err: err.message }, "Discord sub thanks not posted"));
         const subId = (p.subscriber as { user_id?: unknown } | undefined)?.user_id;
         if (typeof subId === "number" && who) {
           this.voices.grant(subId, who);
@@ -1238,6 +1239,7 @@ export class CamelBot {
         this.events.add({ type: "gift", who: who ?? t("thanks.anonymous"), amount: count });
         this.activity.add("kick", `${who ?? "Someone"} gifted ${count} sub${count === 1 ? "" : "s"}`);
         this.thanks.add("gift", who, count);
+        void this.discord.kickThanks("gift", who ?? t("thanks.anonymous"), count).catch((err: Error) => this.log.warn({ err: err.message }, "Discord gift thanks not posted"));
         const gifterId = (p.gifter as { user_id?: unknown } | undefined)?.user_id;
         if (typeof gifterId === "number" && who) {
           this.voices.grant(gifterId, who);
