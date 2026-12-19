@@ -122,8 +122,8 @@ from the repository:
 7. **Discord (optional):** at https://discord.com/developers/applications make a new application, then Bot → Reset
    Token and paste the token on the panel's Discord screen. Press Invite CamelBot, pick your server, and in Server
    Settings → Roles drag CamelBot to the top. For listening, add a Groq key there too (console.groq.com/keys).
-8. **Always on:** use the desktop app (above). It starts with Windows (tray icon → Start with Windows) and starts
-   CamelBot again after a crash.
+8. **Always on:** use the desktop app (above). It starts with Windows once switched on (Settings → Start and close, or
+   the tray icon; off on a new install since 19 Dec 2026) and starts CamelBot again after a crash.
 
 ## Scripts
 

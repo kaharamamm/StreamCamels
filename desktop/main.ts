@@ -57,7 +57,10 @@ interface AppState {
   window?: { x?: number; y?: number; width: number; height: number; maximized: boolean };
   /** The "still running" note was shown once. */
   trayNoteShown?: boolean;
-  /** Start at sign-in was set once on the first start of an installed app. */
+  /**
+   * Start at sign-in was set once on the first start of an installed app (until 0.3.10). Since 19 Dec 2026 nothing is
+   * set: a new install starts only when opened, until the streamer switches it on (Settings → Start and close).
+   */
   loginItemSet?: boolean;
   /** Minimizing hides the window to the tray, like closing it (owner, 7 Dec 2026: "like how OBS stays there"). Default on. */
   minimizeToTray?: boolean;
@@ -531,11 +534,6 @@ async function waitUntilUp(): Promise<void> {
       if (res.ok && ((await res.json()) as { pid?: number }).pid === mine.pid) {
         serverUp = true;
         quickExits = 0;
-        // The installed app starts at sign-in once it has really run here (switch it off in the tray).
-        if (app.isPackaged && !testHome && !state.loginItemSet) {
-          setStartsAtLogin(true);
-          saveState({ loginItemSet: true });
-        }
         updateTray();
         void showPanel();
         return;

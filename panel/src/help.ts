@@ -334,7 +334,7 @@ export const SECTION_HELP: Record<string, HelpEntry> = {
   start: {
     title: "Start and close",
     body: [
-      "{{Start with Windows starts StreamCamels and CamelBot when you sign in to Windows (it is switched on the first time the app runs). When it starts by itself it waits in the tray, or opens its window if you pick that.|Start when I log in starts StreamCamels and CamelBot when you log in. When it starts by itself it waits in the tray, or opens its window if you pick that.}}",
+      "{{Start with Windows starts StreamCamels and CamelBot when you sign in to Windows; it is off until you switch it on. When it starts by itself it waits in the tray, or opens its window if you pick that.|Start when I log in starts StreamCamels and CamelBot when you log in. When it starts by itself it waits in the tray, or opens its window if you pick that.}}",
       "Minimize button and Close button: hidden in the tray, StreamCamels keeps running and CamelBot stays in your chat and Discord; click the tray icon to open the window again. Quit StreamCamels makes the close button end it (while you are live it asks first).",
       "New versions: downloaded in the background and installed when you restart or quit, or, with Ask me first, StreamCamels only says one is out (under Updates in System) and downloads it when you press Download.",
       "Open OBS when StreamCamels starts opens OBS minimized to the tray each time StreamCamels starts; each channel keeps its own.",

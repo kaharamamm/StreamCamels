@@ -2022,6 +2022,7 @@ this configurable so that they can enable/disable it."
 - Open OBS at start is CamelBot's channel setting (`obs.autoStart`); it moved here from the OBS section, so every
   behaviour of this kind is in one place, and the OBS section's Save no longer sends it.
 - Rejected: a second copy of the OBS switch in both sections; a confirmation box on every close.
-- Not changed yet: the first start of an installed app still switches Start with Windows on (owner's call).
+- New installs no longer start with Windows (owner, 19 Dec 2026: "Yes, start off"): the first start used to switch
+  it on. PCs where it was switched on keep it; Start and close turns it off.
 - Tests: `test/channels.test.ts`. The Kick test helper now signs events with the current time: the fixed 2 Dec date
   became older than the 13 days the app keeps message ids, and the follow test failed on 19 Dec.
