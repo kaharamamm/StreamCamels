@@ -4,8 +4,9 @@ import { api } from "../../api";
 import { Confirm } from "../../components";
 import { ago } from "../../format";
 import { useLive, useNow } from "../../store";
-import { Field } from "./parts";
-import type { ChannelProfile, UpdateState } from "../../../../src/core/appLink";
+import { Toggle } from "../../components";
+import { Field, Seg } from "./parts";
+import type { ChannelProfile, DesktopChange, UpdateState } from "../../../../src/core/appLink";
 
 /** A channel's name: its Kick address once signed in; before that, its place in the list. */
 export const channelName = (c: ChannelProfile, list: ChannelProfile[]) =>
@@ -125,6 +126,8 @@ function updateLine(u: UpdateState, now: number): string {
     case "idle":
     case "checking":
       return "Looking for a new version…";
+    case "available":
+      return `Version ${u.available} is out. You have ${u.version}; Download gets it, then one restart installs it.`;
     case "up-to-date":
       return `Version ${u.version} is the newest${u.checkedAt ? ` (checked ${ago(u.checkedAt, now)})` : ""}.`;
     case "downloading":
@@ -154,7 +157,11 @@ export function UpdateRows() {
     <>
       <h3 className="section-title">Updates</h3>
       <Field label={`StreamCamels ${u.version}`} hint={updateLine(u, now)}>
-        {u.status === "ready" ? (
+        {u.status === "available" ? (
+          <button type="button" className="btn primary" onClick={() => void post("/api/app/update/download", `Downloading ${u.available}…`)}>
+            Download
+          </button>
+        ) : u.status === "ready" ? (
           <button type="button" className="btn primary" onClick={() => void post("/api/app/update/install")}>
             Restart to update
           </button>
@@ -164,6 +171,102 @@ export function UpdateRows() {
           </button>
         ) : null}
       </Field>
+    </>
+  );
+}
+
+/**
+ * Settings → Start and close: what StreamCamels does on its own on this PC (users asked to switch these off). The app
+ * keeps them (app.json, desktop/main.ts); each change applies at once, and the tray's two switches follow.
+ */
+export function DesktopRows() {
+  const { app, notify, settings } = useLive();
+  const d = app?.inApp ? app.desktop : undefined;
+  const set = async (change: DesktopChange) => {
+    try {
+      await api("/api/app/desktop", { method: "POST", body: change });
+    } catch (err) {
+      notify((err as Error).message, true);
+    }
+  };
+  // CamelBot's own setting (every channel keeps its own), saved at once like the switches above.
+  const obsAtStart = settings?.obs.autoStart;
+  const setObs = async (on: boolean) => {
+    try {
+      await api("/api/settings/obs", { method: "PATCH", body: { autoStart: on } });
+    } catch (err) {
+      notify((err as Error).message, true);
+    }
+  };
+  const obsRow =
+    obsAtStart === undefined ? null : (
+      <Field label="Open OBS when StreamCamels starts" hint="Minimized to the tray. Closing OBS later leaves it closed.">
+        <Toggle checked={obsAtStart} onChange={(v) => void setObs(v)} label="" />
+      </Field>
+    );
+  if (!d) {
+    return (
+      <>
+        <span className="faint">Starting with the PC, the tray and updates belong to the StreamCamels app; this copy runs without it.</span>
+        {obsRow}
+      </>
+    );
+  }
+  const pc = d.linux ? "log in" : "sign in to Windows";
+  return (
+    <>
+      <Field label={d.linux ? "Start when I log in" : "Start with Windows"} hint={`StreamCamels and CamelBot start when you ${pc}. Off: they start when you open StreamCamels.`}>
+        <Toggle checked={d.startAtLogin} onChange={(v) => void set({ startAtLogin: v })} label="" />
+      </Field>
+      {d.startAtLogin ? (
+        <Field label="When it starts by itself" hint="In the tray, CamelBot runs and the window stays closed until you click the icon.">
+          <Seg
+            label="When it starts by itself"
+            value={d.showAtLogin ? "open" : "tray"}
+            options={[
+              ["tray", "Stay in the tray"],
+              ["open", "Open the window"],
+            ]}
+            onChange={(v) => void set({ showAtLogin: v === "open" })}
+          />
+        </Field>
+      ) : null}
+      <Field label="Minimize button" hint={d.minimizeToTray ? "The window hides; the icon in the tray opens it again." : "The window goes to the taskbar like any other."}>
+        <Seg
+          label="Minimize button"
+          value={d.minimizeToTray ? "tray" : "taskbar"}
+          options={[
+            ["tray", "Hide to the tray"],
+            ["taskbar", "To the taskbar"],
+          ]}
+          onChange={(v) => void set({ minimizeToTray: v === "tray" })}
+        />
+      </Field>
+      <Field label="Close button" hint={d.closeToTray ? "CamelBot keeps your chat and Discord going; Quit in the tray icon's menu ends it." : "StreamCamels and CamelBot stop. While you are live, it asks first."}>
+        <Seg
+          label="Close button"
+          value={d.closeToTray ? "tray" : "quit"}
+          options={[
+            ["tray", "Keep running in the tray"],
+            ["quit", "Quit StreamCamels"],
+          ]}
+          onChange={(v) => void set({ closeToTray: v === "tray" })}
+        />
+      </Field>
+      {app?.inApp && app.update.possible ? (
+        <Field label="New versions" hint={d.autoUpdate ? "Downloaded in the background; installed when you restart or quit." : "StreamCamels says when one is out (under Updates) and downloads it when you press Download."}>
+          <Seg
+            label="New versions"
+            value={d.autoUpdate ? "auto" : "ask"}
+            options={[
+              ["auto", "Download by themselves"],
+              ["ask", "Ask me first"],
+            ]}
+            onChange={(v) => void set({ autoUpdate: v === "auto" })}
+          />
+        </Field>
+      ) : null}
+      {obsRow}
     </>
   );
 }

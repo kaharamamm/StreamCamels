@@ -47,7 +47,8 @@ export function signKick(privateKey: KeyObject, messageId: string, timestamp: st
 }
 
 export function kickHeaders(privateKey: KeyObject, messageId: string, type: string, body: string): Record<string, string> {
-  const timestamp = "2026-12-02T12:00:00Z";
+  // Now: the app ignores deliveries older than the message ids it keeps (13 days), so a fixed date stops working.
+  const timestamp = new Date().toISOString();
   return {
     "content-type": "application/json",
     "kick-event-message-id": messageId,

@@ -19,7 +19,7 @@ import { randomBytes } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { AppInfo, ChannelProfile, ToApp, ToBot, UpdateState } from "../src/core/appLink.js";
+import type { AppInfo, ChannelProfile, DesktopChange, DesktopPrefs, ToApp, ToBot, UpdateState } from "../src/core/appLink.js";
 import { AppLog } from "./appLog.js";
 import { LoadProgress, usableTimes } from "./loadProgress.js";
 
@@ -61,6 +61,12 @@ interface AppState {
   loginItemSet?: boolean;
   /** Minimizing hides the window to the tray, like closing it (owner, 7 Dec 2026: "like how OBS stays there"). Default on. */
   minimizeToTray?: boolean;
+  /** The close button hides the window to the tray (default) or quits. */
+  closeToTray?: boolean;
+  /** Started at sign-in: open the window instead of staying in the tray. Default off. */
+  showAtLogin?: boolean;
+  /** New versions download by themselves. Default on. */
+  autoUpdate?: boolean;
   /** How long each start step took the last time (ms), for the loading bar (desktop/loadProgress.ts). */
   loadTimes?: number[];
 }
@@ -170,7 +176,7 @@ function updateProblem(err: Error): string {
 
 function setUpUpdater(): void {
   if (!update.possible) return;
-  autoUpdater.autoDownload = true;
+  autoUpdater.autoDownload = state.autoUpdate ?? true;
   // Quitting from the tray installs a downloaded update; it never restarts by itself while running. Test runs never
   // install: their "update" is a real installer that would land on this PC's StreamCamels.
   autoUpdater.autoInstallOnAppQuit = !updateTestUrl;
@@ -182,7 +188,9 @@ function setUpUpdater(): void {
   };
   autoUpdater.on("checking-for-update", () => setUpdate({ status: "checking", error: undefined }));
   autoUpdater.on("update-not-available", () => setUpdate({ status: "up-to-date", checkedAt: Date.now(), available: undefined, percent: undefined }));
-  autoUpdater.on("update-available", (info) => setUpdate({ status: "downloading", available: info.version, percent: 0, checkedAt: Date.now() }));
+  autoUpdater.on("update-available", (info) =>
+    setUpdate({ status: autoUpdater.autoDownload ? "downloading" : "available", available: info.version, percent: autoUpdater.autoDownload ? 0 : undefined, checkedAt: Date.now() }),
+  );
   autoUpdater.on("download-progress", (p) => {
     const percent = Math.floor(p.percent);
     if (percent !== update.percent) setUpdate({ status: "downloading", percent });
@@ -203,6 +211,13 @@ function setUpUpdater(): void {
 async function checkForUpdates(): Promise<void> {
   if (!update.possible || update.status === "checking" || update.status === "downloading" || update.status === "ready") return;
   await autoUpdater.checkForUpdates().catch((err: Error) => updateFailed(err));
+}
+
+/** Download, when updates do not download by themselves: the version found is fetched now. */
+async function downloadUpdate(): Promise<void> {
+  if (update.status !== "available") return;
+  setUpdate({ status: "downloading", percent: 0 });
+  await autoUpdater.downloadUpdate().catch((err: Error) => updateFailed(err));
 }
 
 /** A Linux test build before the first Linux release: GitHub has no latest-linux.yml yet, so there is nothing newer. */
@@ -416,7 +431,8 @@ function onBotMessage(raw: unknown): void {
     shortcutKeys = m.shortcuts.filter((s) => s && typeof s.id === "string" && typeof s.key === "string" && s.key).slice(0, 40);
     takeShortcuts();
   } else if ("shortcutsPaused" in m) pauseShortcuts(m.shortcutsPaused === true);
-  else if ("update" in m) void (m.update === "install" ? installUpdate() : checkForUpdates());
+  else if ("update" in m) void (m.update === "install" ? installUpdate() : m.update === "download" ? downloadUpdate() : checkForUpdates());
+  else if ("desktop" in m && m.desktop && typeof m.desktop === "object") setDesktop(m.desktop);
   else if ("profile" in m) {
     if (m.profile === "add") void addChannel();
     else if (m.profile === "switch" && typeof m.id === "string") void openChannel(m.id);
@@ -424,8 +440,45 @@ function onBotMessage(raw: unknown): void {
   }
 }
 
+/** What the app does on its own (Settings → Start and close, and the tray). */
+const desktopPrefs = (): DesktopPrefs => ({
+  startAtLogin: startsAtLogin(),
+  showAtLogin: state.showAtLogin ?? false,
+  minimizeToTray: state.minimizeToTray ?? !linux,
+  closeToTray: state.closeToTray ?? true,
+  autoUpdate: state.autoUpdate ?? true,
+  linux,
+});
+
+/** A switch changed in the panel: only true or false is taken, each on its own. */
+function setDesktop(change: DesktopChange): void {
+  const flag = (v: unknown) => (typeof v === "boolean" ? v : undefined);
+  const login = flag(change.startAtLogin);
+  if (login !== undefined && app.isPackaged && !testHome) {
+    try {
+      setStartsAtLogin(login);
+    } catch (err) {
+      log.write(`[app] start at sign-in: ${(err as Error).message}\n`);
+    }
+  }
+  const patch: Partial<AppState> = {};
+  for (const key of ["showAtLogin", "minimizeToTray", "closeToTray", "autoUpdate"] as const) {
+    const v = flag(change[key]);
+    if (v !== undefined) patch[key] = v;
+  }
+  if (Object.keys(patch).length) saveState(patch);
+  if (patch.autoUpdate !== undefined && update.possible) {
+    autoUpdater.autoDownload = patch.autoUpdate;
+    // Switched back on while a version waits: it downloads now.
+    if (patch.autoUpdate && update.status === "available") void downloadUpdate();
+  }
+  updateTray();
+  sendAppInfo();
+}
+
 const appInfo = (): AppInfo => ({
   update,
+  desktop: desktopPrefs(),
   profiles: channels.list.map(({ copyKeysFrom: _drop, ...c }) => c),
   profile: channels.active,
   shortcutsTaken,
@@ -553,7 +606,7 @@ function createWindow(): BrowserWindow {
   w.setMenu(null);
   if (saved?.maximized) w.maximize();
   w.once("ready-to-show", () => {
-    if (!startHidden) w.show();
+    if (!startHidden || state.showAtLogin) w.show();
   });
 
   const remember = () => {
@@ -573,7 +626,8 @@ function createWindow(): BrowserWindow {
     remember();
     if (quitting) return;
     e.preventDefault();
-    toTray();
+    if (state.closeToTray ?? true) toTray();
+    else void closeQuits();
   });
   w.on("minimize", () => {
     if (state.minimizeToTray ?? !linux) toTray();
@@ -626,6 +680,12 @@ async function showPanel(): Promise<void> {
   }
   // A channel nobody is signed in to (new, or signed out) opens on the setup screen.
   void win?.loadURL(`${panelUrl}#/${activeChannel().signedIn ? "overview" : "setup"}`);
+}
+
+/** The close button when it quits: asked first while live, since chat, alerts and sounds stop with it. */
+async function closeQuits(): Promise<void> {
+  const detail = "CamelBot stops with it: chat, alerts and sounds stop until you open StreamCamels again.";
+  if (await okWhileLive("You are live. Quit StreamCamels?", "Quit", detail)) await quit();
 }
 
 function openWindow(): void {
@@ -707,9 +767,9 @@ function updateTray(): void {
         ],
       },
       { type: "separator" },
-      { label: linux ? "Start when I log in" : "Start with Windows", type: "checkbox", checked: startsAtLogin(), click: (item) => setStartsAtLogin(item.checked) },
+      { label: linux ? "Start when I log in" : "Start with Windows", type: "checkbox", checked: startsAtLogin(), click: (item) => setDesktop({ startAtLogin: item.checked }) },
       // Linux: off unless chosen, since some desktops show no tray icon to come back from.
-      { label: "Minimize to the tray", type: "checkbox", checked: state.minimizeToTray ?? !linux, click: (item) => saveState({ minimizeToTray: item.checked }) },
+      { label: "Minimize to the tray", type: "checkbox", checked: state.minimizeToTray ?? !linux, click: (item) => setDesktop({ minimizeToTray: item.checked }) },
       { type: "separator" },
       { label: "Quit StreamCamels", click: () => void quit() },
     ]),

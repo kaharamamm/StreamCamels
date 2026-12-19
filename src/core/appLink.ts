@@ -8,9 +8,10 @@
 export interface UpdateState {
   /**
    * off: updates are not possible here (not the installed app, or a test copy);
-   * idle → checking → up-to-date | downloading → ready (restart to install); error: the last check failed.
+   * idle → checking → up-to-date | downloading → ready (restart to install); error: the last check failed;
+   * available: a new version is out and waits for Download (updates do not download by themselves).
    */
-  status: "off" | "idle" | "checking" | "up-to-date" | "downloading" | "ready" | "error";
+  status: "off" | "idle" | "checking" | "up-to-date" | "available" | "downloading" | "ready" | "error";
   /** The running version. */
   version: string;
   /** This copy can update itself: the installed app (a copy run from the repository updates with git). */
@@ -32,8 +33,27 @@ export interface ChannelProfile {
   addedAt: number;
 }
 
+/** What the app does on its own on this PC; each can be switched off in Settings → Start and close (and the tray). */
+export interface DesktopPrefs {
+  /** Starts when the streamer signs in to Windows (logs in on Linux). */
+  startAtLogin: boolean;
+  /** Started at sign-in: opens its window (else it waits in the tray). */
+  showAtLogin: boolean;
+  /** The minimize button hides the window to the tray (else it goes to the taskbar). */
+  minimizeToTray: boolean;
+  /** The close button keeps StreamCamels running in the tray (else it quits). */
+  closeToTray: boolean;
+  /** New versions download by themselves (else StreamCamels says one is out and waits for Download). */
+  autoUpdate: boolean;
+  /** Linux names the switches for logging in, not Windows. */
+  linux: boolean;
+}
+export type DesktopChange = Partial<Omit<DesktopPrefs, "linux">>;
+
 export interface AppInfo {
   update: UpdateState;
+  /** Missing from an app older than 0.3.11. */
+  desktop?: DesktopPrefs;
   profiles: ChannelProfile[];
   /** The open channel's id. */
   profile: string;
@@ -48,7 +68,8 @@ export type ToApp =
   /** Whose channel this is (kept after signing out) and whether they are signed in now. */
   | { account: { streamer: string | null; channel: string | null; signedIn: boolean } }
   | { live: boolean }
-  | { update: "check" | "install" }
+  | { update: "check" | "install" | "download" }
+  | { desktop: DesktopChange }
   | { profile: "switch" | "remove"; id: string }
   | { profile: "add" }
   /** The keys to take (empty when shortcuts are off). */

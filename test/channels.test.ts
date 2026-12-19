@@ -169,6 +169,26 @@ describe("the desktop app's part of the panel", () => {
     expect(sent).toContainEqual({ update: "install" });
   });
 
+  it("lets the streamer switch off what the app does on its own (users, 19 Dec 2026)", async () => {
+    const { port, sent } = fakePort();
+    const link = new AppLink(port);
+    const b = makeBot(new FakeFetch(), { link });
+    link.receive({ app: APP });
+    const post = (url: string, payload: object = {}) => b.privateServer.inject({ method: "POST", url, headers: local, payload });
+
+    expect((await post("/api/app/desktop", { startAtLogin: false, closeToTray: false, autoUpdate: false, linux: true })).statusCode).toBe(200);
+    // Only the five switches pass, each as on or off.
+    expect(sent).toContainEqual({ desktop: { startAtLogin: false, closeToTray: false, autoUpdate: false } });
+    expect((await post("/api/app/desktop", { minimizeToTray: "no" })).statusCode).toBe(400);
+    expect((await post("/api/app/desktop", {})).statusCode).toBe(400);
+
+    // Download only when a version waits for it.
+    expect((await post("/api/app/update/download")).statusCode).toBe(409);
+    link.receive({ app: { ...APP, update: { ...APP.update, status: "available", available: "0.3.1" } } });
+    expect((await post("/api/app/update/download")).statusCode).toBe(200);
+    expect(sent).toContainEqual({ update: "download" });
+  });
+
   it("signs out from the panel and tells the app", async () => {
     const { port, sent } = fakePort();
     const restart = vi.fn();

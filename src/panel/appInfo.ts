@@ -1,5 +1,7 @@
 import type { FastifyInstance } from "fastify";
-import type { AppLink } from "../core/appLink.js";
+import type { AppLink, DesktopChange } from "../core/appLink.js";
+
+const DESKTOP_SWITCHES = ["startAtLogin", "showAtLogin", "minimizeToTray", "closeToTray", "autoUpdate"] as const;
 import type { PanelHub } from "./hub.js";
 
 export interface AppRoutesDeps {
@@ -31,6 +33,28 @@ export function registerAppRoutes(app: FastifyInstance, d: AppRoutesDeps): void 
     if (!d.link) return needApp(reply);
     if (d.link.info?.update.status !== "ready") return reply.code(409).send({ error: "No update is ready yet." });
     d.link.send({ update: "install" });
+    return { ok: true };
+  });
+
+  app.post("/api/app/update/download", async (_req, reply) => {
+    if (!d.link) return needApp(reply);
+    if (d.link.info?.update.status !== "available") return reply.code(409).send({ error: "No new version is waiting." });
+    d.link.send({ update: "download" });
+    return { ok: true };
+  });
+
+  // Settings → Start and close: what the app does on its own on this PC. Only true or false switches pass.
+  app.post<{ Body: Record<string, unknown> }>("/api/app/desktop", async (req, reply) => {
+    if (!d.link) return needApp(reply);
+    const change: DesktopChange = {};
+    for (const key of DESKTOP_SWITCHES) {
+      const v = req.body?.[key];
+      if (v === undefined) continue;
+      if (typeof v !== "boolean") return reply.code(400).send({ error: `${key} is on or off` });
+      change[key] = v;
+    }
+    if (!Object.keys(change).length) return reply.code(400).send({ error: "Nothing to change" });
+    d.link.send({ desktop: change });
     return { ok: true };
   });
 

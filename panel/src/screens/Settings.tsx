@@ -13,7 +13,7 @@ import { WakeWords } from "./settings/WakeWords";
 import { KickSiteRow } from "./settings/KickSite";
 import { FindObsButton, OpenObsButton } from "../obsOpen";
 import { ChatLinesSection } from "./settings/ChatLines";
-import { ChannelRows, SignOut, UpdateRows } from "./settings/AppRows";
+import { ChannelRows, DesktopRows, SignOut, UpdateRows } from "./settings/AppRows";
 import { Field, Num, Section, SecretRow, Seg, minutesText, useDraft, type Role, type SecretName, type Source } from "./settings/parts";
 
 interface System {
@@ -48,6 +48,7 @@ const SECTIONS: Array<[string, string]> = [
   ["stream", "Thanks and recap"],
   ["songs", "Song requests"],
   ["voice", "Voice"],
+  ["start", "Start and close"],
   ["system", "System"],
 ];
 const ROLES: Array<[Role, string]> = [
@@ -93,7 +94,8 @@ export function Settings() {
   const ai = useDraft("ai");
   const mod = useDraft("moderation");
   const rep = useDraft("repeat");
-  const obs = useDraft("obs");
+  // Open OBS at start is switched in Start and close (saved at once), never by the OBS section's Save.
+  const obs = useDraft("obs", ["autoStart"]);
   const [sys, setSys] = useState<System | null>(null);
   const [log, setLog] = useState<LogLine[] | null>(null);
   const [logNote, setLogNote] = useState<string | null>(null);
@@ -453,9 +455,6 @@ export function Settings() {
                   <Num value={o.port} min={1} max={65535} width={90} onChange={(n) => obs.set({ port: n })} />
                 </span>
               </Field>
-              <Field label="Open OBS when StreamCamels starts" hint="Minimized to the tray. Closing OBS later leaves it closed.">
-                <Toggle checked={o.autoStart} onChange={(v) => obs.set({ autoStart: v })} label="" />
-              </Field>
               <Field label="Live picture in the panel" hint="On Overview and Stream. OBS makes each picture while you stream, so slower is lighter.">
                 <select className="field" style={{ width: 230 }} value={o.preview} onChange={(e) => obs.set({ preview: e.target.value as PreviewRate })}>
                   <option value="smooth">Twice a second</option>
@@ -476,6 +475,10 @@ export function Settings() {
           <StreamSettings />
           <SongSettings />
           <VoiceSettings elevenSource={sys?.secrets.elevenLabsApiKey} onSecretSaved={loadSys} />
+
+          <Section id="start" title="Start and close" note="What StreamCamels does on its own on this PC. Each change counts at once.">
+            <DesktopRows />
+          </Section>
 
           <Section id="system" title="System" note="What is running on this PC.">
             {sys ? (

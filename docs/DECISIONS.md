@@ -2006,3 +2006,22 @@ and its sizes".
 - Tests: `test/alertSpot.test.ts`; the drag tried in a browser on a test copy.
 
 Released in 0.3.10 (14 Dec 2026).
+
+## 2026-12-19: Start and close, every automatic behaviour a switch
+
+Owner, for StreamCamels users: "they did not liked auto start on pc starts, auto minimize etc. We need to make all of
+this configurable so that they can enable/disable it."
+
+- Settings → Start and close (new section, saves at once): Start with Windows (Start when I log in on Linux); when it
+  starts by itself, stay in the tray or open the window; the minimize button hides to the tray or goes to the
+  taskbar; the close button keeps it running in the tray or quits StreamCamels (asks first while live); new versions
+  download by themselves or wait for Download (Updates then says "Version X is out"); Open OBS when StreamCamels
+  starts.
+- The PC's switches live in the app's own `app.json` (desktop/main.ts), reach the panel as `AppInfo.desktop` and come
+  back through `POST /api/app/desktop` (only true or false per switch). The tray's two switches use the same path.
+- Open OBS at start is CamelBot's channel setting (`obs.autoStart`); it moved here from the OBS section, so every
+  behaviour of this kind is in one place, and the OBS section's Save no longer sends it.
+- Rejected: a second copy of the OBS switch in both sections; a confirmation box on every close.
+- Not changed yet: the first start of an installed app still switches Start with Windows on (owner's call).
+- Tests: `test/channels.test.ts`. The Kick test helper now signs events with the current time: the fixed 2 Dec date
+  became older than the 13 days the app keeps message ids, and the follow test failed on 19 Dec.
