@@ -622,6 +622,17 @@ export class DiscordBot {
     return { steps, done: steps.filter((x) => x.ok).length, failed: steps.filter((x) => !x.ok).length };
   }
 
+  /** The server's channels and roles by id, for a server plan (which must name old channels that share a name apart). */
+  layout(): { text: string; channels: Array<{ id: string; name: string; type: string; parent: string | null; position: number }>; roles: Array<{ id: string; name: string; members: number; managed: boolean; position: number; editable: boolean }> } {
+    const g = this.guild();
+    if (!g) return { text: "", channels: [], roles: [] };
+    return {
+      text: this.context() ?? "",
+      channels: [...g.channels.cache.values()].filter((c) => !c.isThread()).map((c) => ({ id: c.id, name: c.name, type: ChannelType[c.type], parent: c.parentId, position: "rawPosition" in c ? c.rawPosition : 0 })),
+      roles: [...g.roles.cache.values()].filter((r) => r.id !== g.id).sort((a, b) => b.position - a.position).map((r) => ({ id: r.id, name: r.name, members: r.members.size, managed: r.managed, position: r.position, editable: r.editable })),
+    };
+  }
+
   /** Runs one Discord order. Returns what to tell the King, if anything. */
   async run(a: BrainAction, origin: OrderOrigin): Promise<string | undefined> {
     const g = this.guild();
@@ -781,20 +792,25 @@ export class DiscordBot {
       }
       case "discord_say": {
         if (!a.text?.trim()) return this.say("king.discord.unclear", { what: "what to write" });
+        // "<#rules>" in the text becomes a link to the channel named so (a channel's id is only known once it exists).
+        const said = a.text.trim().replace(/<#([^>\d][^>]*)>/g, (_all: string, name: string) => {
+          const c = pick(g.channels.cache.filter((x) => !x.isThread()).values(), name, (x) => [x.name]);
+          return c ? `<#${c.id}>` : `#${name}`;
+        });
         const how = new Map(changes(a.options));
         const forum = a.target ? pick(g.channels.cache.filter((x) => x.type === ChannelType.GuildForum).values(), a.target, (x) => [x.name]) : undefined;
         if (forum?.type === ChannelType.GuildForum && (!this.channel(g, a.target, "text") || letters(forum.name) === letters(a.target ?? ""))) {
           // A forum: a new post with a title (and the forum's tags it names).
           const wanted = (how.get("tags") ?? "").split(",").map((x) => letters(x)).filter(Boolean);
           const tags = forum.availableTags.filter((x) => wanted.includes(letters(x.name))).map((x) => x.id);
-          await forum.threads.create({ name: (how.get("title") ?? a.text.trim().split("\n")[0] ?? "Post").slice(0, 100), message: { content: a.text.trim().slice(0, 2000), allowedMentions: { parse: [] } }, appliedTags: tags, reason: REASON });
+          await forum.threads.create({ name: (how.get("title") ?? said.split("\n")[0] ?? "Post").slice(0, 100), message: { content: said.slice(0, 2000), allowedMentions: { parse: [] } }, appliedTags: tags, reason: REASON });
           return undefined;
         }
         const c = this.channel(g, a.target, "text") ?? (origin.discordChannelId ? g.channels.cache.get(origin.discordChannelId) : undefined) ?? this.firstText(g);
         if (!c?.isSendable()) return this.say("king.discord.channel", { name: a.target ?? "?" });
-        const sent = await c.send({ content: a.text.trim().slice(0, 2000), allowedMentions: { parse: [] } });
+        const sent = await c.send({ content: said.slice(0, 2000), allowedMentions: { parse: [] } });
         if ((a.options ?? []).some((o) => /^(pin|sabitle)$/i.test(o.trim()))) await sent.pin(REASON).catch(() => undefined);
-        this.remember(c.id, `${this.d.settings.get().bot.name}: ${a.text.trim()}`);
+        this.remember(c.id, `${this.d.settings.get().bot.name}: ${said}`);
         return undefined;
       }
       case "discord_delete_messages": {
@@ -898,7 +914,15 @@ export class DiscordBot {
           else if (/^(color|colour|renk)$/.test(key) && /^#?[0-9a-f]{6}$/i.test(value)) edit.colors = { primaryColor: `#${value.replace(/^#/, "")}` as `#${string}` };
           else if (/^(separate|hoist|ayri)$/.test(key)) edit.hoist = onOff(value);
           else if (/^(mention|mentionable|etiket)$/.test(key)) edit.mentionable = onOff(value);
-          else return this.say("king.discord.unclear", { what: `${key}: ${value}` });
+          else if (/^(position|sira|yer)$/.test(key)) {
+            // "above X" / "below X": where it sits in the member list and in power.
+            const m = /^(above|over|ustune|ustunde|below|under|altina|altinda)\s+(.+)$/i.exec(foldTr(value));
+            const other = m ? this.role(g, value.replace(/^\S+\s+/, "")) : undefined;
+            if (!m || !other || other.id === r.id) return this.say("king.discord.role", { name: value });
+            const above = /^(above|over|ustune|ustunde)$/.test(m[1]!);
+            const up = r.position < other.position;
+            edit.position = above ? (up ? other.position : other.position + 1) : up ? other.position - 1 : other.position;
+          } else return this.say("king.discord.unclear", { what: `${key}: ${value}` });
         }
         if (Object.keys(edit).length === 1) return this.say("king.discord.unclear", { what: "what to change" });
         await r.edit(edit);
@@ -1048,12 +1072,19 @@ export class DiscordBot {
     if (!wanted) return undefined;
     if (kind !== "text" && HERE_WORDS.has(wanted)) return this.kingVoice(g) ?? undefined;
     const pool = g.channels.cache.filter((c) => (kind === "voice" ? c.isVoiceBased() : kind === "text" ? isText(c) : !c.isThread()));
+    // A channel's id (a server plan names the old channels by id: two may share a name).
+    if (/^\d{17,20}$/.test(wanted)) return pool.get(wanted);
     return pick(pool.values(), wanted, (c) => [c.name]);
   }
 
   /** A role by name (not a bot's own role; @everyone only when `everyone`, for its rights). */
   private role(g: Guild, raw: string | null, everyone = false): DiscordRole | undefined {
     if (everyone && EVERYONE.has(foldTr(raw ?? "").replace(/^@/, "").trim())) return g.roles.everyone;
+    const id = (raw ?? "").trim();
+    if (/^\d{17,20}$/.test(id)) {
+      const r = g.roles.cache.get(id);
+      return r && r.id !== g.id && !r.managed ? r : undefined;
+    }
     return pick(
       g.roles.cache.filter((r) => r.id !== g.id && !r.managed).values(),
       (raw ?? "").replace(/^@/, ""),

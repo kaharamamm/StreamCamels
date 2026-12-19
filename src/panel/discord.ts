@@ -37,7 +37,7 @@ export function registerDiscord(app: FastifyInstance, discord: DiscordBot): void
   app.post("/api/discord/sub-role", async (_req, reply) => run(reply, () => discord.createSubRole()));
 
   /** The server as CamelBot sees it (channels, private ones, roles and their rights, settings). */
-  app.get("/api/discord/layout", async () => ({ text: discord.context() }));
+  app.get("/api/discord/layout", async () => discord.layout());
 
   /** A list of Discord orders run without the AI: `apply: false` checks it, `apply: true` runs it. */
   const plan = z.object({ actions: z.array(actionSchema).min(1).max(400), apply: z.boolean() });

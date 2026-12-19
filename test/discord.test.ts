@@ -307,7 +307,7 @@ function fakeServer() {
       members: new Collection(),
       isThread: () => false,
       isVoiceBased: () => type === ChannelType.GuildVoice,
-      isSendable: () => type === ChannelType.GuildText,
+      isSendable: () => type === ChannelType.GuildText || type === ChannelType.GuildAnnouncement,
       send: vi.fn(async () => ({ pin: vi.fn(async () => undefined) })),
       availableTags: [] as Array<{ id: string; name: string }>,
       threads: { create: vi.fn(async () => undefined) },
@@ -611,5 +611,33 @@ describe("Building a whole server", () => {
     expect(sent.prompts).toEqual([expect.objectContaining({ title: "What brings you here?", options: [{ title: "Kaharamamm's streams", roles: [pings.id] }] })]);
     expect(sent.enabled).toBe(true);
     expect(sent.defaultChannels).toEqual(["r", "u", "gen"]);
+  });
+});
+
+describe("Server plans: ids, channel links, role order", () => {
+  it("names old channels and roles by id, links <#channel> in a message and moves a role above or below another", async () => {
+    const { bot } = harness();
+    const s = fakeServer();
+    const a = s.channel("111111111111111111", "information", ChannelType.GuildCategory);
+    s.channel("222222222222222222", "information", ChannelType.GuildCategory);
+    const rules = s.channel("333333333333333333", "📜・rules", ChannelType.GuildText);
+    const sub = s.role("444444444444444444", "Kick Sub");
+    const mods = s.role("555555555555555555", "Moderator");
+    const team = s.role("666666666666666666", "MCVC Team");
+    onServer(bot, s);
+    await bot.discord.run(action("discord_delete_channel", "222222222222222222"), {});
+    expect([...s.g.channels.cache.keys()]).toContain(a.id);
+    expect([...s.g.channels.cache.keys()]).not.toContain("222222222222222222");
+
+    await bot.discord.run(action("discord_say", "rules", "Read <#rules> first, then <#nowhere>."), {});
+    expect(rules.send).toHaveBeenCalledWith(expect.objectContaining({ content: `Read <#${rules.id}> first, then #nowhere.` }));
+
+    // Kick Sub (position 1) goes below Moderator (2): it moves up to just under it.
+    await bot.discord.run({ ...action("discord_edit_role", "Kick Sub"), options: ["position: below Moderator"] }, {});
+    expect(sub.edit).toHaveBeenCalledWith(expect.objectContaining({ position: mods.position - 1 }));
+    // MCVC Team (3) goes above... itself is refused; below Kick Sub (1) moves it to 1.
+    await bot.discord.run({ ...action("discord_edit_role", "MCVC Team"), options: ["position: below Kick Sub"] }, {});
+    expect(team.edit).toHaveBeenCalledWith(expect.objectContaining({ position: sub.position }));
+    expect(await bot.discord.run({ ...action("discord_edit_role", "777777777777777777"), options: ["mention: on"] }, {})).toBeTruthy();
   });
 });

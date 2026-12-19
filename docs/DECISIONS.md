@@ -2085,7 +2085,7 @@ token but we kinda need to make sure that our bot can do most of these stuff as 
   read-only no longer opens a private channel to everyone.
 - `POST /api/discord/plan` runs a list of these orders without the AI (`apply: false` checks each step first),
   and `GET /api/discord/layout` shows the server as CamelBot sees it: the same orders the AI gives, so whatever a
-  plan does, CamelBot can do by order. The MCVC Games server was rebuilt with it (owner's answers: every product,
+  plan does, CamelBot can do by order. The MCVC Games server plan follows the owner's answers (owner's answers: every product,
   testers and a Tester role, Community on, delete everything but his role, CamelBot's and Kick Sub, small symbol
   plus name).
 - Rejected: skipping the yes for the AI's own big orders (a misheard voice order could wipe a server); one channel
