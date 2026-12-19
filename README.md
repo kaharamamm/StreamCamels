@@ -176,7 +176,7 @@ StreamCamels is an independent app, not made by or connected with Kick, OBS, Dis
 
 ## For developers
 
-How it is built, how to run it from source and how releases work: [docs/ENGINEERING.md](docs/ENGINEERING.md).
+Start at [AGENTS.md](AGENTS.md): the current state, how the code fits together, the project's rules and every procedure, for a person or an AI assistant picking it up. How it is built, how to run it from source and how releases work: [docs/ENGINEERING.md](docs/ENGINEERING.md).
 TypeScript on Node 24, Electron 45, React 19, SQLite, Kick's official API (OAuth 2.1 and signed webhooks). The reasons
 behind each choice are in [docs/DECISIONS.md](docs/DECISIONS.md).
 

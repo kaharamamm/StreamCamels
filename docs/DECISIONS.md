@@ -2085,8 +2085,17 @@ token but we kinda need to make sure that our bot can do most of these stuff as 
   read-only no longer opens a private channel to everyone.
 - `POST /api/discord/plan` runs a list of these orders without the AI (`apply: false` checks each step first),
   and `GET /api/discord/layout` shows the server as CamelBot sees it: the same orders the AI gives, so whatever a
-  plan does, CamelBot can do by order. The MCVC Games server plan follows the owner's answers (owner's answers: every product,
-  testers and a Tester role, Community on, delete everything but his role, CamelBot's and Kick Sub, small symbol
-  plus name).
+  plan does, CamelBot can do by order.
+- The MCVC Games server was rebuilt with it on 19 Dec 2026 (released in 0.3.12 the same day, the owner's app updated
+  first), from `scripts/discord-server/spec.py`. Owner's answers: show every product (the site's game and four apps, and
+  future ones: one forum post each, so new products need no new channels), tester rooms and a Tester role, Community
+  on, "Delete everything", channel names as small symbol plus name. Before deleting, the used roles were put to him:
+  "MOD CAMELS → Moderator" (18 members keep it, rights trimmed: no Manage Roles, Manage Server or @everyone) and keep
+  BOTS (6 bots); Itemsiz Kel, Camels, Hesap Sahipleri and Muted deleted; his own THE CAMEL KING (above CamelBot) and
+  Kick Abonesi (renamed Kick Sub, same id) stay. 149 steps, all checked first, none failed. Found while checking the
+  result and fixed: new roles start with Discord's default right to mention @everyone (removed, and the builder now
+  removes it); new announcement and stage channels land at the top of their list (the builder moves each under the
+  channel before it); moving a channel down with "below X" went one place too far (fixed in the code, with a test).
+  The live message goes to live-now and pings Stream Pings.
 - Rejected: skipping the yes for the AI's own big orders (a misheard voice order could wipe a server); one channel
   per product (forums with a post per game and app grow with new products without new channels).

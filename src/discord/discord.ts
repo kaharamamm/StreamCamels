@@ -858,7 +858,12 @@ export class DiscordBot {
             const other = where ? this.channel(g, where[2]!, "any") : undefined;
             if (where && (!other || !("position" in other))) return this.say("king.discord.channel", { name: where[2] ?? value });
             const n = Number.parseInt(value, 10);
-            if (other && "position" in other) edit.position = other.position + (/^(below|altina)/i.test(where![1]!) ? 1 : 0);
+            if (other && "position" in other && "position" in c) {
+              // Its own place is taken out first: moving down, the others above it shift up by one.
+              const below = /^(below|altina)/i.test(where![1]!);
+              const down = c.position < other.position;
+              edit.position = below ? (down ? other.position : other.position + 1) : down ? other.position - 1 : other.position;
+            }
             else if (/^(top|ust|en ust|basa)$/i.test(value.trim())) edit.position = 0;
             else if (/^(bottom|alt|en alt|sona)$/i.test(value.trim())) edit.position = 999;
             else if (n > 0) edit.position = n - 1;

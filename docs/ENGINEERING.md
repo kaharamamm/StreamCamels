@@ -1,7 +1,8 @@
 # StreamCamels engineering
 
 How StreamCamels is built, run from source and released. What it does is in [FEATURES.md](FEATURES.md), the reasons
-behind each choice in [DECISIONS.md](DECISIONS.md) and the phase plan in [PLAN.md](PLAN.md).
+behind each choice in [DECISIONS.md](DECISIONS.md) and the phase plan in [PLAN.md](PLAN.md). The start page with the
+current state and the project's rules is [AGENTS.md](../AGENTS.md).
 
 TypeScript on Node 24, one process, built-in SQLite, official Kick API only (OAuth 2.1 and signed webhooks). The
 desktop app (Windows; Linux being tested) is Electron: CamelBot runs in a utility process and the window shows the
@@ -174,6 +175,7 @@ src/
   discord/            the Discord bot: orders, moderation, voice (speak, listen), speech to text, account links
   plugins/            core, fun, info, custom commands, timers, polls, giveaways, mod tools
   util/secretBox.ts   AES-256-GCM for tokens at rest
+scripts/discord-server/  a whole Discord server as one plan of CamelBot's orders, run without the AI
 scripts/smoke.ts      self-check
 scripts/try-character.ts  sample conversations against the real model
 test/                 vitest suites

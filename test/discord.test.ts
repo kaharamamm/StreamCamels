@@ -641,3 +641,25 @@ describe("Server plans: ids, channel links, role order", () => {
     expect(await bot.discord.run({ ...action("discord_edit_role", "777777777777777777"), options: ["mention: on"] }, {})).toBeTruthy();
   });
 });
+
+describe("Moving a channel above or below another", () => {
+  it("lands right next to the other channel whether it moves up or down", async () => {
+    const { bot } = harness();
+    const s = fakeServer();
+    const [a, b, c] = ["announcements", "rules", "links"].map((n, i) => {
+      const ch = s.channel(`c${i}`, n, ChannelType.GuildText);
+      ch.position = i;
+      return ch;
+    });
+    onServer(bot, s);
+    // announcements (0) below rules (1): rules moves up into 0, so announcements takes 1.
+    await bot.discord.run({ ...action("discord_edit_channel", "announcements"), options: ["position: below rules"] }, {});
+    expect(a!.edit).toHaveBeenCalledWith(expect.objectContaining({ position: 1 }));
+    // links (2) above rules (1): takes rules' place.
+    await bot.discord.run({ ...action("discord_edit_channel", "links"), options: ["position: above rules"] }, {});
+    expect(c!.edit).toHaveBeenCalledWith(expect.objectContaining({ position: 1 }));
+    // rules (1) below links (2): moving down, takes links' place.
+    await bot.discord.run({ ...action("discord_edit_channel", "rules"), options: ["position: below links"] }, {});
+    expect(b!.edit).toHaveBeenCalledWith(expect.objectContaining({ position: 2 }));
+  });
+});

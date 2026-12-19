@@ -21,3 +21,6 @@ panel-dist/
 
 # Desktop app installers
 release/
+
+# Discord server plans (made by scripts/discord-server/build.py)
+scripts/discord-server/out/
