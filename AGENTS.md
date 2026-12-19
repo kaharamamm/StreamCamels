@@ -57,7 +57,7 @@ owner's own character; ask him before reworking it for others).
 ## Next
 
 1. MCVC Games Discord server: the owner looks at it in Discord; change what he wants by order (or in
-   `scripts/discord-server/spec.py` for a rebuild). Only the owner has MCVC Team and Tester (his own test request, 19 Dec 2026).
+   `scripts/discord-server/spec.py` for a rebuild). Only the owner has MCVC Team; nobody has Tester (his own test request on 19 Dec 2026 was approved, then undone).
    Not tried yet: a new member's join screen, the live message on a real stream, `/link` giving Kick Sub, a real
    clip or sub thanks post (set up and checked by tests only). Tried live on 19 Dec 2026: a release post (StreamCamels
    v0.3.15 in devlog) and a tester request (the owner's own: dropdown form, Approve, role and welcome).
