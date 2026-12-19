@@ -75,8 +75,13 @@ CATEGORIES = [
         {"kind": "announcement", "name": "📢・announcements", "readonly": [TEAM], "topic": "Studio and stream news. Follow it to get it in your own server.", "posts": [{"text": OPENING}]},
         {"kind": "text", "name": "🔗・links", "readonly": [TEAM], "topic": "Our site, stream, socials and apps.", "posts": [{"text": LINKS, "pin": True}]},
     ]},
-    # The streamer's own area (owner, 19 Dec 2026: "my own stream category and voice/text channels ... that i'm gonna join
-    # and stream for"): everyone may join the voice and listen; the team, mods and Kick subs may talk.
+    # The streamer's own voice channel, first among the voice channels (owner, 19 Dec 2026: "where is my throne ? i do
+    # not want live Live with Kaharamamm stuff"; picked "👑・The Throne" in its own category on top). Everyone may join
+    # and listen; the team, mods and Kick subs may talk (owner: "Keep team, mods, subs").
+    {"name": "👑 THRONE", "access": None, "channels": [
+        {"kind": "text", "name": "👑・throne-chat", "topic": "Chat with whoever is in The Throne."},
+        {"kind": "voice", "name": "👑・The Throne", "readonly": [TEAM, MODS, SUB]},
+    ]},
     {"name": "🔴 KAHARAMAMM'S STREAM", "access": None, "channels": [
         {"kind": "announcement", "name": "🔴・live-now", "readonly": [TEAM], "topic": "CamelBot posts here when Kaharamamm goes live on Kick."},
         {"kind": "text", "name": "💬・stream-chat", "topic": "Talk about the stream, live or not."},
@@ -84,7 +89,6 @@ CATEGORIES = [
         {"kind": "text", "name": "📅・schedule", "readonly": [TEAM], "topic": "When the next streams are."},
         {"kind": "forum", "name": "💡・stream-ideas", "tags": ["Game", "Event", "Format", "Planned", "Done"], "topic": "Ideas for the stream: games to play, events, formats. One idea per post."},
         {"kind": "text", "name": "💎・kick-subs", "private": [SUB, TEAM, MODS], "topic": "For Kick subs. Link your account with /link to get in."},
-        {"kind": "voice", "name": "🎙️・Live with Kaharamamm", "readonly": [TEAM, MODS, SUB]},
     ]},
     {"name": "💬 COMMUNITY", "access": None, "channels": [
         {"kind": "text", "name": "💬・general", "topic": "Anything goes (within the rules)."},

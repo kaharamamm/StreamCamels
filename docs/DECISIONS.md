@@ -2105,5 +2105,11 @@ token but we kinda need to make sure that our bot can do most of these stuff as 
   let a bot rename the server owner; the old names are kept in the ignored `scripts/discord-server/out/`). The go-live
   message got an English text: "🔴 **{name} is live on Kick!** Come watch and chat: {link}" (Kick's title and category
   are in the card under it). No release was needed: all of it went through the running 0.3.12 app's orders.
+- Then: "where is my stream channel ? like where is my throne ? i do not want live Live with Kaharamamm stuff". Discord
+  lists voice channels under the text ones, so in the stream category it sat last and unseen. His picks: the name
+  "👑・The Throne" (over "Kaharamamm's Throne" and "Throne Room"), in its own category "👑 THRONE" right under START
+  HERE; talking stays with the team, mods and Kick subs ("Keep team, mods, subs"). Then "give text channel for the
+  throne as well": "👑・throne-chat" in the same category, open to everyone. The channel-move fix was released in
+  0.3.13 the same day ("Yes, release and update"; Windows and Linux files), and his app updated to it.
 - Rejected: skipping the yes for the AI's own big orders (a misheard voice order could wipe a server); one channel
   per product (forums with a post per game and app grow with new products without new channels).

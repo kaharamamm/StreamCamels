@@ -34,10 +34,8 @@ owner's own character; ask him before reworking it for others).
 
 ## Current state (19 December 2026)
 
-- **Latest release:** v0.3.12 (Windows installer, and the Linux AppImage, .deb and .rpm from the same commit). The
+- **Latest release:** v0.3.13 (Windows installer, and the Linux AppImage, .deb and .rpm from the same commit). The
   release notes on GitHub list what each version added. Check the newest with `gh release list --repo kaharamamm/StreamCamels`.
-  `main` is ahead of v0.3.12 by documentation, `scripts/discord-server/` and one fix not yet released: moving a
-  Discord channel down with "below X" went one place too far.
 - **Branch:** `main` only (no feature branches; see rules). Verify the tip with `git log -1` and
   `git ls-remote origin main` before reporting; never assume.
 - **Checks:** `npm run check` passes (TypeScript for server and panel, 43 test files, 443 tests on 19 Dec 2026).
@@ -50,7 +48,8 @@ owner's own character; ask him before reworking it for others).
   rights and settings wait for the streamer's yes (3 minutes; a short spoken yes counts). A server plan runner builds a
   whole server without the AI; the owner's MCVC Games server was rebuilt with it on 19 Dec 2026 (41 channels, 8
   categories, Community and the join screen on, live message to live-now pinging Stream Pings). The owner looked at it
-  the same day: his stream category got its own voice channel and name, and members' server nicknames were cleared.
+  the same day: his own voice channel "👑・The Throne" and "👑・throne-chat" (own category under START HERE), the stream category renamed,
+  members' server nicknames cleared.
 - **Not yet tried live:** a real stream's thanks and recap, reward redemptions by a viewer, the bitrate script while
   live, shortcuts and design files in the app window (see the status table in docs/PLAN.md for each).
 
