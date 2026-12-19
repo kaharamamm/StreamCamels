@@ -119,6 +119,8 @@ export class ActionExecutor {
       a.type === "discord_ban" ||
       a.type === "discord_delete_channel" ||
       a.type === "discord_delete_role" ||
+      a.type === "discord_role_rights" ||
+      a.type === "discord_server_settings" ||
       (a.type === "discord_timeout" && (a.minutes ?? 0) > 60) ||
       (a.type === "discord_delete_messages" && (a.minutes ?? 1) > 20)
     );
@@ -480,6 +482,10 @@ function describe(a: BrainAction, say: Say = t): string {
       return a.options?.length ? say("king.describe.discordDeleteCategory", { name, n: a.options.length }) : say("king.describe.discordDeleteChannel", { name });
     case "discord_delete_role":
       return say("king.describe.discordDeleteRole", { name });
+    case "discord_role_rights":
+      return say("king.describe.discordRoleRights", { name, list: (a.options ?? []).join(" ") });
+    case "discord_server_settings":
+      return say("king.describe.discordServer", { list: (a.options ?? []).join(", ") });
     case "discord_delete_messages":
       return say("king.describe.discordDeleteMessages", { name: a.target ?? "#", n: a.minutes ?? 1 });
     default:

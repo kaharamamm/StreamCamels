@@ -1,4 +1,4 @@
-import { ChannelType, Collection } from "discord.js";
+import { ChannelType, Collection, PermissionFlagsBits, PermissionsBitField } from "discord.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AiProvider, AiRequest } from "../src/ai/types.js";
 import { CamelBot } from "../src/app.js";
@@ -268,9 +268,23 @@ function fakeServer() {
   const channels = new Collection<string, any>();
   const members = new Collection<string, any>();
   const roles = new Collection<string, any>();
-  const everyone = { id: "g", name: "@everyone", managed: false, position: 0 };
+  const everyone = { id: "g", name: "@everyone", managed: false, position: 0, permissions: new PermissionsBitField(PermissionFlagsBits.SendMessages), setPermissions: vi.fn(async () => undefined) };
   roles.set("g", everyone);
-  const g: any = { id: "g", name: "Kervan", afkChannelId: null, channels: { cache: channels }, members: { cache: members, me: null }, roles: { cache: roles, everyone } };
+  const g: any = {
+    id: "g",
+    name: "Kervan",
+    afkChannelId: null,
+    afkChannel: null,
+    afkTimeout: 300,
+    systemChannel: null,
+    verificationLevel: 1,
+    explicitContentFilter: 0,
+    defaultMessageNotifications: 0,
+    edit: vi.fn(async () => undefined),
+    channels: { cache: channels },
+    members: { cache: members, me: null },
+    roles: { cache: roles, everyone },
+  };
   const place = (m: any, id: string | null) => {
     if (m.voice.channelId) channels.get(m.voice.channelId)?.members.delete(m.id);
     m.voice.channelId = id;
@@ -291,7 +305,7 @@ function fakeServer() {
       isSendable: () => false,
       delete: vi.fn(async () => void channels.delete(id)),
       edit: vi.fn(async () => undefined),
-      permissionOverwrites: { edit: vi.fn(async () => undefined) },
+      permissionOverwrites: { cache: new Collection(), edit: vi.fn(async () => undefined) },
     };
     Object.defineProperty(c, "parent", { get: () => (c.parentId ? channels.get(c.parentId) : null) });
     channels.set(id, c);
@@ -304,8 +318,8 @@ function fakeServer() {
     place(m, voiceId);
     return m;
   };
-  const role = (id: string, name: string) => {
-    const r = { id, name, managed: false, position: roles.size, edit: vi.fn(async () => undefined), delete: vi.fn(async () => undefined) };
+  const role = (id: string, name: string, rights: bigint = 0n) => {
+    const r = { id, name, managed: false, position: roles.size, permissions: new PermissionsBitField(rights), setPermissions: vi.fn(async () => undefined), edit: vi.fn(async () => undefined), delete: vi.fn(async () => undefined) };
     roles.set(id, r);
     return r;
   };
@@ -442,5 +456,49 @@ describe("Discord server orders", () => {
     const msg = { message_id: "d1", broadcaster: { user_id: 0, username: "" }, sender: { user_id: 4242, username: "ayse", identity: null }, content: "bak https://clips.example/abc" };
     expect(bot.moderator.judge(msg, "viewer", new RecentChat())?.kind).toBe("link");
     expect(bot.moderator.judge(msg, "viewer", new RecentChat(), { links: false })).toBeUndefined();
+  });
+});
+
+describe("Discord server settings and rights", () => {
+  it("changes a role's rights and the server's settings only after his yes", async () => {
+    const { bot } = harness();
+    const s = fakeServer();
+    const mods = s.role("r1", "Mods", PermissionFlagsBits.ManageMessages);
+    s.channel("afk", "Uyuyanlar", ChannelType.GuildVoice);
+    s.channel("hos", "hoş-geldin", ChannelType.GuildText);
+    onServer(bot, s);
+    const rights = { ...action("discord_role_rights", "mods"), options: ["+KickMembers", "+ModerateMembers", "-ManageMessages"] };
+    const settings = { ...action("discord_server_settings", null), options: ["afk: uyuyanlar", "afk timeout: 900", "system: hoş geldin", "verification: medium"] };
+    const checked = await bot.executor.precheck([rights, settings, { ...action("discord_role_rights", "mods"), options: ["+BeGod"] }]);
+    expect(checked.keep).toHaveLength(2);
+    expect(checked.problems[0]).toContain("+BeGod");
+    const asked = await bot.executor.run(checked.keep, {});
+    expect(asked[0]).toContain(t("king.describe.discordRoleRights", { name: "Mods", list: "+KickMembers +ModerateMembers -ManageMessages" }));
+    expect(mods.setPermissions).not.toHaveBeenCalled();
+    expect(s.g.edit).not.toHaveBeenCalled();
+    await bot.executor.confirm(true);
+    const given = new PermissionsBitField((mods.setPermissions.mock.calls[0] as unknown[])[0] as PermissionsBitField);
+    expect(given.has(PermissionFlagsBits.KickMembers) && given.has(PermissionFlagsBits.ModerateMembers)).toBe(true);
+    expect(given.has(PermissionFlagsBits.ManageMessages)).toBe(false);
+    expect(s.g.edit).toHaveBeenCalledWith(expect.objectContaining({ afkChannel: "afk", afkTimeout: 900, systemChannel: "hos", verificationLevel: 2 }));
+  });
+
+  it("shows CamelBot which channels are private, what each role may do and the server's settings", () => {
+    const { bot } = harness();
+    const s = fakeServer();
+    s.role("r1", "Mods", PermissionFlagsBits.KickMembers | PermissionFlagsBits.ManageMessages);
+    s.role("r2", "Kick Sub");
+    const secret = s.channel("t1", "yönetim", ChannelType.GuildText);
+    secret.permissionOverwrites.cache.set("g", { deny: new PermissionsBitField(PermissionFlagsBits.ViewChannel) });
+    s.channel("t2", "genel", ChannelType.GuildText);
+    onServer(bot, s);
+    (bot.discord as unknown as { state: string }).state = "ready";
+    const block = bot.discord.context() ?? "";
+    expect(block).toContain("#yönetim (private)");
+    expect(block).toContain("Text channels: #yönetim (private), #genel\n");
+    expect(block).toContain("Mods [KickMembers, ManageMessages]");
+    expect(block).toMatch(/Kick Sub(,|$)/m);
+    expect(block).toContain("verification Low");
+    expect(block).toContain("AFK channel none after 300 s");
   });
 });

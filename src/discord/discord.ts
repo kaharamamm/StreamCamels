@@ -1,6 +1,9 @@
 import {
   ChannelType,
   Client,
+  GuildDefaultMessageNotifications,
+  GuildExplicitContentFilter,
+  GuildVerificationLevel,
   DiscordAPIError,
   Events,
   GatewayIntentBits,
@@ -12,6 +15,7 @@ import {
   type Guild,
   type GuildBasedChannel,
   type GuildChannelEditOptions,
+  type GuildEditOptions,
   type GuildMember,
   type Interaction,
   type Message,
@@ -215,6 +219,27 @@ function changes(options: string[] | null): Array<[string, string]> {
     if (at < 1) return [];
     return [[foldTr(o.slice(0, at)).replace(/[^a-z]/g, ""), o.slice(at + 1).trim()] as [string, string]];
   });
+}
+
+/** The rights the server block names per role (the ones that make a role a moderator or worse). */
+const SHOWN_RIGHTS = ["Administrator", "ManageGuild", "ManageRoles", "ManageChannels", "KickMembers", "BanMembers", "ModerateMembers", "ManageMessages", "MentionEveryone", "MoveMembers", "MuteMembers"] as const;
+const VERIFICATION: Record<string, GuildVerificationLevel> = { none: GuildVerificationLevel.None, low: GuildVerificationLevel.Low, medium: GuildVerificationLevel.Medium, high: GuildVerificationLevel.High, veryhigh: GuildVerificationLevel.VeryHigh, highest: GuildVerificationLevel.VeryHigh };
+const NOTIFICATIONS: Record<string, GuildDefaultMessageNotifications> = { all: GuildDefaultMessageNotifications.AllMessages, allmessages: GuildDefaultMessageNotifications.AllMessages, mentions: GuildDefaultMessageNotifications.OnlyMentions, onlymentions: GuildDefaultMessageNotifications.OnlyMentions };
+const FILTER: Record<string, GuildExplicitContentFilter> = { off: GuildExplicitContentFilter.Disabled, disabled: GuildExplicitContentFilter.Disabled, memberswithoutroles: GuildExplicitContentFilter.MembersWithoutRoles, withoutroles: GuildExplicitContentFilter.MembersWithoutRoles, all: GuildExplicitContentFilter.AllMembers, allmembers: GuildExplicitContentFilter.AllMembers };
+
+/** "+KickMembers", "-Administrator" → Discord's rights to add and take; names Discord does not know are `bad`. */
+export function rightsChange(options: string[] | null): { add: bigint[]; remove: bigint[]; bad: string[] } {
+  const add: bigint[] = [];
+  const remove: bigint[] = [];
+  const bad: string[] = [];
+  const known = new Map(Object.entries(PermissionFlagsBits).map(([k, v]) => [k.toLowerCase(), v]));
+  for (const o of options ?? []) {
+    const m = /^\s*([+-])\s*([A-Za-z]+)\s*$/.exec(o);
+    const flag = m ? known.get(m[2]!.toLowerCase()) : undefined;
+    if (!m || flag === undefined) bad.push(o);
+    else (m[1] === "+" ? add : remove).push(flag);
+  }
+  return { add, remove, bad };
 }
 
 const isText = (c: GuildBasedChannel): boolean => c.type === ChannelType.GuildText || c.type === ChannelType.GuildAnnouncement;
@@ -541,6 +566,14 @@ export class DiscordBot {
       case "discord_edit_channel":
       case "discord_channel_access":
         return this.channel(g, a.target, "any") || made.channels.has(foldTr(a.target ?? "").replace(/^#/, "").trim()) ? undefined : this.say("king.discord.channel", { name: a.target ?? "?" });
+      case "discord_role_rights": {
+        const r = this.role(g, a.target, true);
+        if (!r && !made.roles.has(foldTr(a.target ?? "").trim())) return this.say("king.discord.role", { name: a.target ?? "?" });
+        const bad = rightsChange(a.options).bad;
+        if (bad.length) return this.say("king.discord.unclear", { what: bad.join(", ") });
+        if (r) a.target = r.name;
+        return undefined;
+      }
       case "discord_edit_role":
       case "discord_delete_role": {
         const r = this.role(g, a.target);
@@ -739,7 +772,17 @@ export class DiscordBot {
           else if (/^(topic|konu|aciklama)$/.test(key) && isText(c)) edit.topic = value.slice(0, 1024);
           else if (/^(limit|sinir|kisi)$/.test(key) && c.type === ChannelType.GuildVoice) edit.userLimit = Math.min(99, Math.max(0, Number.parseInt(value, 10) || 0));
           else if (/^(slowmode|yavas|yavasmod)$/.test(key) && c.type === ChannelType.GuildText) edit.rateLimitPerUser = Math.min(21_600, Math.max(0, Number.parseInt(value, 10) || 0));
-          else if (/^(category|kategori)$/.test(key) && c.type !== ChannelType.GuildCategory) {
+          else if (/^(position|sira|yer)$/.test(key)) {
+            const where = /^(above|below|ustune|altina)\s+(.+)$/i.exec(value.trim());
+            const other = where ? this.channel(g, where[2]!, "any") : undefined;
+            if (where && (!other || !("position" in other))) return this.say("king.discord.channel", { name: where[2] ?? value });
+            const n = Number.parseInt(value, 10);
+            if (other && "position" in other) edit.position = other.position + (/^(below|altina)/i.test(where![1]!) ? 1 : 0);
+            else if (/^(top|ust|en ust|basa)$/i.test(value.trim())) edit.position = 0;
+            else if (/^(bottom|alt|en alt|sona)$/i.test(value.trim())) edit.position = 999;
+            else if (n > 0) edit.position = n - 1;
+            else return this.say("king.discord.unclear", { what: `${key}: ${value}` });
+          } else if (/^(category|kategori)$/.test(key) && c.type !== ChannelType.GuildCategory) {
             if (/^(none|yok|hicbiri|disari|-)$/.test(foldTr(value))) edit.parent = null;
             else {
               const cat = pick(g.channels.cache.filter((x) => x.type === ChannelType.GuildCategory).values(), value, (x) => [x.name]);
@@ -789,6 +832,36 @@ export class DiscordBot {
         }
         if (Object.keys(edit).length === 1) return this.say("king.discord.unclear", { what: "what to change" });
         await r.edit(edit);
+        return undefined;
+      }
+      case "discord_role_rights": {
+        const r = this.role(g, a.target, true);
+        if (!r) return this.say("king.discord.role", { name: a.target ?? "?" });
+        const { add, remove, bad } = rightsChange(a.options);
+        if (bad.length || (!add.length && !remove.length)) return this.say("king.discord.unclear", { what: bad.join(", ") || "which rights" });
+        await r.setPermissions(r.permissions.add(add).remove(remove), REASON);
+        this.d.activity.add("order", `Discord: role ${r.name} rights ${(a.options ?? []).join(" ")}`);
+        return undefined;
+      }
+      case "discord_server_settings": {
+        const edit: GuildEditOptions = { reason: REASON };
+        for (const [key, value] of changes(a.options)) {
+          const v = foldTr(value).replace(/[^a-z0-9]/g, "");
+          const voiceNamed = () => pick(g.channels.cache.filter((x) => x.type === ChannelType.GuildVoice).values(), value, (x) => [x.name]);
+          const textNamed = () => pick(g.channels.cache.filter((x) => x.type === ChannelType.GuildText).values(), value, (x) => [x.name]);
+          const off = /^(none|off|yok|kapali|hicbiri)$/.test(v);
+          if (/^(name|isim|ad)$/.test(key) && value) edit.name = value.slice(0, 100);
+          else if (/^(afk|afkchannel|afkkanali)$/.test(key) && (off || voiceNamed())) edit.afkChannel = off ? null : voiceNamed()!.id;
+          else if (/^(afktimeout|afksure|afktime)$/.test(key) && [60, 300, 900, 1800, 3600].includes(Number.parseInt(value, 10))) edit.afkTimeout = Number.parseInt(value, 10);
+          else if (/^(system|systemchannel|sistem|sistemkanali|welcome)$/.test(key) && (off || textNamed())) edit.systemChannel = off ? null : textNamed()!.id;
+          else if (/^(verification|dogrulama)$/.test(key) && v in VERIFICATION) edit.verificationLevel = VERIFICATION[v];
+          else if (/^(notifications|bildirim|bildirimler)$/.test(key) && v in NOTIFICATIONS) edit.defaultMessageNotifications = NOTIFICATIONS[v];
+          else if (/^(filter|contentfilter|filtre)$/.test(key) && v in FILTER) edit.explicitContentFilter = FILTER[v];
+          else return this.say("king.discord.unclear", { what: `${key}: ${value}` });
+        }
+        if (Object.keys(edit).length === 1) return this.say("king.discord.unclear", { what: "which setting" });
+        await g.edit(edit);
+        this.d.activity.add("order", `Discord: server settings ${(a.options ?? []).join(", ")}`);
         return undefined;
       }
       case "discord_delete_role": {
@@ -873,8 +946,9 @@ export class DiscordBot {
     return pick(pool.values(), wanted, (c) => [c.name]);
   }
 
-  /** A role by name (not @everyone or a bot's own role). */
-  private role(g: Guild, raw: string | null): DiscordRole | undefined {
+  /** A role by name (not a bot's own role; @everyone only when `everyone`, for its rights). */
+  private role(g: Guild, raw: string | null, everyone = false): DiscordRole | undefined {
+    if (everyone && EVERYONE.has(foldTr(raw ?? "").replace(/^@/, "").trim())) return g.roles.everyone;
     return pick(
       g.roles.cache.filter((r) => r.id !== g.id && !r.managed).values(),
       (raw ?? "").replace(/^@/, ""),
@@ -940,9 +1014,24 @@ export class DiscordBot {
       return `- ${c.name}${c.parent ? ` (in ${c.parent.name})` : ""}: ${people.slice(0, 25).map(nameOf).join(", ") || "empty"}${people.length > 25 ? ` and ${people.length - 25} more` : ""}`;
     });
     if (all.length > shown.length) voice.push(`- …and ${all.length - shown.length} more empty ones`);
-    const text = [...g.channels.cache.values()].filter(isText).sort(byPlace).slice(0, 50).map((c) => `#${c.name}`);
-    const categories = [...g.channels.cache.values()].filter((c) => c.type === ChannelType.GuildCategory).map((c) => c.name);
-    const roles = [...g.roles.cache.values()].filter((r) => r.id !== g.id && !r.managed).sort((a, b) => b.position - a.position).slice(0, 40).map((r) => r.name);
+    // "(private)": @everyone cannot see it; who can is in its permissions.
+    const hidden = (c: GuildBasedChannel): string => ("permissionOverwrites" in c && c.permissionOverwrites.cache.get(g.id)?.deny.has(PermissionFlagsBits.ViewChannel) ? " (private)" : "");
+    const text = [...g.channels.cache.values()].filter(isText).sort(byPlace).slice(0, 50).map((c) => `#${c.name}${"parent" in c && c.parent ? ` (in ${c.parent.name})` : ""}${hidden(c)}`);
+    const categories = [...g.channels.cache.values()].filter((c) => c.type === ChannelType.GuildCategory).sort(byPlace).map((c) => `${c.name}${hidden(c)}`);
+    const rightsOf = (r: DiscordRole) => SHOWN_RIGHTS.filter((p) => r.permissions.has(PermissionFlagsBits[p], false));
+    const roles = [...g.roles.cache.values()]
+      .filter((r) => r.id !== g.id && !r.managed)
+      .sort((a, b) => b.position - a.position)
+      .slice(0, 40)
+      .map((r) => `${r.name}${r.id === me?.roles.highest.id ? " (yours)" : ""}${rightsOf(r).length ? ` [${rightsOf(r).join(", ")}]` : ""}`);
+    const everyoneRights = rightsOf(g.roles.everyone);
+    const settings = [
+      `verification ${GuildVerificationLevel[g.verificationLevel]}`,
+      `content filter ${GuildExplicitContentFilter[g.explicitContentFilter]}`,
+      `notifications ${GuildDefaultMessageNotifications[g.defaultMessageNotifications]}`,
+      `AFK channel ${g.afkChannel?.name ?? "none"} after ${g.afkTimeout} s`,
+      `system messages in ${g.systemChannel ? `#${g.systemChannel.name}` : "none"}`,
+    ];
     if (Date.now() - this.sounds.at > SOUNDS_MS) void this.loadSounds(false);
     const here = this.voice.current();
     return [
@@ -950,7 +1039,8 @@ export class DiscordBot {
       `Voice channels:\n${voice.join("\n") || "(none)"}`,
       `Text channels: ${text.join(", ") || "(none)"}`,
       categories.length ? `Categories: ${categories.join(", ")}` : undefined,
-      `Roles: ${roles.join(", ") || "(none)"}`,
+      `Roles, highest first, with their moderator rights: ${roles.join(", ") || "(none)"}${everyoneRights.length ? `; @everyone has [${everyoneRights.join(", ")}]` : ""}`,
+      `Settings: ${settings.join(", ")}`,
       this.sounds.list.length ? `Soundboard: ${this.sounds.list.slice(0, 50).map((x) => x.name).join(", ")}` : undefined,
     ]
       .filter(Boolean)

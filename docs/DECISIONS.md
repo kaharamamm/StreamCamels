@@ -2051,7 +2051,14 @@ him to delete it". Mods: "Call it to voice". Following: "Follows me unless i tel
   too, after one yes that names the real channel and how many go; people in its voice channels are moved to the
   King's voice channel, or the one he was in before. One order can name what it makes earlier in the same order
   ("make Dire, make it private"). No order deletes the server.
+- Then (owner: "can it now like change, fix my server ? via configuring its settings, roles, creating channels etc.
+  ? if so lets try"): `discord_role_rights` (Discord's permission names, + or -; @everyone too) and
+  `discord_server_settings` (name, AFK channel and time, system channel, verification, notifications, content
+  filter), both asking for his yes; `discord_edit_channel` also sets a channel's place. The server block CamelBot
+  sees now marks private channels and categories, lists each role's moderator rights and the server's settings, so
+  "tidy my server" has something to go on; CamelBot proposes first and changes only on his word.
 - Rejected: a switch for following (the owner chose the behaviour), mods ordering more than voice, deleting a
-  category but leaving its channels.
+  category but leaving its channels; server icon, emojis, events and AutoMod rules by order (rare, and easier in
+  Discord itself).
 - Not tried on a real server in this change: the tests use a stand-in server (`test/discord.test.ts`); the owner's
   first match night is the live check.

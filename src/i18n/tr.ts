@@ -620,6 +620,8 @@ export const TR: Readonly<Record<LineKey, Line>> = {
   "king.describe.discordDeleteChannel": "{name} kanalı silinecek",
   "king.describe.discordDeleteCategory": "{name} kategorisi içindeki {n} kanalla birlikte silinecek",
   "king.describe.discordDeleteRole": "{name} rolü silinecek",
+  "king.describe.discordRoleRights": "{name} rolünün yetkileri değişecek: {list}",
+  "king.describe.discordServer": "sunucu ayarları değişecek: {list}",
   "king.describe.discordDeleteMessages": "{name} kanalında {n} mesaj silinecek",
   "giveaway.needsPrize": "Çekilişin bir ödülü olmalı: !çekiliş ne kazanılacak.",
   "giveaway.alreadyOpen": "{prize} çekilişi hâlâ açık; önce onu çek ya da iptal et.",

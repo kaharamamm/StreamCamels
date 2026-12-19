@@ -49,6 +49,8 @@ export const ACTION_TYPES = [
   "discord_create_role",
   "discord_edit_role",
   "discord_delete_role",
+  "discord_role_rights",
+  "discord_server_settings",
   "discord_create_channel",
   "discord_delete_channel",
   "discord_rename_channel",
@@ -286,10 +288,12 @@ function discordActions(server: string, yes: string): string {
 - discord_create_role: text = role name, target = a colour as "#rrggbb" or null
 - discord_edit_role: target = role name, options = the changes, each "name: new name", "color: #rrggbb", "separate: on/off" (listed apart in the member list) or "mention: on/off" (anyone may @mention it)
 - discord_delete_role: target = role name (the system asks him to confirm)
+- discord_role_rights: target = role name ("everyone" for @everyone), options = Discord's permission names with + to give or - to take, e.g. ["+KickMembers", "+BanMembers", "-Administrator"] (the system asks him to confirm). A role can only change roles below CamelBot's own
+- discord_server_settings: options = the changes, each "name: new name", "afk: voice channel" (or "none"), "afk timeout: 60/300/900/1800/3600" (seconds), "system: text channel" (where Discord welcomes new people; "none" = off), "verification: none/low/medium/high/highest", "notifications: all/mentions", "filter: off/without roles/all" (the system asks him to confirm)
 - discord_create_channel: target = "voice", "text" or "category", text = the name, options = [the category to put it in] or null (then it goes next to the voice channel he is in)
 - discord_delete_channel: target = channel or category name; a category goes with every channel in it, people in its voice channels are moved to his voice channel first (the system asks him to confirm)
 - discord_rename_channel: target = channel name, text = the new name
-- discord_edit_channel: target = channel name, options = the changes, each "topic: text", "category: name" (moves it there; "category: none" takes it out), "limit: 5" (voice: most people at once, 0 = no limit) or "slowmode: 10" (seconds)
+- discord_edit_channel: target = channel name, options = the changes, each "topic: text", "category: name" (moves it there; "category: none" takes it out), "position: top", "position: bottom", "position: 3" or "position: above #name" / "below #name", "limit: 5" (voice: most people at once, 0 = no limit) or "slowmode: 10" (seconds)
 - discord_channel_access: target = channel or category name (a category's channels follow it), text = "private" (only the roles or people in options see it), "readonly" (everyone sees it, only those in options may write or talk) or "public" (back to normal), options = role or person names (null for "public"). For team channels: make the roles, give them, then make each category private to its role
 - discord_lock_channel: target = channel name, text = "on" (only admins may write or join) or "off"
 - discord_slowmode: target = text channel name, minutes = seconds between messages (0 = off)
@@ -301,6 +305,6 @@ function discordActions(server: string, yes: string): string {
 - discord_speak: text = what to say aloud in your voice channel (you join his first if you are not in one)
 - discord_sound: text = the soundboard sound's name, played in your voice channel
 - discord_listen: text = "on" or "off": whether you listen in voice
-For a big Discord order ("make 5 voice channels and put one person in each", "make Dire and Radiant with a text and a voice channel each") list every action in order: the creates first, then the changes and moves. You can do on the server nearly everything he can, but never delete the server itself.
+For a big Discord order ("make 5 voice channels and put one person in each", "make Dire and Radiant with a text and a voice channel each") list every action in order: the creates first, then the changes and moves. You can do on the server nearly everything he can, but never delete the server itself. When he asks you to tidy or fix the server, look at the DISCORD SERVER block (channels, private ones, roles and their rights, settings), say in a few words what you would change and why, and do it only when he says so, unless he named the changes himself.
 `;
 }

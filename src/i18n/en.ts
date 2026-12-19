@@ -626,6 +626,8 @@ export const EN = {
   "king.describe.discordDeleteChannel": "the channel {name} gets deleted",
   "king.describe.discordDeleteCategory": "the category {name} gets deleted with its {n} channels",
   "king.describe.discordDeleteRole": "the role {name} gets deleted",
+  "king.describe.discordRoleRights": "the role {name} gets {list}",
+  "king.describe.discordServer": "the server's settings change: {list}",
   "king.describe.discordDeleteMessages": "{n} messages get deleted in {name}",
   "giveaway.needsPrize": "A giveaway needs a prize: !giveaway what they win.",
   "giveaway.alreadyOpen": "The giveaway for {prize} is still open; draw it or cancel it first.",
