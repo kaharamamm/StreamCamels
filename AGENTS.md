@@ -64,8 +64,9 @@ owner's own character; ask him before reworking it for others).
    Not tried yet: a new member's join screen, the live message on a real stream, `/link` giving Kick Sub, a real
    clip or sub thanks post (set up and checked by tests only). Tried live on 19 Dec 2026: a release post (StreamCamels
    v0.3.15 in devlog) and a tester request (the owner's own: dropdown form, Approve, role and welcome).
-2. ElevenLabs costs and the free voice (0.3.16): download the free voice in the owner's app (Settings → Voice), let him
-   pick the voices, and try CamelBot talking in Discord voice with it; the monthly limit is untried on a real stream.
+2. ElevenLabs costs and the free voice (0.3.16): the owner downloaded all four free voices in his app on 20 Dec 2026
+   (each speaks there in 1.6 to 2.6 s; picks Fahrettin and Norman). Not tried yet: CamelBot talking with it in a real
+   Discord voice call, and the monthly limit on a real stream.
 3. The voice-order fixes of 0.3.12 (spoken yes, 3 minutes, short spoken question) are not yet tried by voice.
 4. Linux: wait for the tester's report on issue #1; fix on main; drop the README's test-build line after his OK.
 5. Open owner to-dos are in docs/PLAN.md ("Owner actions").
