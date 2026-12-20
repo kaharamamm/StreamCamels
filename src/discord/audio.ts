@@ -71,3 +71,20 @@ export function wav(pcm: Buffer, rate = 16_000): Buffer {
   head.writeUInt32LE(pcm.length, 40);
   return Buffer.concat([head, pcm]);
 }
+
+/** Mono 16-bit PCM from one sample rate to another, by straight-line steps between samples (Piper's 22,050 Hz → 24 kHz). */
+export function resampleMono(pcm: Buffer, from: number, to: number): Buffer {
+  const inCount = Math.floor(pcm.length / 2);
+  if (!inCount || from === to) return pcm.subarray(0, inCount * 2);
+  const outCount = Math.floor((inCount * to) / from);
+  const out = Buffer.alloc(outCount * 2);
+  const step = from / to;
+  for (let i = 0; i < outCount; i++) {
+    const at = i * step;
+    const a = Math.floor(at);
+    const b = Math.min(a + 1, inCount - 1);
+    const frac = at - a;
+    out.writeInt16LE(Math.round(pcm.readInt16LE(a * 2) * (1 - frac) + pcm.readInt16LE(b * 2) * frac), i * 2);
+  }
+  return out;
+}

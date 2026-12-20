@@ -1,11 +1,17 @@
 import { mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Logger } from "../logger.js";
+import type { SpeechMeter } from "../voice/meter.js";
 
 /**
  * Text to speech with ElevenLabs, for the "CamelBot reads your message" channel-point reward. The audio is saved in
  * data/tts and played by the alerts page in OBS. Nothing is spoken until the owner picks CamelBot's voice.
+ * Every character is counted on the meter; what CamelBot says on its own ("auto") stops at the monthly limit, what the
+ * King presses himself ("king") is only counted.
  */
+
+/** Who asked for a line: CamelBot on its own (stops at the monthly limit) or the King on the panel (counted only). */
+export type SpeechBy = "auto" | "king";
 
 export interface Voice {
   id: string;
@@ -51,8 +57,14 @@ export class Speech {
       dir: string;
       log: Logger;
       now: () => number;
+      meter?: SpeechMeter;
     },
   ) {}
+
+  /** Checks the monthly limit before paying for a line. */
+  private before(text: string, by: SpeechBy): void {
+    if (by === "auto") this.d.meter?.check(text.length);
+  }
 
   hasKey(): boolean {
     return Boolean(this.d.apiKey());
@@ -69,16 +81,18 @@ export class Speech {
   }
 
   /** Speaks the text with the voice and returns the saved file's name (served at /overlay-tts/<name>). */
-  async speak(text: string, voiceId: string, model: string): Promise<string> {
+  async speak(text: string, voiceId: string, model: string, by: SpeechBy = "auto"): Promise<string> {
     const key = this.d.apiKey();
     if (!key) throw new Error("No ElevenLabs key");
     if (!voiceId) throw new Error("No voice picked for CamelBot yet");
+    this.before(text, by);
     const res = await this.d.fetchImpl(`${API}/text-to-speech/${encodeURIComponent(voiceId)}?output_format=mp3_44100_128`, {
       method: "POST",
       headers: { "xi-api-key": key, "content-type": "application/json", accept: "audio/mpeg" },
       body: JSON.stringify({ text, model_id: model }),
     });
     if (!res.ok) throw await failure(res);
+    this.d.meter?.add(text.length);
     const bytes = Buffer.from(await res.arrayBuffer());
     mkdirSync(this.d.dir, { recursive: true });
     const name = `tts-${this.d.now()}.mp3`;
@@ -88,16 +102,18 @@ export class Speech {
   }
 
   /** Speaks the text as raw 24 kHz mono 16-bit PCM (Discord voice plays it without ffmpeg). */
-  async pcm(text: string, voiceId: string, model: string): Promise<Buffer> {
+  async pcm(text: string, voiceId: string, model: string, by: SpeechBy = "auto"): Promise<Buffer> {
     const key = this.d.apiKey();
     if (!key) throw new Error("No ElevenLabs key");
     if (!voiceId) throw new Error("No voice picked for CamelBot yet");
+    this.before(text, by);
     const res = await this.d.fetchImpl(`${API}/text-to-speech/${encodeURIComponent(voiceId)}?output_format=pcm_24000`, {
       method: "POST",
       headers: { "xi-api-key": key, "content-type": "application/json", accept: "audio/pcm" },
       body: JSON.stringify({ text, model_id: model }),
     });
     if (!res.ok) throw await failure(res);
+    this.d.meter?.add(text.length);
     return Buffer.from(await res.arrayBuffer());
   }
 
@@ -115,6 +131,8 @@ export class Speech {
     const res = await this.d.fetchImpl(`${API}/text-to-voice/design`, { method: "POST", headers: { "xi-api-key": key, "content-type": "application/json" }, body: JSON.stringify(body) });
     if (!res.ok) throw await failure(res);
     const r = (await res.json()) as { text?: string; previews?: Array<{ generated_voice_id: string; audio_base_64: string; duration_secs?: number; media_type?: string }> };
+    // The King's own press: counted (the sample text once), never stopped.
+    this.d.meter?.add((r.text ?? "").length);
     return {
       text: r.text ?? "",
       previews: (r.previews ?? []).map((p) => ({ generatedVoiceId: p.generated_voice_id, audio: `data:${p.media_type ?? "audio/mpeg"};base64,${p.audio_base_64}`, seconds: p.duration_secs ?? 0 })),

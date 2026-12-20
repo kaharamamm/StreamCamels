@@ -82,6 +82,8 @@ import { registerStats } from "./stats.js";
 import type { MediaShare } from "../sounds/share.js";
 import type { Sounds } from "../sounds/sounds.js";
 import type { SampleStore } from "../voice/samples.js";
+import type { SpeechMeter } from "../voice/meter.js";
+import type { FreeVoice } from "../voice/piper.js";
 import { moderationSince, tokenBuckets, usageBetween, usageForDays } from "./usage.js";
 import type { ChatLines } from "../i18n/chatLines.js";
 import { registerLines } from "./lines.js";
@@ -119,6 +121,8 @@ export interface PanelContext {
   spoken: () => Array<{ at: number; who: string; text: string; voice: string; lang: "tr" | "en" }>;
   skipSpeech: () => void;
   voiceSamples: SampleStore;
+  speechMeter: SpeechMeter;
+  freeVoice: FreeVoice;
   settings: SettingsStore;
   secrets: SecretStore;
   activity: ActivityLog;
@@ -395,7 +399,7 @@ export async function registerPanel(app: FastifyInstance, ctx: PanelContext): Pr
     startOfToday: () => startOfDay(ctx.now(), ctx.settings.get().bot.timezone),
   });
   registerRewards(app, { api: ctx.api, since: () => streamWindow(ctx), rewards: ctx.rewards, speech: ctx.speech, settings: ctx.settings, ttsDir: ctx.ttsDir });
-  registerVoice(app, { voices: ctx.voices, speech: ctx.speech, settings: ctx.settings, secrets: ctx.secrets, obs: ctx.obs, activity: ctx.activity, spoken: ctx.spoken, skipSpeech: ctx.skipSpeech, samples: ctx.voiceSamples });
+  registerVoice(app, { voices: ctx.voices, speech: ctx.speech, settings: ctx.settings, secrets: ctx.secrets, obs: ctx.obs, activity: ctx.activity, spoken: ctx.spoken, skipSpeech: ctx.skipSpeech, samples: ctx.voiceSamples, meter: ctx.speechMeter, freeVoice: ctx.freeVoice });
   registerDonations(app, {
     donations: ctx.donations,
     rates: ctx.rates,

@@ -130,7 +130,9 @@ in the tray; quit it from the tray icon.
 
 **What does it cost?** StreamCamels is free. The optional services bill you directly, on your own accounts: Claude
 replies cost about $0.004 each with Claude Opus 5.5, and the app can stop at a daily limit you set. ElevenLabs uses its
-own credits. Without an AI key, commands, moderation, alerts and everything else still work.
+own credits for what CamelBot reads aloud on stream (Flash, half price, by default, and a monthly limit you set);
+it talks in Discord voice with a free voice on your PC. Without an AI key, commands, moderation, alerts and everything
+else still work.
 
 **Windows says "Windows protected your PC".** The installer is not code-signed yet. Press **More info**, then **Run
 anyway**. Download StreamCamels only from this repository's

@@ -156,6 +156,11 @@ Each command also answers to its English name (`!saat` = `!time`); chat and the 
   sesini değiştir". The streamer's own rewards either wait for them (Done / Give points back) or have CamelBot say a line.
   CamelBot creates them on Kick and accepts or refunds each redemption; Kick lets only the app that made a reward
   change it or settle its redemptions.
+- **ElevenLabs costs:** every line uses Flash v2.5 by default (half the credits of Multilingual v2; Settings →
+  Voice → Speech model). Settings → Voice → ElevenLabs a month (30,000 characters by default) caps what CamelBot
+  reads aloud on its own: read-aloud for points and donations, voice-change lines, Discord talk when set to ElevenLabs.
+  Past it those stop until next month (points back, donations failed with Retry, one Activity entry); the streamer's
+  own presses on the Bot Voice screen are counted but never stopped.
 - **CamelBot's voice:** its own ElevenLabs voice plus a menu of voices (designed on the Bot Voice screen: describe it,
   hear 3 samples, keep one). Viewers switch it with the "CamelBot'un sesini değiştir" reward, KICKs or a
   donation whose message has `!sesdeğiştir <voice>`, or one `!sesdeğiştir` after subscribing or gifting. A switch holds 5 minutes
@@ -228,9 +233,12 @@ there at a time (a Discord rule).
   obeyed.
 - **Moderation:** text channels follow the Kick rules and banned words, with the same strikes and mod log. Admins and
   mods are never touched.
-- **Voice:** CamelBot joins and leaves on order or from the panel, answers out loud in its own voice (ElevenLabs) and
-  hears each person separately, by Discord user id. Speech becomes text with Groq's Whisper (a Groq key on the Discord
-  screen; free plan) or, without one, the Gemini backup key. It leaves after 3 minutes alone.
+- **Voice:** CamelBot joins and leaves on order or from the panel, answers out loud and hears each person
+  separately, by Discord user id. Speech becomes text with Groq's Whisper (a Groq key on the Discord screen; free
+  plan) or, without one, the Gemini backup key. It leaves after 3 minutes alone. It speaks with the free voice on the
+  PC (Piper, downloaded from Settings → Voice; Turkish Fahrettin or Fettah, English Norman or John), so talk costs
+  nothing; Settings → Voice → Discord talk can switch it to CamelBot's ElevenLabs voice (counted against the monthly
+  limit, the free voice taking over past it).
 - **Soundboard:** the server's sounds and Discord's default ones, by name.
 - **Live message:** a post when the stream starts (channel, @here / @everyone / a role / nobody, your own text or
   CamelBot's), with a test button.

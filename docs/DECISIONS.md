@@ -2161,3 +2161,32 @@ token but we kinda need to make sure that our bot can do most of these stuff as 
 - Released in 0.3.15 (19 Dec 2026, Windows and Linux; owner: "Yes, release it"), installed on his PC; CamelBot's old
   button post in become-a-tester replaced by the new one. The first live release post came with it: StreamCamels
   v0.3.15 in devlog.
+
+## 2026-12-20: ElevenLabs only for what viewers pay for, with a monthly limit; a free voice for Discord talk
+
+- Owner: "when the bot speaks, for everything does it like consume elevenlabs tokens ? if so we need to change that",
+  then "do the flash model and the monthly limit we can't just like spend a lot of money via using elevenlabs ( it can
+  like work on the users's requests, via donation, channel points etc. but not from my like speaking, etc. stuff."
+- What used ElevenLabs before: every line CamelBot said in Discord voice (the biggest share), channel-point and
+  donation read-aloud, the voice-change line, and the King's own presses on the Bot Voice screen. Kick and Discord text
+  never did.
+- The model: Flash v2.5 by default (ElevenLabs' price page, 20 Dec 2026: Flash, Turbo and v3 Conversational cost 0.5
+  credits per character through the API, Multilingual v2, v3 and v4 cost 1; Flash speaks Turkish and is the fastest).
+  Migration 21 moves installs that kept the old default (Multilingual v2); the picker in Settings → Voice already
+  existed and now lists Flash first.
+- The monthly limit (owner: "30,000 a month"): Settings → Voice → ElevenLabs a month, in characters per calendar month
+  (kv `tts_chars:YYYY-MM`). What CamelBot reads aloud on its own stops past it: channel points go back, a donation's
+  read-aloud fails with Retry, and the Activity log says so once a month. The King's own presses (voice samples, Try
+  a line) are counted but never stopped. 0 = never.
+- Discord talk (owner: "Free voice on the PC"): Piper (rhasspy/piper, MIT), downloaded on the King's press from its
+  GitHub release 2023.11.14-2 (the last one with Windows and Linux programs; the project moved to the Python-only
+  OHF-Voice/piper1-gpl in October 2025) with voices from rhasspy/piper-voices on Hugging Face: Turkish Fahrettin and
+  Fettah (CC0, revision v1.0.0), English Norman and John (public domain, pinned revision c6f97394). Each file is
+  checked against a pinned SHA-256 before use. About 1 to 3 seconds a line on this PC. Settings → Voice → Discord
+  talk can switch to ElevenLabs (then counted against the limit, with the free voice taking over past it).
+- Rejected: Microsoft Edge's read-aloud voices (better Turkish, but an unofficial service Microsoft can block);
+  writing the answer in chat instead of speaking (owner picked the free voice); Kokoro (no Turkish); Piper's newer
+  retrained voices (they need Piper 1.5, which has no Windows program); dfki (Turkish, but non-commercial licence);
+  Ryan and Alan (non-commercial or all rights reserved).
+- Not changed: the voice-change line still uses ElevenLabs, since hearing the new voice is the point (counted against
+  the limit, and it can be turned off).

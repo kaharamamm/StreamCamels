@@ -554,6 +554,16 @@ const MIGRATIONS: Migration[] = [
       ALTER TABLE custom_commands ADD COLUMN cooldown INTEGER NOT NULL DEFAULT 5;
     `,
   },
+  {
+    version: 21,
+    name: "speech-flash",
+    sql: `
+      -- ElevenLabs Flash v2.5 costs half as much per character as Multilingual v2 (owner, 20 Dec 2026): an install that
+      -- kept the old default moves to Flash; one that picked a model keeps it.
+      UPDATE settings SET value = json_set(value, '$.tts.model', 'eleven_flash_v2_5')
+        WHERE key = 'rewards' AND json_valid(value) AND json_extract(value, '$.tts.model') = 'eleven_multilingual_v2';
+    `,
+  },
 ];
 
 export function openDatabase(file: string): Database {

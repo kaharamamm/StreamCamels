@@ -38,7 +38,7 @@ owner's own character; ask him before reworking it for others).
   release notes on GitHub list what each version added. Check the newest with `gh release list --repo kaharamamm/StreamCamels`.
 - **Branch:** `main` only (no feature branches; see rules). Verify the tip with `git log -1` and
   `git ls-remote origin main` before reporting; never assume.
-- **Checks:** `npm run check` passes (TypeScript for server and panel, 44 test files, 454 tests on 19 Dec 2026).
+- **Checks:** `npm run check` passes (TypeScript for server and panel, 45 test files, 460 tests on 20 Dec 2026).
 - **In use:** the owner's PC runs the installed app with his Kick streamer and CamelBot accounts, OBS and Discord
   ("MCVC Games" server). The Linux build is tried by one tester (Nobara/Fedora, GitHub issue #1); the README marks it as
   a test build until he confirms it works.
@@ -51,6 +51,9 @@ owner's own character; ask him before reworking it for others).
   the same day: his own voice channel "👑・The Throne" and "👑・throne-chat" (own category under START HERE), the stream category renamed,
   members' server nicknames cleared. Then tester requests with Approve and Decline, the games-and-apps list with
   release posts, Kick clip posts, sub thanks and the server's own language (0.3.14).
+- **20 Dec 2026, on main, not released:** ElevenLabs only for what viewers pay for. Flash v2.5 by default, a monthly
+  ElevenLabs limit (Settings → Voice, 30,000 characters), and Discord talk with a free voice on the PC (Piper,
+  `src/voice/piper.ts`, downloaded on a button press with pinned checksums). See docs/DECISIONS.md (20 Dec 2026).
 - **Not yet tried live:** a real stream's thanks and recap, reward redemptions by a viewer, the bitrate script while
   live, shortcuts and design files in the app window (see the status table in docs/PLAN.md for each).
 
@@ -61,9 +64,11 @@ owner's own character; ask him before reworking it for others).
    Not tried yet: a new member's join screen, the live message on a real stream, `/link` giving Kick Sub, a real
    clip or sub thanks post (set up and checked by tests only). Tried live on 19 Dec 2026: a release post (StreamCamels
    v0.3.15 in devlog) and a tester request (the owner's own: dropdown form, Approve, role and welcome).
-2. The voice-order fixes of 0.3.12 (spoken yes, 3 minutes, short spoken question) are not yet tried by voice.
-3. Linux: wait for the tester's report on issue #1; fix on main; drop the README's test-build line after his OK.
-4. Open owner to-dos are in docs/PLAN.md ("Owner actions").
+2. ElevenLabs costs and the free voice (20 Dec 2026) wait for the owner's look at Settings → Voice, his pick of the
+   free voices, and a release; then download the free voice in his app and try CamelBot talking in Discord voice.
+3. The voice-order fixes of 0.3.12 (spoken yes, 3 minutes, short spoken question) are not yet tried by voice.
+4. Linux: wait for the tester's report on issue #1; fix on main; drop the README's test-build line after his OK.
+5. Open owner to-dos are in docs/PLAN.md ("Owner actions").
 
 ## How the code fits together
 

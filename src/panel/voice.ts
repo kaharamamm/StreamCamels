@@ -7,6 +7,9 @@ import type { SecretStore, SettingsStore } from "../settings/settings.js";
 import { foldTr } from "../core/text.js";
 import { sideFor, type VoiceBox, withSide } from "../voice/voices.js";
 import type { SampleStore } from "../voice/samples.js";
+import type { SpeechMeter } from "../voice/meter.js";
+import { FREE_VOICES, type FreeVoice } from "../voice/piper.js";
+import { wav } from "../discord/audio.js";
 
 export interface VoiceRoutesDeps {
   voices: VoiceBox;
@@ -18,7 +21,15 @@ export interface VoiceRoutesDeps {
   spoken: () => Array<{ at: number; who: string; text: string; voice: string; lang: "tr" | "en" }>;
   skipSpeech: () => void;
   samples: SampleStore;
+  meter: SpeechMeter;
+  freeVoice: FreeVoice;
 }
+
+/** What a free voice says when the King hears it (Settings → Voice). */
+const FREE_SAMPLE = {
+  tr: "Selam Kral! Discord'da seninle bedavaya konuşan sesim bu. Çağırdığın an buradayım.",
+  en: "Hello King! This is the voice I use to talk with you on Discord, for free. I'm here whenever you call.",
+};
 
 /** The Bot Voice screen: CamelBot's voice, the menu, designing voices, skipping speech. */
 export function registerVoice(app: FastifyInstance, d: VoiceRoutesDeps): void {
@@ -30,6 +41,10 @@ export function registerVoice(app: FastifyInstance, d: VoiceRoutesDeps): void {
     hasKey: d.speech.hasKey(),
     settings: d.settings.get().voice,
     samples: d.samples.list(),
+    /** ElevenLabs characters this month against the limit. */
+    meter: d.meter.report(),
+    /** The free voice on this PC (Piper). */
+    free: d.freeVoice.status(),
     /** Which saved voices (either side) have a sample to play (kept with them). */
     voiceAudio: Object.fromEntries(
       [d.settings.get().voice.defaultId, d.settings.get().voice.defaultEnId, ...d.settings.get().voice.menu.flatMap((m) => [m.voiceId, m.enVoiceId])]
@@ -44,6 +59,34 @@ export function registerVoice(app: FastifyInstance, d: VoiceRoutesDeps): void {
     const file = id.startsWith("voice-") ? d.samples.voiceFile(id.slice(6)) : d.samples.file(id);
     if (!file || !existsSync(file)) return reply.code(404).send();
     return reply.type("audio/mpeg").send(createReadStream(file));
+  });
+
+  /** The free voice's download state (the Voice settings poll it while it downloads). */
+  app.get("/api/voice/free", async () => ({ free: d.freeVoice.status(), meter: d.meter.report() }));
+
+  /** Downloads Piper and the voices asked for (default: the picked Turkish and English ones). Runs on in the background. */
+  app.post<{ Body: { voices?: unknown } }>("/api/voice/free/install", async (req, reply) => {
+    const picks = d.settings.get().voice.free;
+    const asked = Array.isArray(req.body?.voices) ? req.body.voices.map(String) : [picks.tr, picks.en];
+    const ids = asked.filter((id) => FREE_VOICES.some((v) => v.id === id));
+    if (!d.freeVoice.status().supported) return reply.code(409).send({ error: "The free voice has no program for this computer (Windows and Linux x64 only)." });
+    d.freeVoice.install(ids).then(
+      () => d.activity.add("system", `Free voice downloaded (${ids.join(", ") || "program"})`),
+      (err: Error) => d.activity.add("error", `Free voice download failed: ${err.message}`),
+    );
+    return { free: d.freeVoice.status() };
+  });
+
+  /** A free voice saying its sample line (WAV). */
+  app.get<{ Params: { id: string } }>("/api/voice/free/sample/:id", async (req, reply) => {
+    const v = FREE_VOICES.find((x) => x.id === req.params.id.replace(/\.wav$/, ""));
+    if (!v) return reply.code(404).send();
+    try {
+      const pcm = await d.freeVoice.sample(v.id, FREE_SAMPLE[v.lang]);
+      return reply.type("audio/wav").header("cache-control", "no-store").send(wav(pcm, 24_000));
+    } catch (err) {
+      return reply.code(409).send({ error: (err as Error).message });
+    }
   });
 
   app.post<{ Body: { name?: string } }>("/api/voice/switch", async (req, reply) => {
@@ -155,7 +198,7 @@ export function registerVoice(app: FastifyInstance, d: VoiceRoutesDeps): void {
     if (text.length < 2) return reply.code(400).send({ error: "Write a line to hear." });
     const side = sideFor(voice, text);
     try {
-      const file = await d.speech.speak(text.slice(0, 300), side.voiceId, d.settings.get().rewards.tts.model);
+      const file = await d.speech.speak(text.slice(0, 300), side.voiceId, d.settings.get().rewards.tts.model, "king");
       return { url: `/overlay-tts/${file}`, lang: side.lang };
     } catch (err) {
       return reply.code(409).send({ error: (err as Error).message });

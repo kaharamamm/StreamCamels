@@ -650,7 +650,7 @@ export const TR: Readonly<Record<LineKey, Line>> = {
   "king.discord.sound": "{address}, {name} adında bir ses panosu sesi yok.",
   "king.discord.notInVoice": "{address}, {name} bir ses kanalında değil.",
   "king.discord.noVoice": "{address}, ne ben ne de siz bir ses kanalındasınız.",
-  "king.discord.noSpeech": "{address}, Discord için henüz bir sesim yok (Bot Voice ekranı).",
+  "king.discord.noSpeech": "{address}, Discord için henüz bir sesim yok: Settings → Voice'tan ücretsiz sesi indir.",
   "king.discord.unclear": "{address}, bunun için biraz daha açar mısınız: {what}.",
   "king.discord.failed": "{address}, Discord \"{what}\" isteğini reddetti: {why}",
   "king.describe.discordKick": "{name} Discord'dan atılacak",

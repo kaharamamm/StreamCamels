@@ -20,7 +20,7 @@ React panel it serves.
 | Live updates | Server-sent events (panel), ws 8 WebSockets (overlays) | OBS's browser allows 6 connections per address; WebSockets don't count, so any number of overlays connect |
 | Kick | Official API: OAuth 2.1 (PKCE) and RSA-signed webhooks | Webhooks reach the PC through Tailscale Funnel |
 | AI | Anthropic SDK (Claude Opus 5.5 by default), Gemini as a free backup | Prompt caching; per-day budget |
-| Voice | ElevenLabs; Groq Whisper for Discord listening | |
+| Voice | ElevenLabs (Flash v2.5 by default) for read-aloud on stream; Piper 2023.11.14-2 (MIT, downloaded on request, pinned SHA-256) for Discord talk; Groq Whisper for Discord listening | ElevenLabs only for what viewers pay for, under a monthly character limit; Piper runs on the PC for free (DECISIONS 20 Dec 2026) |
 | Discord | discord.js 14, @discordjs/voice | |
 | OBS | obs-websocket-js 5 (OBS's built-in WebSocket) | |
 | kick.com mod tools | Playwright Chromium | For what the official API lacks (see FEATURES.md) |
@@ -173,6 +173,8 @@ src/
   i18n/               chat lines (en.ts, tr.ts written by hand), AI translation and the King's own wording
   moderation/         banned-phrase matching, link/spam detection, escalating timeouts, mod log
   discord/            the Discord bot: orders, moderation, voice (speak, listen), speech to text, account links
+  voice/              CamelBot's voices and the menu, voice samples, the monthly ElevenLabs meter (meter.ts), the
+                      free Piper voice (piper.ts); ElevenLabs calls are in rewards/speech.ts
   plugins/            core, fun, info, custom commands, timers, polls, giveaways, mod tools
   util/secretBox.ts   AES-256-GCM for tokens at rest
 scripts/discord-server/  a whole Discord server as one plan of CamelBot's orders, run without the AI

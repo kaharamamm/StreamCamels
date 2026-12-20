@@ -266,7 +266,8 @@ export const settingsSchema = z.object({
           ...rewardLook,
           enabled: z.boolean().default(false),
           cost: rewardCost.default(500),
-          model: z.string().trim().min(1).default("eleven_multilingual_v2"),
+          /** The ElevenLabs model for everything CamelBot says (Settings → Voice). Flash costs half as much per character (owner, 20 Dec 2026). */
+          model: z.string().trim().min(1).default("eleven_flash_v2_5"),
           maxChars: z.number().int().min(20).max(500).default(200),
         })
         .prefault({}),
@@ -342,6 +343,16 @@ export const settingsSchema = z.object({
       /** A new sub or gifted subs give that person one switch with !sesdeğiştir, for a few minutes. */
       subsGrant: z.boolean().default(true),
       subGrantMinutes: z.number().int().min(1).max(60).default(5),
+      /**
+       * ElevenLabs characters CamelBot may use a month for what it reads aloud on its own (channel-point and donation
+       * read-aloud, voice-change lines, Discord talk when it uses ElevenLabs). Past it they stop until the next month
+       * (points and donations go back as failed). 0 = never (owner, 20 Dec 2026: "we can't just spend a lot").
+       */
+      monthlyChars: z.number().int().min(0).max(10_000_000).default(30_000),
+      /** Talk in Discord voice: the free voice on this PC (owner, 20 Dec 2026) or CamelBot's ElevenLabs voice. */
+      discordVoice: z.enum(["free", "elevenlabs"]).default("free"),
+      /** The free voice (Piper, on this PC) for each language: its id in src/voice/piper.ts. */
+      free: z.object({ tr: z.string().default("fahrettin"), en: z.string().default("norman") }).prefault({}),
     })
     .prefault({}),
   /**

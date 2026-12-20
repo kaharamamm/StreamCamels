@@ -29,6 +29,9 @@ import { Rewards } from "./rewards/rewards.js";
 import { Speech } from "./rewards/speech.js";
 import { sideFor, type VoiceChoice, VoiceBox } from "./voice/voices.js";
 import { SampleStore } from "./voice/samples.js";
+import { SpeechLimitError, SpeechMeter } from "./voice/meter.js";
+import { FreeVoice } from "./voice/piper.js";
+import { spokenLanguage } from "./voice/language.js";
 import { BynoGame } from "./donations/bynogame.js";
 import { Donations } from "./donations/donations.js";
 import { Rates } from "./donations/rates.js";
@@ -248,6 +251,10 @@ export class CamelBot {
   readonly stt: SpeechToText;
   /** Voice samples made on the Bot Voice screen, kept until one is kept or discarded. */
   readonly voiceSamples: SampleStore;
+  /** ElevenLabs characters used this month, against the monthly limit (Settings → Voice). */
+  readonly speechMeter: SpeechMeter;
+  /** The free voice on this PC (Piper) for Discord talk. */
+  readonly freeVoice: FreeVoice;
   /** The last messages read aloud (panel: Bot Voice screen). */
   readonly spoken: Array<{ at: number; who: string; text: string; voice: string; lang: "tr" | "en" }> = [];
   /** Where read-aloud clips are kept (a temp folder when the data lives only in memory, as in tests). */
@@ -520,7 +527,14 @@ export class CamelBot {
     this.playlists = new Playlists({ db: this.db, yt: youtube, activity: this.activity, now: this.now });
     this.songs.background = this.playlists;
     this.ttsDir = config.dataDir === ":memory:" ? join(tmpdir(), `camelbot-tts-${process.pid}`) : join(config.dataDir, "tts");
-    this.speech = new Speech({ apiKey: () => this.secrets.get("elevenLabsApiKey"), fetchImpl, dir: this.ttsDir, log: this.log, now: this.now });
+    this.speechMeter = new SpeechMeter({
+      db: this.db,
+      limit: () => this.settings.get().voice.monthlyChars,
+      now: this.now,
+      onLimit: (e) => this.activity.add("error", `${e.message}. CamelBot reads nothing aloud with ElevenLabs until next month or a higher limit; Discord talk uses the free voice.`),
+    });
+    this.speech = new Speech({ apiKey: () => this.secrets.get("elevenLabsApiKey"), fetchImpl, dir: this.ttsDir, log: this.log, now: this.now, meter: this.speechMeter });
+    this.freeVoice = new FreeVoice({ dir: config.dataDir === ":memory:" ? join(tmpdir(), `camelbot-piper-${process.pid}`) : join(config.dataDir, "piper"), fetchImpl, log: this.log });
     this.voiceSamples = new SampleStore({ db: this.db, dir: join(this.ttsDir, "..", config.dataDir === ":memory:" ? `camelbot-samples-${process.pid}` : "voice-samples"), now: this.now });
     this.voices = new VoiceBox({
       db: this.db,
@@ -977,6 +991,8 @@ export class CamelBot {
       spoken: () => this.spoken,
       skipSpeech: () => this.skipSpeech(),
       voiceSamples: this.voiceSamples,
+      speechMeter: this.speechMeter,
+      freeVoice: this.freeVoice,
       settings: this.settings,
       secrets: this.secrets,
       activity: this.activity,
@@ -1657,11 +1673,25 @@ export class CamelBot {
   }
 
   /** Stops what CamelBot is saying on stream and goes on with the next message (the King's "!stop tts"). */
-  /** CamelBot's own voice saying a line, as PCM for Discord; null without a voice or ElevenLabs key. */
+  /**
+   * CamelBot saying a line in Discord voice, as 24 kHz PCM: the free voice on this PC (owner, 20 Dec 2026: talk must
+   * not cost ElevenLabs credits), or its ElevenLabs voice when Settings → Voice says so (the free voice takes over past
+   * the monthly limit). null when neither can speak (it writes the line instead).
+   */
   private async discordSpeech(text: string): Promise<Buffer | null> {
-    const voice = this.voices.speakingVoice(text);
-    if (!voice?.voiceId || !this.speech.hasKey()) return null;
-    return this.speech.pcm(text, voice.voiceId, this.settings.get().rewards.tts.model);
+    const v = this.settings.get().voice;
+    if (v.discordVoice === "elevenlabs") {
+      const voice = this.voices.speakingVoice(text);
+      if (voice?.voiceId && this.speech.hasKey()) {
+        try {
+          return await this.speech.pcm(text, voice.voiceId, this.settings.get().rewards.tts.model);
+        } catch (err) {
+          if (!(err instanceof SpeechLimitError)) throw err;
+        }
+      }
+    }
+    if (!this.freeVoice.ready("tr") && !this.freeVoice.ready("en")) return null;
+    return this.freeVoice.pcm(text, spokenLanguage(text), v.free);
   }
 
   skipSpeech(): void {

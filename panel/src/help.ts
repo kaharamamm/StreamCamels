@@ -595,7 +595,30 @@ export const FIELD_HELP: Record<string, HelpEntry> = {
   },
   "Speech model": {
     title: "Speech model",
-    body: ["ElevenLabs' model. Multilingual v2 sounds best in Turkish; Flash v2.5 is faster and uses fewer credits."],
+    body: ["ElevenLabs' model for everything CamelBot says with its ElevenLabs voice. Flash v2.5 (the default) costs half the credits per character and answers fastest; Multilingual v2 costs full price and reads Turkish, numbers and dates a little better."],
+  },
+  "ElevenLabs a month": {
+    title: "ElevenLabs a month",
+    body: [
+      "How many characters CamelBot may send to ElevenLabs in a calendar month for what it reads aloud on its own: the read-aloud channel-point reward, donation read-aloud, the line a new voice says when someone switches it, and Discord talk when it uses ElevenLabs. Each character costs half a credit on Flash, one on Multilingual.",
+      "Past the limit those stop until the 1st of next month: the channel points and the donation's read-aloud go back as failed (Retry on the Donations screen once you raise it), and the Activity log says so once. What you press yourself on the Bot Voice screen (samples, Try a line) is counted but never stopped. 0 = CamelBot never uses ElevenLabs on its own.",
+    ],
+  },
+  "Discord talk": {
+    title: "Discord talk",
+    body: ["How CamelBot answers when someone talks to it in a Discord voice channel, and what it says when you tell it to say something there. Free voice: the voice on this PC, which costs nothing. ElevenLabs: its own designed voice, counted against the monthly limit; past the limit the free voice answers. With neither ready it writes the answer in the channel's chat."],
+  },
+  "Free voice": {
+    title: "Free voice",
+    body: ["Piper, a free open-source voice that runs on this PC (Windows and Linux). Download fetches the program and one Turkish and one English voice from their official pages, about 150 MB, checked before use. Nothing is sent anywhere when it speaks."],
+  },
+  "Free voice, Turkish": {
+    title: "Free voice, Turkish",
+    body: ["The free voice for Turkish lines (CamelBot picks the language of each line). Hear it plays a sample on this PC. A voice not downloaded yet has its own Download. All voices here are free for any use."],
+  },
+  "Free voice, English": {
+    title: "Free voice, English",
+    body: ["The free voice for English lines. Hear it plays a sample on this PC. A voice not downloaded yet has its own Download. All voices here are free for any use."],
   },
   "Longest message read aloud": {
     title: "Longest message read aloud",
@@ -727,7 +750,7 @@ export const PANEL_HELP: Record<string, HelpEntry> = {
       "Join puts CamelBot in a voice channel (where you are, or the one you pick); you can also tell it from anywhere: “camelbot come to my channel”. When it joins it writes in the channel's chat that it listens (once an hour per channel).",
       "When you move to another voice channel it follows you, if it was with you. Tell it “camelbot stay here” before you move and it stays; sending it somewhere or Join makes it follow you again. It never follows you into the AFK channel or a stage.",
       "Your Discord moderators (people who can manage messages or time members out) can call it to their own voice channel, send it to another one or send it away: “camelbot come to my channel”. That is all they can order; everything else stays yours.",
-      "It hears each person separately. Whoever says its name gets an answer out loud in CamelBot's voice (Bot Voice screen); you can go on without the name for a few seconds after it answers. Your spoken orders run like typed ones, and the ones that need your yes wait for “yes” said or typed anywhere.",
+      "It hears each person separately. Whoever says its name gets an answer out loud, in the free voice on this PC (Settings → Voice → Discord talk; or its ElevenLabs voice if you pick that); you can go on without the name for a few seconds after it answers. Your spoken orders run like typed ones, and the ones that need your yes wait for “yes” said or typed anywhere.",
       "Speech becomes text with Groq (fast, free plan) or, without a Groq key, with your Gemini key. No audio is kept. Only you limits it to your voice and saves speech-to-text use. It leaves a channel it has been alone in for a few minutes.",
       "A spoken yes counts with its name and a few more words (“CamelBot, evet onaylıyorum”); you have 3 minutes. In voice it only says how many changes wait and writes the list in the channel's chat. Talking to it while it speaks stops it.",
       "Discord lets an account be in one voice channel per server, so CamelBot is in one at a time; joining another moves it there. Picking another server makes it leave voice on the old one.",
@@ -1336,5 +1359,5 @@ export const TROUBLE: Array<[string, string]> = [
   ["Dota is not detected", "Settings → Dota: Connect Dota and Add the launch option, then restart Dota."],
   ["A donation shows or sounds twice", "BynoGame's own alert is still in OBS next to CamelBot's: Donations → Donation alert → Hide it in OBS (or Turn it off, when it is hidden but still running)."],
   ["Donations are not thanked", "Donations → Platforms: the platform must say Connected (BynoGame: Read from OBS), and Settings → Thanks and recap → Donations must be on."],
-  ["CamelBot does not speak", "It needs its own voice (Bot Voice screen), the ElevenLabs key, and the alerts page in OBS."],
+  ["CamelBot does not speak", "On stream it needs its own voice (Bot Voice screen), the ElevenLabs key, the alerts page in OBS, and room in Settings → Voice → ElevenLabs a month. In Discord voice it needs the free voice downloaded (Settings → Voice)."],
 ];

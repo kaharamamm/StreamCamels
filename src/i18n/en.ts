@@ -656,7 +656,7 @@ export const EN = {
   "king.discord.sound": "{address}, there is no soundboard sound called {name}.",
   "king.discord.notInVoice": "{address}, {name} is not in a voice channel.",
   "king.discord.noVoice": "{address}, I'm not in a voice channel, and neither are you.",
-  "king.discord.noSpeech": "{address}, I have no voice for Discord yet (Bot Voice screen).",
+  "king.discord.noSpeech": "{address}, I have no voice for Discord yet: download the free voice in Settings → Voice.",
   "king.discord.unclear": "{address}, tell me a bit more for that: {what}.",
   "king.discord.failed": "{address}, Discord refused \"{what}\": {why}",
   "king.describe.discordKick": "{name} gets kicked from Discord",

@@ -274,6 +274,12 @@ export interface Settings {
     announce: boolean;
     subsGrant: boolean;
     subGrantMinutes: number;
+    /** ElevenLabs characters a month for what CamelBot reads aloud on its own (0 = never). */
+    monthlyChars: number;
+    /** Discord talk: the free voice on this PC or ElevenLabs. */
+    discordVoice: "free" | "elevenlabs";
+    /** The free voice picked for each language. */
+    free: { tr: string; en: string };
   };
   overlays: {
     alertSeconds: number;

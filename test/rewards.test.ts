@@ -158,7 +158,7 @@ describe("channel-point rewards run by CamelBot", () => {
     await vi.waitFor(() => expect(decided("accept")).toContain("t1"));
     const tts = fake.callsTo("POST", "https://api.elevenlabs.io/v1/text-to-speech/voice-1")[0]!;
     expect(tts.headers.get("xi-api-key")).toBe("test-key");
-    expect(JSON.parse(tts.body)).toEqual({ text: "selam Kral, maç nasıl?", model_id: "eleven_multilingual_v2" });
+    expect(JSON.parse(tts.body)).toEqual({ text: "selam Kral, maç nasıl?", model_id: "eleven_flash_v2_5" });
     expect(sent).toContainEqual(["tts", expect.objectContaining({ who: "ali", text: "selam Kral, maç nasıl?", url: expect.stringMatching(/^\/overlay-tts\/tts-\d+\.mp3$/) })]);
 
     bot.moderator.addTerm("yasakkelime", "slur", "test");
@@ -170,6 +170,29 @@ describe("channel-point rewards run by CamelBot", () => {
     fake.on("POST", `${API}/channels/rewards/redemptions/reject`, () => json({ data: [{ id: "t3", reason: "ALREADY_ACCEPTED" }] }));
     await redeem(bot.rewards.kickId("tts")!, "t3", "bu da yasakkelime", "can");
     await vi.waitFor(() => expect(posts().at(-1)).toBe("@can bu mesajı yayında okuyamam. Puanını geri vermeyi denedim ama Kick şu an izin vermedi; yayıncı halledecek."));
+  });
+
+  it("stops reading aloud at the monthly ElevenLabs limit and gives the points back", async () => {
+    const { bot, fake, decided, redeem } = harness();
+    bot.secrets.set("elevenLabsApiKey", "test-key");
+    bot.settings.update("voice", { defaultId: "voice-1", defaultName: "Deve", monthlyChars: 30 });
+    bot.settings.update("rewards", { tts: { ...bot.settings.get().rewards.tts, enabled: true } });
+    await bot.rewards.sync();
+    bot.sounds.playerEvent({ event: "ready" });
+    await redeem(bot.rewards.kickId("tts")!, "m1", "selam Kral, maç nasıl?");
+    await vi.waitFor(() => expect(decided("accept")).toContain("m1"));
+    expect(bot.speechMeter.report()).toMatchObject({ used: 22, limit: 30 });
+    // 22 + 15 would pass 30: ElevenLabs is not asked, the points go back, the King is told once.
+    await redeem(bot.rewards.kickId("tts")!, "m2", "bir tane daha!!");
+    await vi.waitFor(() => expect(decided("reject")).toContain("m2"));
+    expect(fake.callsTo("POST", "https://api.elevenlabs.io/v1/text-to-speech/voice-1")).toHaveLength(1);
+    await redeem(bot.rewards.kickId("tts")!, "m3", "ve bir tane daha");
+    await vi.waitFor(() => expect(decided("reject")).toContain("m3"));
+    expect(bot.activity.list({ limit: 50 }).filter((a) => a.text.includes("monthly limit reached"))).toHaveLength(1);
+    // A higher limit lets it speak again.
+    bot.settings.update("voice", { monthlyChars: 1000 });
+    await redeem(bot.rewards.kickId("tts")!, "m4", "tekrar konuşuyor");
+    await vi.waitFor(() => expect(decided("accept")).toContain("m4"));
   });
 });
 
