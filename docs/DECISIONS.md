@@ -2190,3 +2190,5 @@ token but we kinda need to make sure that our bot can do most of these stuff as 
   Ryan and Alan (non-commercial or all rights reserved).
 - Not changed: the voice-change line still uses ElevenLabs, since hearing the new voice is the point (counted against
   the limit, and it can be turned off).
+- Released in 0.3.16 (20 Dec 2026, Windows and Linux; owner: "Looks good, release"), installed on his PC (his app was
+  closed at the time and was left closed).

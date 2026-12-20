@@ -34,7 +34,7 @@ owner's own character; ask him before reworking it for others).
 
 ## Current state (19 December 2026)
 
-- **Latest release:** v0.3.15 (Windows installer, and the Linux AppImage, .deb and .rpm from the same commit). The
+- **Latest release:** v0.3.16 (Windows installer, and the Linux AppImage, .deb and .rpm from the same commit). The
   release notes on GitHub list what each version added. Check the newest with `gh release list --repo kaharamamm/StreamCamels`.
 - **Branch:** `main` only (no feature branches; see rules). Verify the tip with `git log -1` and
   `git ls-remote origin main` before reporting; never assume.
@@ -51,7 +51,7 @@ owner's own character; ask him before reworking it for others).
   the same day: his own voice channel "👑・The Throne" and "👑・throne-chat" (own category under START HERE), the stream category renamed,
   members' server nicknames cleared. Then tester requests with Approve and Decline, the games-and-apps list with
   release posts, Kick clip posts, sub thanks and the server's own language (0.3.14).
-- **20 Dec 2026, on main, not released:** ElevenLabs only for what viewers pay for. Flash v2.5 by default, a monthly
+- **20 Dec 2026, released in 0.3.16:** ElevenLabs only for what viewers pay for. Flash v2.5 by default, a monthly
   ElevenLabs limit (Settings → Voice, 30,000 characters), and Discord talk with a free voice on the PC (Piper,
   `src/voice/piper.ts`, downloaded on a button press with pinned checksums). See docs/DECISIONS.md (20 Dec 2026).
 - **Not yet tried live:** a real stream's thanks and recap, reward redemptions by a viewer, the bitrate script while
@@ -64,8 +64,8 @@ owner's own character; ask him before reworking it for others).
    Not tried yet: a new member's join screen, the live message on a real stream, `/link` giving Kick Sub, a real
    clip or sub thanks post (set up and checked by tests only). Tried live on 19 Dec 2026: a release post (StreamCamels
    v0.3.15 in devlog) and a tester request (the owner's own: dropdown form, Approve, role and welcome).
-2. ElevenLabs costs and the free voice (20 Dec 2026) wait for the owner's look at Settings → Voice, his pick of the
-   free voices, and a release; then download the free voice in his app and try CamelBot talking in Discord voice.
+2. ElevenLabs costs and the free voice (0.3.16): download the free voice in the owner's app (Settings → Voice), let him
+   pick the voices, and try CamelBot talking in Discord voice with it; the monthly limit is untried on a real stream.
 3. The voice-order fixes of 0.3.12 (spoken yes, 3 minutes, short spoken question) are not yet tried by voice.
 4. Linux: wait for the tester's report on issue #1; fix on main; drop the README's test-build line after his OK.
 5. Open owner to-dos are in docs/PLAN.md ("Owner actions").
