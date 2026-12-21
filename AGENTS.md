@@ -54,7 +54,7 @@ owner's own character; ask him before reworking it for others).
 - **20 Dec 2026, released in 0.3.16:** ElevenLabs only for what viewers pay for. Flash v2.5 by default, a monthly
   ElevenLabs limit (Settings → Voice, 30,000 characters), and Discord talk with a free voice on the PC (Piper,
   `src/voice/piper.ts`, downloaded on a button press with pinned checksums). See docs/DECISIONS.md (20 Dec 2026).
-- **21 Dec 2026, released in 0.3.17** (the owner's PC still ran 0.3.16 when it came out)**:** nothing counts as done before it worked. Failed posts, roles, timeouts and chat lines
+- **21 Dec 2026, released in 0.3.17 and installed on the owner's PC:** nothing counts as done before it worked. Failed posts, roles, timeouts and chat lines
   are tried again or reported, and never doubled (`test/failedPosts.test.ts`, docs/DECISIONS.md 21 Dec 2026). New code
   that remembers "done" writes it after the work succeeded, or undoes it when the work fails.
 - **Not yet tried live:** a real stream's thanks and recap, reward redemptions by a viewer, the bitrate script while

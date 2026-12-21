@@ -2229,4 +2229,5 @@ token but we kinda need to make sure that our bot can do most of these stuff as 
   again, since a double line is worse than a missing one; a Kick event whose handling failed is not run again (it would
   thank, count or alert twice); a paid reward Kick does not confirm already waits on the Channel points screen, and a
   failed donation reward under Needs you with Retry; a Discord sub thanks that failed is only logged.
-- Released in 0.3.17 (21 Dec 2026, Windows and Linux). CamelBot announced it on the server by itself four minutes later.
+- Released in 0.3.17 (21 Dec 2026, Windows and Linux). CamelBot announced it on the server by itself four minutes later. Installed on
+  his PC the same day with the app's own updater (owner: "Update my app"); data and connections checked.
