@@ -34,7 +34,7 @@ owner's own character; ask him before reworking it for others).
 
 ## Current state (21 December 2026)
 
-- **Latest release:** v0.3.16 (Windows installer, and the Linux AppImage, .deb and .rpm from the same commit). The
+- **Latest release:** v0.3.17 (Windows installer, and the Linux AppImage, .deb and .rpm from the same commit). The
   release notes on GitHub list what each version added. Check the newest with `gh release list --repo kaharamamm/StreamCamels`.
 - **Branch:** `main` only (no feature branches; see rules). Verify the tip with `git log -1` and
   `git ls-remote origin main` before reporting; never assume.
@@ -54,7 +54,7 @@ owner's own character; ask him before reworking it for others).
 - **20 Dec 2026, released in 0.3.16:** ElevenLabs only for what viewers pay for. Flash v2.5 by default, a monthly
   ElevenLabs limit (Settings → Voice, 30,000 characters), and Discord talk with a free voice on the PC (Piper,
   `src/voice/piper.ts`, downloaded on a button press with pinned checksums). See docs/DECISIONS.md (20 Dec 2026).
-- **21 Dec 2026, for 0.3.17:** nothing counts as done before it worked. Failed posts, roles, timeouts and chat lines
+- **21 Dec 2026, released in 0.3.17** (the owner's PC still ran 0.3.16 when it came out)**:** nothing counts as done before it worked. Failed posts, roles, timeouts and chat lines
   are tried again or reported, and never doubled (`test/failedPosts.test.ts`, docs/DECISIONS.md 21 Dec 2026). New code
   that remembers "done" writes it after the work succeeded, or undoes it when the work fails.
 - **Not yet tried live:** a real stream's thanks and recap, reward redemptions by a viewer, the bitrate script while

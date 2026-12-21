@@ -2200,7 +2200,7 @@ token but we kinda need to make sure that our bot can do most of these stuff as 
   was never announced, with only a line in the log.
 - Owner: "Yes, fix it". Only releases whose post went through are remembered; a failed one is tried again on the next
   look (every 15 minutes), and the others are not posted twice.
-- Not released on its own; it goes out with the entry below.
+- Released in 0.3.17 with the entry below.
 
 ## 2026-12-21: Nothing counts as done before it worked
 
@@ -2229,3 +2229,4 @@ token but we kinda need to make sure that our bot can do most of these stuff as 
   again, since a double line is worse than a missing one; a Kick event whose handling failed is not run again (it would
   thank, count or alert twice); a paid reward Kick does not confirm already waits on the Channel points screen, and a
   failed donation reward under Needs you with Retry; a Discord sub thanks that failed is only logged.
+- Released in 0.3.17 (21 Dec 2026, Windows and Linux). CamelBot announced it on the server by itself four minutes later.
