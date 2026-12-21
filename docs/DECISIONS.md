@@ -2192,3 +2192,12 @@ token but we kinda need to make sure that our bot can do most of these stuff as 
   the limit, and it can be turned off).
 - Released in 0.3.16 (20 Dec 2026, Windows and Linux; owner: "Looks good, release"), installed on his PC (his app was
   closed at the time and was left closed).
+
+## 2026-12-21: A release post that failed is tried again
+
+- Found while checking why Lore-Forge v1.3.1 was not on the server yet (nothing was wrong: CamelBot had looked a minute
+  before the release and posted it on its next look). A release whose post failed was still remembered as posted, so it
+  was never announced, with only a line in the log.
+- Owner: "Yes, fix it". Only releases whose post went through are remembered; a failed one is tried again on the next
+  look (every 15 minutes), and the others are not posted twice.
+- Not released yet (in main after 0.3.16).

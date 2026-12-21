@@ -782,7 +782,7 @@ export const PANEL_HELP: Record<string, HelpEntry> = {
     body: [
       "Your studio's games and apps, kept in one list. Save and sync makes a post for each new one in the games or apps forum, and a tag in every forum you picked (test builds, tester bugs), so a new product needs no hand work on Discord.",
       "CamelBot keeps the text of its own posts up to date when you change it. Taking a product off the list does not delete its post.",
-      "Post new releases: when a product has a public GitHub repo, each new release there is posted in the releases channel with its notes. A pre-release counts as a test build and goes to the test builds forum, tagged with its product. Releases already there when CamelBot first reads a repo are never posted, so add the repo before its first release. Private repos can't be read.",
+      "Post new releases: when a product has a public GitHub repo, each new release there is posted in the releases channel with its notes. A pre-release counts as a test build and goes to the test builds forum, tagged with its product. A post that fails is tried again on the next look, 15 minutes later. Releases already there when CamelBot first reads a repo are never posted, so add the repo before its first release. Private repos can't be read.",
     ],
   },
   discordAuto: {

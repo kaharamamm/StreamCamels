@@ -32,13 +32,13 @@ owner's own character; ask him before reworking it for others).
 | [scripts/discord-server/README.md](scripts/discord-server/README.md) | Building a whole Discord server with CamelBot without the AI |
 | `panel/src/help.ts` | The in-app Help: what users are told; must match the features |
 
-## Current state (19 December 2026)
+## Current state (21 December 2026)
 
 - **Latest release:** v0.3.16 (Windows installer, and the Linux AppImage, .deb and .rpm from the same commit). The
   release notes on GitHub list what each version added. Check the newest with `gh release list --repo kaharamamm/StreamCamels`.
 - **Branch:** `main` only (no feature branches; see rules). Verify the tip with `git log -1` and
   `git ls-remote origin main` before reporting; never assume.
-- **Checks:** `npm run check` passes (TypeScript for server and panel, 45 test files, 460 tests on 20 Dec 2026).
+- **Checks:** `npm run check` passes (TypeScript for server and panel, 45 test files, 461 tests on 21 Dec 2026).
 - **In use:** the owner's PC runs the installed app with his Kick streamer and CamelBot accounts, OBS and Discord
   ("MCVC Games" server). The Linux build is tried by one tester (Nobara/Fedora, GitHub issue #1); the README marks it as
   a test build until he confirms it works.
@@ -54,6 +54,8 @@ owner's own character; ask him before reworking it for others).
 - **20 Dec 2026, released in 0.3.16:** ElevenLabs only for what viewers pay for. Flash v2.5 by default, a monthly
   ElevenLabs limit (Settings → Voice, 30,000 characters), and Discord talk with a free voice on the PC (Piper,
   `src/voice/piper.ts`, downloaded on a button press with pinned checksums). See docs/DECISIONS.md (20 Dec 2026).
+- **21 Dec 2026, in main, not released:** a release post that failed is tried again on the next look
+  (`src/discord/feeds.ts`). The owner's installed app gets it with the next release.
 - **Not yet tried live:** a real stream's thanks and recap, reward redemptions by a viewer, the bitrate script while
   live, shortcuts and design files in the app window (see the status table in docs/PLAN.md for each).
 

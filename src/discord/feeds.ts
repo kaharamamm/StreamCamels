@@ -147,7 +147,10 @@ export class Feeds {
 
   // ── Releases ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-  /** New GitHub releases of the products' repos: a release in the releases channel, a pre-release as a test build. */
+  /**
+   * New GitHub releases of the products' repos: a release in the releases channel, a pre-release as a test build. One
+   * whose post failed is not remembered, so the next look tries it again.
+   */
   async checkReleases(): Promise<number> {
     const s = this.d.settings.get().discord.studio;
     const g = this.d.guild();
@@ -162,11 +165,17 @@ export class Feeds {
       const list = ((await res.json()) as Release[]).filter((r) => !r.draft);
       const key = `gh_seen:${p.repo.toLowerCase()}`;
       const before = this.seen(key);
+      const failed = new Set<number>();
       for (const r of unseen(list, before, (x) => x.id)) {
-        await this.postRelease(g, p, r).catch((err: Error) => this.d.log.warn({ err: err.message, repo: p.repo }, "Discord: release not posted"));
-        posted++;
+        try {
+          await this.postRelease(g, p, r);
+          posted++;
+        } catch (err) {
+          failed.add(r.id);
+          this.d.log.warn({ err: (err as Error).message, repo: p.repo, release: r.tag_name }, "Discord: release not posted, trying again on the next look");
+        }
       }
-      this.remember(key, [...(before ?? []), ...list.map((r) => r.id)].filter((x, i, a) => a.indexOf(x) === i));
+      this.remember(key, [...(before ?? []), ...list.map((r) => r.id).filter((id) => !failed.has(id))].filter((x, i, a) => a.indexOf(x) === i));
     }
     return posted;
   }

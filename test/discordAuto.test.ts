@@ -159,6 +159,30 @@ describe("The studio's products on the server", () => {
     expect(await h.feeds.checkReleases()).toBe(0);
   });
 
+  it("tries a release again on the next look when its post failed, and posts the others once", async () => {
+    const h = setup();
+    const products = [{ name: "Lore-Forge", kind: "app" as const, text: "", link: "", repo: "kaharamamm/Lore-Forge" }];
+    h.settings.update("discord", { language: "en", studio: { ...h.settings.get().discord.studio, products, releases: true, releasesChannelId: "10" } });
+    h.setReleases([release(1, "v1.3.0")]);
+    expect(await h.feeds.checkReleases()).toBe(0);
+
+    const devlog = h.chans[0] as { send: (body: never) => Promise<unknown> };
+    const send = devlog.send;
+    devlog.send = async (body: never) => {
+      if (JSON.stringify(body).includes("v1.3.1")) throw new Error("Discord is down");
+      return send(body);
+    };
+    h.setReleases([release(3, "v1.3.2"), release(2, "v1.3.1"), release(1, "v1.3.0")]);
+    expect(await h.feeds.checkReleases()).toBe(1);
+    expect(await h.feeds.checkReleases()).toBe(0);
+    expect(h.sent.map((s) => s.body.content)).toEqual(["**Lore-Forge v1.3.2** is out!"]);
+
+    devlog.send = send;
+    expect(await h.feeds.checkReleases()).toBe(1);
+    expect(await h.feeds.checkReleases()).toBe(0);
+    expect(h.sent.map((s) => s.body.content)).toEqual(["**Lore-Forge v1.3.2** is out!", "**Lore-Forge v1.3.1** is out!"]);
+  });
+
   it("does nothing while release posts are off", async () => {
     const h = setup();
     h.settings.update("discord", { studio: { ...h.settings.get().discord.studio, products: [{ name: "X", kind: "app", text: "", link: "", repo: "a/b" }], releasesChannelId: "10" } });
