@@ -347,6 +347,7 @@ export const TR: Readonly<Record<LineKey, Line>> = {
   "share.fail.full": "Onay bekleyen çok video var, biraz sonra dene.",
   "share.fail.error": "YouTube'a ulaşamadım, biraz sonra dene.",
   "share.notPlayed": "@{user} paylaştığın video bu sefer oynatılmadı; puanın iade edildi.",
+  "share.notPlayedNoPoints": "@{user} paylaştığın video bu sefer oynatılmadı. Puanını geri vermeyi denedim ama Kick şu an izin vermedi; yayıncı halledecek.",
 
   // Thanks for follows, subs, gifts, KICKs and donations ({names}: "@a, @b and @c", {n}: the amount)
   "thanks.anonymous": "Anonim",

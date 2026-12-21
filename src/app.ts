@@ -570,7 +570,11 @@ export class CamelBot {
       youtube,
       banned: (text) => this.moderator.hasBannedTerm(text),
       // Rejected: channel points go back; KICKs and donations stay thanked and are marked not played.
-      reject: (ref, detail) => (ref.startsWith("don:") ? this.donations.settle(Number(ref.slice(4)), false, detail, true) : void this.rewards.reject(ref)),
+      reject: async (ref, detail) => {
+        if (!ref.startsWith("don:")) return this.rewards.reject(ref);
+        this.donations.settle(Number(ref.slice(4)), false, detail, true);
+        return true;
+      },
       say: (t) => this.say(t, undefined, { tag: "reward" }),
       onChange: () => this.changes.emit("sounds"),
     });
@@ -1153,7 +1157,7 @@ export class CamelBot {
     this.statusMisses = 0;
     this.mark("live", at);
     this.activity.add("kick", `Stream went live · "${this.live.title}"${this.live.category ? ` · ${this.live.category}` : ""}`);
-    void this.discord.wentLive().catch((err: Error) => this.activity.add("error", `Discord live message not posted: ${err.message}`));
+    void this.discord.wentLive().catch((err: Error) => this.activity.add("error", `Discord live message not posted, trying again every minute for 15 minutes: ${err.message}`));
   }
 
   private streamStopped(): void {
@@ -1389,7 +1393,11 @@ export class CamelBot {
 
   /** Like say(); returns Kick's ids of the posted message parts. */
   async sayWithIds(text: string, replyToMessageId?: string, meta: SayMeta = {}): Promise<string[]> {
-    const ids = await this.chat.send(text, replyToMessageId ? { replyToMessageId } : {});
+    const ids = await this.chat.send(text, replyToMessageId ? { replyToMessageId } : {}).catch((err: Error) => {
+      // Many callers go on without the line; here the streamer still sees what chat did not (a winner, a thank-you).
+      this.activity.add("error", `Not posted in chat (${err.message.slice(0, 120)}): ${text.slice(0, 200)}`);
+      throw err;
+    });
     this.eventLink.sent();
     const name = this.settings.get().bot.name;
     this.recent.push({ at: this.now(), userId: this.services.botUserId() ?? -1, username: name, content: text, bot: true });

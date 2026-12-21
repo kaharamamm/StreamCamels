@@ -160,22 +160,21 @@ export class Moderator {
     const home = this.d.homeId();
     this.strike(uid, verdict);
 
-    try {
-      await this.d.api.deleteMessage(msg.message_id);
-      if (verdict.minutes > 0 && home) {
-        await this.d.api.banUser(home, uid, { minutes: verdict.minutes, reason: `CamelBot: ${verdict.kind}` });
-      }
-    } catch (err) {
-      this.d.log.error({ err, user: msg.sender.username, kind: verdict.kind }, "moderation action failed");
-    }
-    this.log(uid, msg.sender.username, verdict, msg.content);
-    const length = verdict.minutes >= 60 ? `${Math.round(verdict.minutes / 60)} h` : `${verdict.minutes} min`;
-    const action = verdict.minutes > 0 ? `deleted · ${length} timeout` : "deleted · warned";
-    this.d.chatLog?.mark(msg.message_id, { deleted: true, warn: true, tag: `${action} · ${WHY[verdict.kind]}` });
-    this.d.activity?.add("mod", `${msg.sender.username} · ${WHY[verdict.kind]} · ${action}`, {
+    // Each on its own: a message Kick would not delete (a mod was faster) does not save its writer from the timeout.
+    const worked = (run: Promise<unknown>) =>
+      run.then(
+        () => true,
+        (err: unknown) => (this.d.log.error({ err, user: msg.sender.username, kind: verdict.kind }, "moderation action failed"), false),
+      );
+    const deleted = await worked(this.d.api.deleteMessage(msg.message_id));
+    const timedOut = verdict.minutes > 0 && home !== undefined && (await worked(this.d.api.banUser(home, uid, { minutes: verdict.minutes, reason: `CamelBot: ${verdict.kind}` })));
+    const done = whatHappened(verdict, deleted, timedOut, "Kick");
+    this.log(uid, msg.sender.username, done.log, verdict.kind, msg.content);
+    this.d.chatLog?.mark(msg.message_id, { ...(deleted ? { deleted } : {}), warn: true, tag: `${done.shown} · ${WHY[verdict.kind]}` });
+    this.d.activity?.add("mod", `${msg.sender.username} · ${WHY[verdict.kind]} · ${done.shown}`, {
       Message: verdict.kind === "slur" || verdict.kind === "threat" ? "[hidden: matched a banned word]" : msg.content.slice(0, 300),
     });
-    await this.d.say(warning(msg.sender.username, verdict)).catch(() => undefined);
+    if (done.say) await this.d.say(warning(msg.sender.username, done.say)).catch(() => undefined);
     return true;
   }
 
@@ -191,11 +190,27 @@ export class Moderator {
     return row.n;
   }
 
-  private log(userId: number, username: string, v: NonNullable<ModVerdict>, content: string): void {
+  private log(userId: number, username: string, action: string, reason: string, content: string): void {
     this.d.db
       .prepare("INSERT INTO mod_log (at, user_id, username, action, reason, detail, by) VALUES (?, ?, ?, ?, ?, ?, 'auto')")
-      .run(this.now(), userId, username, v.minutes > 0 ? `timeout ${v.minutes}m` : "delete+warn", v.kind, content.slice(0, 300));
+      .run(this.now(), userId, username, action, reason, content.slice(0, 300));
   }
+}
+
+/**
+ * What really happened to an offence, for the mod log, the Activity list and the warning: a timeout that was refused is
+ * never logged or announced as one. `say` is the warning to give, or null when it would claim something untrue.
+ */
+export function whatHappened(v: NonNullable<ModVerdict>, deleted: boolean, timedOut: boolean, site: "Kick" | "Discord"): { log: string; shown: string; say: NonNullable<ModVerdict> | null } {
+  const length = v.minutes >= 60 ? `${Math.round(v.minutes / 60)} h` : `${v.minutes} min`;
+  const second = v.minutes === 0 ? "warned" : timedOut ? `${length} timeout` : `${length} timeout failed`;
+  const missed = v.minutes > 0 && !timedOut;
+  return {
+    log: timedOut ? `timeout ${v.minutes}m` : deleted ? "delete+warn" : "warn",
+    shown: `${deleted ? "deleted" : `not deleted (${site} refused)`} · ${second}`,
+    // The lines for slurs and threats name the timeout; the others also have one without it.
+    say: !missed ? v : v.kind === "slur" || v.kind === "threat" ? null : { ...v, minutes: 0 },
+  };
 }
 
 /** CamelBot's warning line for an offence, in the chat language. */

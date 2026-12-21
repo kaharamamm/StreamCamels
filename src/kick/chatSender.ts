@@ -1,5 +1,5 @@
 import type { Logger } from "../logger.js";
-import type { KickApi } from "./api.js";
+import { KickApiError, type KickApi } from "./api.js";
 import type { TokenStore } from "./tokens.js";
 
 export const MAX_CHAT_GRAPHEMES = 500;
@@ -38,6 +38,18 @@ export function splitChatMessage(text: string, maxGraphemes = MAX_CHAT_GRAPHEMES
     while (start < graphemes.length && graphemes[start] === " ") start++;
   }
   return chunks;
+}
+
+/** The waits before the second and third try of a line that did not reach Kick. */
+const RETRY_AFTER_MS = [2000, 8000];
+
+/** No connection was made, or Kick is not serving: only then is sending the line again safe (never twice in chat). */
+const NO_CONNECTION = new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "ENETUNREACH", "EHOSTUNREACH", "ENETDOWN", "UND_ERR_CONNECT_TIMEOUT"]);
+function neverArrived(err: unknown): boolean {
+  if (err instanceof KickApiError) return err.status === 503;
+  const cause = (err as { cause?: { code?: string; errors?: Array<{ code?: string }> } }).cause;
+  const code = cause?.code ?? cause?.errors?.[0]?.code;
+  return code !== undefined && NO_CONNECTION.has(code);
 }
 
 export interface SendOptions {
@@ -87,7 +99,7 @@ export class ChatSender {
         const mark = { text: part.trim(), at: this.now() };
         this.posting.push(mark);
         if (this.posting.length > 20) this.posting.shift();
-        const id = await this.post(part, i === 0 ? opts.replyToMessageId : undefined).finally(() => {
+        const id = await this.postAgain(part, i === 0 ? opts.replyToMessageId : undefined).finally(() => {
           this.posting = this.posting.filter((p) => p !== mark);
         });
         this.lastSentAt = this.now();
@@ -119,6 +131,20 @@ export class ChatSender {
     });
     if (!res.is_sent) throw new Error("Kick did not post the message.");
     return res.message_id;
+  }
+
+  /** Posts a line; one that certainly did not reach Kick is tried twice more (a winner or a thank-you must not vanish). */
+  private async postAgain(content: string, replyTo: string | undefined): Promise<string | undefined> {
+    for (const pause of RETRY_AFTER_MS) {
+      try {
+        return await this.post(content, replyTo);
+      } catch (err) {
+        if (!neverArrived(err)) throw err;
+        this.log.warn({ err: (err as Error).message, pause }, "chat line did not reach Kick, trying again");
+        await this.wait(pause);
+      }
+    }
+    return this.post(content, replyTo);
   }
 
   private async post(content: string, replyTo: string | undefined): Promise<string | undefined> {

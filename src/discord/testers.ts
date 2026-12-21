@@ -54,6 +54,9 @@ export function mayAnswer(member: { id: string; permissions: { has: (p: bigint) 
  * sends the person a kind direct message. No AI is used.
  */
 export class Testers {
+  /** Requests being answered right now, so two moderators pressing at once give one answer. */
+  private readonly answering = new Set<string>();
+
   constructor(private readonly d: TesterDeps) {}
 
   private line(key: LineKey, vars?: Vars): string {
@@ -196,12 +199,36 @@ export class Testers {
       await i.reply({ content: this.line("discord.tester.notAllowed"), flags: MessageFlags.Ephemeral });
       return;
     }
+    // Discord wants an answer within seconds; the message changes once the role is really given.
+    if (this.answering.has(id)) {
+      await i.deferUpdate();
+      return;
+    }
+    this.answering.add(id);
+    try {
+      await i.deferUpdate();
+      await this.settle(i, g, by, verdict, id);
+    } finally {
+      this.answering.delete(id);
+    }
+  }
+
+  private async settle(i: ButtonInteraction, g: Guild, by: GuildMember, verdict: "yes" | "no", id: string): Promise<void> {
     const s = this.d.settings.get().discord.testers;
     const who = g.members.cache.get(id) ?? (await g.members.fetch(id).catch(() => null));
+    if (who && verdict === "yes") {
+      try {
+        await who.roles.add(s.roleId, `CamelBot: tester request approved by ${by.displayName}`);
+      } catch (err) {
+        // The request stays open with its buttons: Approve works again once the cause is gone.
+        await i.followUp({ content: `Could not give the role: ${(err as Error).message}`, flags: MessageFlags.Ephemeral });
+        return;
+      }
+    }
     this.setPending(id, null);
     const note = this.line(verdict === "yes" ? "discord.tester.approved" : "discord.tester.declined", { by: by.displayName });
     const embed = i.message.embeds[0]?.toJSON();
-    await i.update({ embeds: embed ? [{ ...embed, color: verdict === "yes" ? 0x53fc18 : 0x6b6b6b, footer: { text: note } }] : [], content: i.message.content, components: [] });
+    await i.editReply({ embeds: embed ? [{ ...embed, color: verdict === "yes" ? 0x53fc18 : 0x6b6b6b, footer: { text: note } }] : [], content: i.message.content, components: [] }).catch((err: Error) => this.d.log.warn({ err: err.message }, "Discord: tester request not updated"));
     if (!who) {
       await i.followUp({ content: this.line("discord.tester.gone"), flags: MessageFlags.Ephemeral });
       return;
@@ -209,12 +236,6 @@ export class Testers {
     if (verdict === "no") {
       await who.send(this.line("discord.tester.declinedDm", { server: g.name })).catch(() => undefined);
       this.d.activity.add("system", `Discord: ${by.displayName} declined ${who.displayName}'s tester request`);
-      return;
-    }
-    try {
-      await who.roles.add(s.roleId, `CamelBot: tester request approved by ${by.displayName}`);
-    } catch (err) {
-      await i.followUp({ content: `Could not give the role: ${(err as Error).message}`, flags: MessageFlags.Ephemeral });
       return;
     }
     this.d.activity.add("system", `Discord: ${by.displayName} approved ${who.displayName} as a tester`);

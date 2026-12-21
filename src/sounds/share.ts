@@ -71,8 +71,8 @@ export class MediaShare {
       youtube: { info: (id: string) => Promise<VideoInfo | null> };
       /** True when the text contains a banned word (Moderation screen). */
       banned: (text: string) => boolean;
-      /** A paid share the King turned down: points back; KICKs and donations marked not played. */
-      reject: (ref: string, detail: string) => void;
+      /** A paid share the King turned down: points back (false when Kick refused); KICKs and donations marked not played. */
+      reject: (ref: string, detail: string) => Promise<boolean>;
       say: (text: string) => Promise<void>;
       onChange?: () => void;
     },
@@ -129,9 +129,14 @@ export class MediaShare {
     if (!row) throw new Error("It is no longer waiting.");
     const play = playOf(row);
     this.d.db.prepare("UPDATE sound_plays SET status = 'rejected', detail = 'you rejected it' WHERE id = ?").run(playId);
-    if (play.ref) this.d.reject(play.ref, "you rejected it: not played");
-    if (play.source === "points") void this.d.say(t("share.notPlayed", { user: play.username })).catch(() => undefined);
+    void this.giveBack(play).catch((err: Error) => this.d.log.warn({ err: err.message }, "rejected video: the viewer was not told"));
     this.d.activity.add("order", `Shared video from ${play.username} rejected (Videos screen)`);
     this.d.onChange?.();
+  }
+
+  /** The points go back first; the viewer hears what really happened to them. */
+  private async giveBack(play: SoundPlay): Promise<void> {
+    const back = play.ref ? await this.d.reject(play.ref, "you rejected it: not played") : true;
+    if (play.source === "points") await this.d.say(t(back ? "share.notPlayed" : "share.notPlayedNoPoints", { user: play.username }));
   }
 }

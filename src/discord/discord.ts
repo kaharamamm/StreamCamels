@@ -11,6 +11,7 @@ import {
   Partials,
   PermissionFlagsBits,
   REST,
+  RESTJSONErrorCodes,
   Routes,
   type Guild,
   type GuildBasedChannel,
@@ -35,7 +36,8 @@ import type { Database } from "../db/database.js";
 import { fill, ownerWords, t, tIn, type LineKey, type Vars } from "../i18n/i18n.js";
 import type { KickBadge } from "../kick/types.js";
 import type { Logger } from "../logger.js";
-import { warning, WHY, type Moderator } from "../moderation/moderator.js";
+import { kvGet, kvSet } from "../db/kv.js";
+import { warning, whatHappened, WHY, type Moderator } from "../moderation/moderator.js";
 import type { Settings, SettingsStore } from "../settings/settings.js";
 import { discordSeconds, discordToSpeech, loudness, monoToDiscord, wav } from "./audio.js";
 import { Feeds } from "./feeds.js";
@@ -84,6 +86,10 @@ const QUIET = 300;
 const ALONE_MS = 3 * 60_000;
 /** The "it listens" note is written in a voice channel's chat at most this often (it follows the King around). */
 const NOTE_MS = 60 * 60_000;
+/** A stream that began longer ago than this is no longer announced; also how far apart two live messages are. */
+const LIVE_NEWS_MS = 15 * 60_000;
+const LIVE_KEY = "discord_live_at";
+const TAKE_BACK_KEY = "discord_role_take_back";
 const REASON = "CamelBot: the King's order";
 const SOUNDS_MS = 30 * 60_000;
 const KING_WORDS = new Set(["me", "myself", "i", "ben", "bana", "beni", "benim", "kendim", "kral", "kralim", "king", "the king", "boss", "the boss"]);
@@ -282,6 +288,8 @@ export class DiscordBot {
   private pendingLive: number | null = null;
   /** Releases and clips are checked on this timer (clips every 5 minutes, releases every 15). */
   private feedTimer: NodeJS.Timeout | null = null;
+  /** The next try of a live message that failed. */
+  private liveTimer: NodeJS.Timeout | null = null;
   private feedTicks = 0;
 
   constructor(private readonly d: DiscordDeps) {
@@ -322,6 +330,8 @@ export class DiscordBot {
     this.voice.leave(true);
     if (this.sweep) clearInterval(this.sweep);
     if (this.feedTimer) clearInterval(this.feedTimer);
+    if (this.liveTimer) clearTimeout(this.liveTimer);
+    this.liveTimer = null;
     if (this.aloneTimer) clearTimeout(this.aloneTimer);
     this.sweep = null;
     this.feedTimer = null;
@@ -371,11 +381,7 @@ export class DiscordBot {
       this.set("ready", null);
       this.d.activity.add("system", `Discord: CamelBot is online as ${client.user?.tag ?? "?"}`);
       void this.setupServer();
-      const pending = this.pendingLive;
-      this.pendingLive = null;
-      if (pending !== null && this.d.now() - pending < 15 * 60_000 && this.d.kick().live !== false) {
-        void this.wentLive().catch((err: Error) => this.d.log.warn({ err: err.message }, "Discord live message not posted"));
-      }
+      this.retryLive();
     });
     client.on(Events.MessageCreate, (m) => void this.onMessage(m).catch((err: Error) => this.d.log.warn({ err: err.message }, "Discord message not handled")));
     client.on(Events.InteractionCreate, (i) => void this.onInteraction(i).catch((err: Error) => this.d.log.warn({ err: err.message }, "Discord command not handled")));
@@ -1321,18 +1327,22 @@ export class DiscordBot {
     );
     if (!verdict) return false;
     this.d.moderator.strike(person, verdict);
-    await m.delete().catch((err: Error) => this.d.log.warn({ err: err.message }, "Discord: could not delete a message"));
-    if (verdict.minutes > 0 && member.moderatable) await member.timeout(verdict.minutes * 60_000, `CamelBot: ${verdict.kind}`).catch(() => undefined);
-    const length = verdict.minutes >= 60 ? `${Math.round(verdict.minutes / 60)} h` : `${verdict.minutes} min`;
-    const action = verdict.minutes > 0 ? `deleted · ${length} timeout` : "deleted · warned";
+    const worked = (what: string, run: Promise<unknown>) =>
+      run.then(
+        () => true,
+        (err: Error) => (this.d.log.warn({ err: err.message }, `Discord: could not ${what}`), false),
+      );
+    const deleted = await worked("delete a message", m.delete());
+    const timedOut = verdict.minutes > 0 && member.moderatable && (await worked("time someone out", member.timeout(verdict.minutes * 60_000, `CamelBot: ${verdict.kind}`)));
+    const done = whatHappened(verdict, deleted, timedOut, "Discord");
     this.d.db
       .prepare("INSERT INTO mod_log (at, user_id, username, action, reason, detail, by) VALUES (?, ?, ?, ?, ?, ?, 'auto')")
-      .run(this.d.now(), person, `${name} (Discord)`, verdict.minutes > 0 ? `timeout ${verdict.minutes}m` : "delete+warn", verdict.kind, m.content.slice(0, 300));
-    this.d.activity.add("mod", `${name} on Discord · ${WHY[verdict.kind]} · ${action}`, {
+      .run(this.d.now(), person, `${name} (Discord)`, done.log, verdict.kind, m.content.slice(0, 300));
+    this.d.activity.add("mod", `${name} on Discord · ${WHY[verdict.kind]} · ${done.shown}`, {
       Message: verdict.kind === "slur" || verdict.kind === "threat" ? "[hidden: matched a banned word]" : m.content.slice(0, 300),
     });
-    if (m.channel.isSendable()) {
-      await m.channel.send({ content: warning(name, verdict).replace(`@${name}`, `<@${m.author.id}>`), allowedMentions: { users: [m.author.id] } }).catch(() => undefined);
+    if (done.say && m.channel.isSendable()) {
+      await m.channel.send({ content: warning(name, done.say).replace(`@${name}`, `<@${m.author.id}>`), allowedMentions: { users: [m.author.id] } }).catch(() => undefined);
     }
     return true;
   }
@@ -1374,12 +1384,46 @@ export class DiscordBot {
   unlink(discordId: string): boolean {
     const link = this.links.unlink(discordId);
     if (!link) return false;
-    const g = this.guild();
-    const role = g ? this.subRole(g)?.id : undefined;
-    const member = role ? g?.members.cache.get(discordId) : undefined;
-    if (role && member?.roles.cache.has(role)) void member.roles.remove(role, "Kick account unlinked").catch(() => undefined);
+    // Written down first: when Discord refuses or is not connected now, the hourly look takes the role back.
+    if (this.d.settings.get().discord.subRoleId) this.setTakeBack([...this.takeBack(), discordId]);
+    void this.takeBackRoles();
     this.d.changed();
     return true;
+  }
+
+  /** People who unlinked and may still have the sub role (their Discord ids). */
+  private takeBack(): string[] {
+    try {
+      return JSON.parse(kvGet(this.d.db, TAKE_BACK_KEY) ?? "[]") as string[];
+    } catch {
+      return [];
+    }
+  }
+
+  private setTakeBack(ids: string[]): void {
+    kvSet(this.d.db, TAKE_BACK_KEY, ids.length ? JSON.stringify([...new Set(ids)]) : null, this.d.now());
+  }
+
+  private async takeBackRoles(): Promise<void> {
+    if (!this.takeBack().length) return;
+    const g = this.guild();
+    const role = g ? this.subRole(g)?.id : undefined;
+    if (!g || !role) return;
+    for (const id of this.takeBack()) {
+      try {
+        // Linked again meanwhile: the role follows that link.
+        if (!this.links.of(id)) {
+          const member = g.members.cache.get(id) ?? (await g.members.fetch(id));
+          if (member.roles.cache.has(role)) await member.roles.remove(role, "Kick account unlinked");
+        }
+      } catch (err) {
+        if ((err as { code?: unknown }).code !== RESTJSONErrorCodes.UnknownMember) {
+          this.d.log.warn({ err: why(err) }, "Discord: could not take the sub role back, trying again later");
+          continue;
+        }
+      }
+      this.setTakeBack(this.takeBack().filter((x) => x !== id));
+    }
   }
 
   /** A Kick chat message: the sub badge shows whether the person still subscribes. */
@@ -1431,6 +1475,7 @@ export class DiscordBot {
   }
 
   async syncAllRoles(): Promise<void> {
+    await this.takeBackRoles();
     for (const link of this.links.all()) await this.syncRole(link.kickUserId);
   }
 
@@ -1461,20 +1506,53 @@ export class DiscordBot {
 
   // ── Live notification ───────────────────────────────────────────────────────────────────────────────────────────
 
-  /** The stream went live: the message in the chosen channel (once per stream; `test` sends it anyway). */
+  /** A live message that failed, or came while Discord was away: tried again while the stream is still new. */
+  private retryLive(): void {
+    if (this.liveTimer) clearTimeout(this.liveTimer);
+    this.liveTimer = null;
+    if (this.pendingLive === null) return;
+    if (this.d.now() - this.pendingLive >= LIVE_NEWS_MS || this.d.kick().live === false) {
+      this.pendingLive = null;
+      return;
+    }
+    void this.wentLive().catch((err: Error) => this.d.log.warn({ err: err.message }, "Discord live message not posted"));
+  }
+
+  /**
+   * The stream went live: the message in the chosen channel (once per stream; `test` sends it anyway). One that failed
+   * is tried again every minute for a quarter of an hour, while the stream is on.
+   */
   async wentLive(test = false): Promise<void> {
     const n = this.d.settings.get().discord.notify;
     const g = this.guild();
+    const now = this.d.now();
+    // When this news began: kept over the tries, so they end a quarter of an hour after the stream started.
+    const since = this.pendingLive !== null && now - this.pendingLive < LIVE_NEWS_MS ? this.pendingLive : now;
     if (!g || !n.channelId || (!n.enabled && !test)) {
       if (test) throw new Error(!g ? "CamelBot is not on your server yet." : "Pick the channel first.");
-      if (!g && n.enabled && n.channelId) this.pendingLive = this.d.now();
+      this.pendingLive = !g && n.enabled && n.channelId ? since : null;
       return;
     }
-    if (!test) {
-      const last = this.d.db.prepare("SELECT value FROM kv WHERE key = 'discord_live_at'").get() as { value: string } | undefined;
-      if (last && this.d.now() - Number(last.value) < 15 * 60_000) return;
-      this.d.db.prepare("INSERT INTO kv (key, value, updated_at) VALUES ('discord_live_at', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at").run(String(this.d.now()), this.d.now());
+    if (test) return this.postLive(g, true);
+    const last = kvGet(this.d.db, LIVE_KEY);
+    if (last && now - Number(last) < LIVE_NEWS_MS) return;
+    // Marked before the post, so a second call meanwhile does not post it too; unmarked when it failed.
+    kvSet(this.d.db, LIVE_KEY, String(now), now);
+    try {
+      await this.postLive(g, false, `live-${since}`);
+      this.pendingLive = null;
+    } catch (err) {
+      kvSet(this.d.db, LIVE_KEY, last, now);
+      this.pendingLive = since;
+      if (this.liveTimer) clearTimeout(this.liveTimer);
+      this.liveTimer = setTimeout(() => this.retryLive(), 60_000);
+      this.liveTimer.unref();
+      throw err;
     }
+  }
+
+  private async postLive(g: Guild, test: boolean, nonce?: string): Promise<void> {
+    const n = this.d.settings.get().discord.notify;
     const c = g.channels.cache.get(n.channelId);
     if (!c?.isSendable()) throw new Error("That channel is gone or CamelBot cannot write there.");
     const k = this.d.kick();
@@ -1488,6 +1566,8 @@ export class DiscordBot {
       allowedMentions: test
         ? { parse: [] }
         : { parse: n.mention === "everyone" || n.mention === "here" ? ["everyone"] : [], roles: /^\d+$/.test(n.mention) ? [n.mention] : [] },
+      // Should a try that looked failed have arrived after all, Discord drops the second copy (no second ping).
+      ...(nonce ? { nonce, enforceNonce: true } : {}),
     });
     this.d.activity.add("system", `Discord: ${test ? "test " : ""}live message posted in #${"name" in c ? c.name : "?"}`);
   }

@@ -64,7 +64,7 @@ export class Thanks {
       if (message) p.messages.push(message);
       return;
     }
-    const timer = setTimeout(() => void this.flush(kind), GROUP_MS[kind]);
+    const timer = setTimeout(() => void this.flush(kind).catch((err: Error) => this.d.log.warn({ err: err.message, kind }, "thanks not posted")), GROUP_MS[kind]);
     timer.unref();
     this.pending.set(kind, { names: [name], amount, messages: message ? [message] : [], timer });
   }

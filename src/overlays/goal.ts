@@ -29,6 +29,7 @@ export interface GoalDeps {
 }
 
 const TICK_MS = 5_000;
+const SAY_AGAIN_MS = 60_000;
 
 /**
  * The goal bar on stream (owner, 12 Dec 2026; /overlay/goal.html). It counts from CamelBot's own stream events (follows,
@@ -101,12 +102,22 @@ export class GoalBar {
     // Only a goal reached just now: not one already met when it was set, changed or CamelBot started.
     const crossed = st.reached && this.seen?.which === which && !this.seen.reached;
     this.seen = { which, reached: st.reached };
-    if (crossed && g.announce && this.kv("goal:announced") !== which) {
-      this.setKv("goal:announced", which);
-      void this.d.say(t("goal.reached", { title: st.title })).catch(() => undefined);
+    if (crossed) this.due = { which, at: this.d.now() };
+    if (this.due && (this.due.which !== which || !st.reached || !g.announce || this.kv("goal:announced") === which)) this.due = undefined;
+    if (this.due && this.due.at <= this.d.now()) {
+      const due = this.due;
+      // Not again while this one is on its way; a minute later when chat did not take it.
+      due.at = Infinity;
+      this.d.say(t("goal.reached", { title: st.title })).then(
+        () => this.setKv("goal:announced", which),
+        () => (due.at = this.d.now() + SAY_AGAIN_MS),
+      );
     }
     return st;
   }
+
+  /** A reached goal still to be said in chat, and when to try. */
+  private due: { which: string; at: number } | undefined;
 
   private seen: { which: string; reached: boolean } | undefined;
 

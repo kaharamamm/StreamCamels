@@ -307,7 +307,7 @@ describe("Tester requests", () => {
 
     let updated: { embeds: Array<{ footer?: { text: string } }>; components: unknown[] } | null = null;
     const message = { content: "<@2>", embeds: [{ toJSON: () => ({ title: "Tester request: FALCON" }) }] };
-    await h.testers.handle(h.button("3", "tester:yes:2", { message, update: async (u: never) => void (updated = u), followUp: async () => undefined }) as never);
+    await h.testers.handle(h.button("3", "tester:yes:2", { message, deferUpdate: async () => undefined, editReply: async (u: never) => void (updated = u), followUp: async () => undefined }) as never);
     expect(h.people.get("2")!.has("900")).toBe(true);
     expect(updated!.embeds[0]!.footer?.text).toBe("Approved by Mod");
     expect(updated!.components).toEqual([]);
@@ -322,7 +322,7 @@ describe("Tester requests", () => {
     const h = server();
     await h.testers.handle(h.form("4") as never);
     const message = { content: "<@4>", embeds: [] };
-    await h.testers.handle(h.button("1", "tester:no:4", { message, update: async () => undefined, followUp: async () => undefined }) as never);
+    await h.testers.handle(h.button("1", "tester:no:4", { message, deferUpdate: async () => undefined, editReply: async () => undefined, followUp: async () => undefined }) as never);
     expect(h.people.get("4")!.has("900")).toBe(false);
     expect(h.dms).toEqual(["Viewer: Thanks for offering to test for MCVC Games. The team said not this time; you can ask again later."]);
 

@@ -2200,4 +2200,32 @@ token but we kinda need to make sure that our bot can do most of these stuff as 
   was never announced, with only a line in the log.
 - Owner: "Yes, fix it". Only releases whose post went through are remembered; a failed one is tried again on the next
   look (every 15 minutes), and the others are not posted twice.
-- Not released yet (in main after 0.3.16).
+- Not released on its own; it goes out with the entry below.
+
+## 2026-12-21: Nothing counts as done before it worked
+
+- Owner: "Fix all the bugs like that, then release it." The whole app was read for the same mistake as the release
+  post above: something marked as done before it worked (so never tried again), or done twice after half of it failed.
+- Fixed:
+  - **Kick clip posts:** one failed clip made CamelBot forget the ones it had just posted and post them again. Now each
+    is remembered on its own, and two looks at the same time are one look. One GitHub repo that cannot be read no
+    longer holds up the other products' release posts.
+  - **Discord live message:** marked as posted before the post. A failed one is tried again every minute for 15 minutes
+    while the stream is on. Discord drops a second copy with the same nonce, so nobody is pinged twice.
+  - **Tester requests:** Approve closed the request before the role was given. The role comes first now; when Discord
+    refuses it, the request keeps its buttons. Two moderators pressing at once give one answer.
+  - **Sub role after an unlink:** a removal that failed, or happened while Discord was away, was forgotten. It is kept
+    and tried again every hour.
+  - **Moderation (Kick and Discord):** when the message could not be deleted on Kick, the timeout was skipped too, and
+    a refused timeout was still logged and announced. The two are separate now and the log, the Activity list and the
+    warning say what really happened. A refused timeout for a slur or threat gets no warning line, since those lines
+    name the timeout.
+  - **Goal reached:** a line chat did not take is tried again every minute while the goal stays reached.
+  - **Rejected shared video:** the viewer was told the points are back before Kick answered. Now they hear it only when
+    it is true, or that the streamer will sort it out.
+  - **Chat lines (giveaway winner, poll result, thanks, recap):** a line that certainly did not reach Kick (no
+    connection, or HTTP 503) is sent again after 2 and 8 seconds. One that is given up shows on the Activity list.
+- Left as they are, on purpose: a chat line that may have arrived (a timeout, a cut connection, HTTP 500) is not sent
+  again, since a double line is worse than a missing one; a Kick event whose handling failed is not run again (it would
+  thank, count or alert twice); a paid reward Kick does not confirm already waits on the Channel points screen, and a
+  failed donation reward under Needs you with Retry; a Discord sub thanks that failed is only logged.

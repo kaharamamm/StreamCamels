@@ -63,6 +63,8 @@ const isForum = (c: GuildBasedChannel | undefined): c is ForumChannel => c?.type
  */
 export class Feeds {
   private kickChannel: { slug: string; id: number } | null = null;
+  /** The look going on now, per feed: a second one at the same time would post the same things twice. */
+  private readonly looking = new Map<string, Promise<number>>();
 
   constructor(private readonly d: FeedDeps) {}
 
@@ -87,6 +89,19 @@ export class Feeds {
   private remember(key: string, ids: Array<string | number>): void {
     const at = this.d.now();
     this.d.db.prepare("INSERT INTO kv (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at").run(key, JSON.stringify(ids.slice(-60)), at);
+  }
+
+  private once(feed: string, look: () => Promise<number>): Promise<number> {
+    const running = this.looking.get(feed);
+    if (running) return running;
+    const run = look().finally(() => this.looking.delete(feed));
+    this.looking.set(feed, run);
+    return run;
+  }
+
+  /** Remembers what is on the list now, except what could not be posted: the next look tries that again. */
+  private rememberPosted(key: string, before: Array<string | number> | null, ids: Array<string | number>, failed: Set<string | number>): void {
+    this.remember(key, [...new Set([...(before ?? []), ...ids.filter((id) => !failed.has(id))])]);
   }
 
   // ── Products ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -151,32 +166,43 @@ export class Feeds {
    * New GitHub releases of the products' repos: a release in the releases channel, a pre-release as a test build. One
    * whose post failed is not remembered, so the next look tries it again.
    */
-  async checkReleases(): Promise<number> {
+  checkReleases(): Promise<number> {
+    return this.once("releases", () => this.lookForReleases());
+  }
+
+  private async lookForReleases(): Promise<number> {
     const s = this.d.settings.get().discord.studio;
     const g = this.d.guild();
     if (!s.releases || !g || !s.releasesChannelId) return 0;
     let posted = 0;
     for (const p of s.products.filter((x) => x.repo)) {
-      const res = await this.fetch(`https://api.github.com/repos/${p.repo}/releases?per_page=10`, { headers: { Accept: "application/vnd.github+json", "User-Agent": "StreamCamels" } });
-      if (!res.ok) {
-        this.d.log.warn({ repo: p.repo, status: res.status }, "GitHub releases not read");
-        continue;
-      }
-      const list = ((await res.json()) as Release[]).filter((r) => !r.draft);
-      const key = `gh_seen:${p.repo.toLowerCase()}`;
-      const before = this.seen(key);
-      const failed = new Set<number>();
-      for (const r of unseen(list, before, (x) => x.id)) {
-        try {
-          await this.postRelease(g, p, r);
-          posted++;
-        } catch (err) {
-          failed.add(r.id);
-          this.d.log.warn({ err: (err as Error).message, repo: p.repo, release: r.tag_name }, "Discord: release not posted, trying again on the next look");
-        }
-      }
-      this.remember(key, [...(before ?? []), ...list.map((r) => r.id).filter((id) => !failed.has(id))].filter((x, i, a) => a.indexOf(x) === i));
+      // One repo that cannot be read does not hold up the others.
+      posted += await this.repoReleases(g, p).catch((err: Error) => (this.d.log.warn({ err: err.message, repo: p.repo }, "GitHub releases not read"), 0));
     }
+    return posted;
+  }
+
+  private async repoReleases(g: Guild, p: Product): Promise<number> {
+    const res = await this.fetch(`https://api.github.com/repos/${p.repo}/releases?per_page=10`, { headers: { Accept: "application/vnd.github+json", "User-Agent": "StreamCamels" } });
+    if (!res.ok) {
+      this.d.log.warn({ repo: p.repo, status: res.status }, "GitHub releases not read");
+      return 0;
+    }
+    const list = ((await res.json()) as Release[]).filter((r) => !r.draft);
+    const key = `gh_seen:${p.repo.toLowerCase()}`;
+    const before = this.seen(key);
+    const failed = new Set<string | number>();
+    let posted = 0;
+    for (const r of unseen(list, before, (x) => x.id)) {
+      try {
+        await this.postRelease(g, p, r);
+        posted++;
+      } catch (err) {
+        failed.add(r.id);
+        this.d.log.warn({ err: (err as Error).message, repo: p.repo, release: r.tag_name }, "Discord: release not posted, trying again on the next look");
+      }
+    }
+    this.rememberPosted(key, before, list.map((r) => r.id), failed);
     return posted;
   }
 
@@ -214,8 +240,15 @@ export class Feeds {
 
   // ── Kick clips ──────────────────────────────────────────────────────────────────────────────────────────────────
 
-  /** New clips of the King's Kick channel, posted with their link (Discord shows the clip's title and picture). */
-  async checkClips(): Promise<number> {
+  /**
+   * New clips of the King's Kick channel, posted with their link (Discord shows the clip's title and picture). One
+   * whose post failed is tried again on the next look; the others are not posted twice.
+   */
+  checkClips(): Promise<number> {
+    return this.once("clips", () => this.lookForClips());
+  }
+
+  private async lookForClips(): Promise<number> {
     const s = this.d.settings.get().discord.clips;
     const g = this.d.guild();
     const slug = this.d.kickLink().replace(/\/+$/, "").split("/").pop()?.toLowerCase() ?? "";
@@ -234,13 +267,19 @@ export class Feeds {
     const list = ((await res.json()) as { data?: { clips?: KickClip[] } }).data?.clips ?? [];
     const key = `kick_clips_seen:${slug}`;
     const before = this.seen(key);
+    const failed = new Set<string | number>();
     let posted = 0;
     for (const clip of unseen(list, before, (x) => x.id)) {
       const link = `https://kick.com/${slug}/clips/${clip.id}`;
-      await c.send({ content: this.line("discord.clip.post", { title: clip.title || clip.id, creator: clip.creator?.username ?? "?", link }), allowedMentions: { parse: [] } });
-      posted++;
+      try {
+        await c.send({ content: this.line("discord.clip.post", { title: clip.title || clip.id, creator: clip.creator?.username ?? "?", link }), allowedMentions: { parse: [] } });
+        posted++;
+      } catch (err) {
+        failed.add(clip.id);
+        this.d.log.warn({ err: (err as Error).message, clip: clip.id }, "Discord: Kick clip not posted, trying again on the next look");
+      }
     }
-    this.remember(key, [...(before ?? []), ...list.map((x) => x.id)].filter((x, i, a) => a.indexOf(x) === i));
+    this.rememberPosted(key, before, list.map((x) => x.id), failed);
     if (posted) this.d.activity.add("system", `Discord: ${posted} new Kick clip${posted === 1 ? "" : "s"} posted`);
     return posted;
   }

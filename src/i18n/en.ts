@@ -352,6 +352,7 @@ export const EN = {
   "share.fail.full": "Too many videos are waiting for approval, try again in a bit.",
   "share.fail.error": "Couldn't reach YouTube, try again in a bit.",
   "share.notPlayed": "@{user} the video you shared didn't play this time; your points are back.",
+  "share.notPlayedNoPoints": "@{user} the video you shared didn't play this time. I tried to give your points back but Kick refused just now; the streamer will sort it out.",
 
   // Thanks for follows, subs, gifts, KICKs and donations ({names}: "@a, @b and @c", {n}: the amount)
   "thanks.anonymous": "Anonymous",

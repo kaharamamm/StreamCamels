@@ -766,7 +766,7 @@ export const PANEL_HELP: Record<string, HelpEntry> = {
   discordLive: {
     title: "Live message",
     body: [
-      "When your stream goes live CamelBot posts in the channel you pick, with your title, category and link, and pings nobody, @here, @everyone or a role. Write your own text or leave it empty for CamelBot's line in your chat language. Send a test posts it now.",
+      "When your stream goes live CamelBot posts in the channel you pick, with your title, category and link, and pings nobody, @here, @everyone or a role. Write your own text or leave it empty for CamelBot's line in your chat language. A post that fails is tried again every minute for 15 minutes while you are live. Send a test posts it now.",
     ],
   },
   discordTesters: {
@@ -774,7 +774,7 @@ export const PANEL_HELP: Record<string, HelpEntry> = {
     body: [
       "Post the button in a channel everyone can see. A person presses Become a tester and picks from two lists: your games and apps (from Games and apps on this screen) and their devices (Android, iPhone or iPad, Windows, Mac, Linux). They may add a note, such as their phone model. Without a games and apps list, they write what they want to test.",
       "The request goes to the channel you picked, with their answers, when they joined Discord and your server, and their linked Kick account. You or a moderator press Approve or Decline.",
-      "Approve gives the tester role and welcomes them in the welcome channel. Decline sends them a kind direct message. Someone whose request nobody answered can ask again after a week. No AI is used.",
+      "Approve gives the tester role and welcomes them in the welcome channel; if Discord refuses the role, the request keeps its buttons so you can press again. Decline sends them a kind direct message. Someone whose request nobody answered can ask again after a week. No AI is used.",
     ],
   },
   discordStudio: {
@@ -788,7 +788,7 @@ export const PANEL_HELP: Record<string, HelpEntry> = {
   discordAuto: {
     title: "Automatic posts",
     body: [
-      "New Kick clips of your channel are posted with their link, and Discord shows the clip's title and picture. Kick's own API has no clips, so CamelBot reads the public clip list of kick.com, the one its clips page shows. Clips made before you turned this on are not posted.",
+      "New Kick clips of your channel are posted with their link, and Discord shows the clip's title and picture. Kick's own API has no clips, so CamelBot reads the public clip list of kick.com, the one its clips page shows. Clips made before you turned this on are not posted. A clip whose post fails is tried again on the next look, 5 minutes later.",
       "Thank Kick subs here too: new subs, renewals and gifted subs get a short thank-you line in the channel you pick, besides CamelBot's thanks in Kick chat.",
       "Posts in: the language of everything CamelBot posts on the server by itself (the /link answer, the live message, tester, release, clip and thanks posts). Your orders and its chat answers stay in the chat language.",
     ],
@@ -877,7 +877,7 @@ export const PANEL_HELP: Record<string, HelpEntry> = {
     title: "Goal bar",
     body: [
       "A bar on stream that fills up: new followers, subs (own and gifted), KICKs or donations, counted from the start of each stream or from when you set it; Kick's active subs; or a number you change here.",
-      "Kick does not give apps your total followers, so a follower goal counts new follows. CamelBot says it in chat when the goal is reached (switch that off here).",
+      "Kick does not give apps your total followers, so a follower goal counts new follows. CamelBot says it in chat when the goal is reached (switch that off here); if chat did not take it, it tries again a minute later.",
     ],
   },
   sceneScreens: {

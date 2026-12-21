@@ -42,7 +42,9 @@ is in the [README](../README.md); every screen and setting also has a "?" in the
   floods (7 messages in 10 s) likewise. Asking CamelBot the same thing 3 times within 15 minutes (rewordings and
   stretched letters count) → an in-character warning, then a 10-minute timeout, then a ban; these strikes count for
   24 hours, and a different question is always fine. Moderators and the streamer are never filtered. Normal Turkish
-  swearing is allowed.
+  swearing is allowed. When Kick or Discord refuses a delete or a timeout, the mod log says so instead of claiming it.
+- **Lines Kick could not take:** a chat line that did not reach Kick is sent again after 2 and 8 seconds; one that never
+  got there shows on the Activity list with its text.
 
 ## Chat commands
 
@@ -103,7 +105,8 @@ Each command also answers to its English name (`!saat` = `!time`); chat and the 
 - **Goal bar:** a bar on stream (`/overlay/goal.html`, 640×150; a 96 px box gets the one-line bar) for new
   followers, subs (own and gifted), KICKs, donations, Kick's active subs or a hand-set number, counted from each
   stream's start or from when it was set. It shows the count in big numbers, who helped last and how many are left,
-  and flashes once when it fills. CamelBot says it in chat once when the goal is reached (can be switched off). Kick
+  and flashes once when it fills. CamelBot says it in chat once when the goal is reached (can be switched off;
+  tried again every minute when chat did not take it). Kick
   gives apps no follower total, so a follower goal counts new follows.
 - **Scene screens:** full-screen pages for three OBS scenes (`/overlay/scene.html?s=starting|brb|ending`). Starting
   soon: a countdown, the stream title and game, the latest follower and sub, the goal and chat. Be right back: "Back
@@ -241,15 +244,15 @@ there at a time (a Discord rule).
   limit, the free voice taking over past it).
 - **Soundboard:** the server's sounds and Discord's default ones, by name.
 - **Live message:** a post when the stream starts (channel, @here / @everyone / a role / nobody, your own text or
-  CamelBot's), with a test button.
+  CamelBot's), with a test button. One that fails is tried again every minute for 15 minutes while the stream is on.
 - **Kick sub role:** viewers type `/link` on Discord and `!bağla <code>` (or `!link <code>`) in Kick chat; Kick subs
   get the role and lose it when the sub ends. It must be a plain role (no moderator rights, below CamelBot's). Linked
   people share one memory with their Kick self.
 - **Tester requests:** a "Become a tester" button posted in any channel; a short form with two lists (the games and
   apps from the products list, and their devices: Android, iPhone or iPad, Windows, Mac, Linux) and an optional note
   goes to a staff channel with their Discord and server age and linked Kick account; the streamer or a
-  moderator presses Approve (the tester role and a welcome post) or Decline (a kind direct message). An unanswered
-  request may be sent again after a week. No AI.
+  moderator presses Approve (the tester role and a welcome post) or Decline (a kind direct message). When
+  Discord refuses the role, the request keeps its buttons. An unanswered request may be sent again after a week. No AI.
 - **Games and apps:** one list of the studio's products; each gets its post in the games or apps forum (made when
   missing, its text kept up to date when CamelBot wrote it, never deleted) and a tag in the picked tag forums.
 - **Release posts:** each product's public GitHub repo is checked every 15 minutes; a new release goes to the
@@ -259,7 +262,8 @@ there at a time (a Discord rule).
   releases already there when CamelBot first reads a repo are never posted, so a product's repo goes on the list (and
   is read once) before its first release; a private repo is not read until it is public.
 - **Kick clips:** new clips of the channel posted every 5 minutes with their kick.com link. Kick's official API has no
-  clips, so they come from kick.com's public clip list (no login); a change on Kick's site can break it.
+  clips, so they come from kick.com's public clip list (no login); a change on Kick's site can break it. A clip whose
+  post fails is tried again on the next look, and the others are not posted twice.
 - **Sub thanks:** new subs, renewals and gifted subs thanked in a channel with one fixed line (no AI).
 - **The server's language:** what CamelBot posts by itself (`/link`, the live message, tester, release, clip and
   thanks posts) can be in another language than the chat (English, Turkish or the chat's).
