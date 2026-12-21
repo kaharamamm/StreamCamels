@@ -254,8 +254,9 @@ there at a time (a Discord rule).
   missing, its text kept up to date when CamelBot wrote it, never deleted) and a tag in the picked tag forums.
 - **Release posts:** each product's public GitHub repo is checked every 15 minutes; a new release goes to the
   releases channel with its notes (a game's pings one role, an app's another; announcement channels pass it on to
-  following servers); a pre-release is a test build, posted in the test builds forum with its product's tag. Releases
-  from before it was turned on are never posted.
+  following servers); a pre-release is a test build, posted in the test builds forum with its product's tag. The
+  releases already there when CamelBot first reads a repo are never posted, so a product's repo goes on the list (and
+  is read once) before its first release; a private repo is not read until it is public.
 - **Kick clips:** new clips of the channel posted every 5 minutes with their kick.com link. Kick's official API has no
   clips, so they come from kick.com's public clip list (no login); a change on Kick's site can break it.
 - **Sub thanks:** new subs, renewals and gifted subs thanked in a channel with one fixed line (no AI).
