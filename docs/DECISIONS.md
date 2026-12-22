@@ -2254,11 +2254,22 @@ token but we kinda need to make sure that our bot can do most of these stuff as 
 - **Server:** the panel's address and header checks cannot be got around by writing the path differently.
 - **Libraries:** Electron 45.6.1 to 45.8.2 and ws 8.23.2 to 8.23.4 (every copy). Left: semver inside electron-updater
   (moderate; npm's only fix is an older updater) and the build tools' tar, plist and minimatch, which do not ship.
-- Rejected or left on purpose: Opus 5.6 as the default (same price, not compared with this character yet, and it needs
-  30-day data retention at Anthropic); joining a new order onto one still waiting for a yes (one question, one order; the
+- Rejected or left on purpose: Opus 5.6 as the default (changed the same day, next entry); joining a new order onto one still waiting for a yes (one question, one order; the
   dropped one is told); copying the database only when the tables change (the owner asked for every update; the last copy
   from before a table change is kept besides the newest three, so quick updates cannot push it out); a 30 second limit
   for a stuck song (slow starts reach it, so 40).
 - Tested with stand-ins (587 tests), the built server and desktop app in a test copy on the new Electron (normal,
   maximized, hidden and off-screen starts, an unreadable key), and a throwaway copy of the owner's database. Not tried
   against the real Discord, OBS, YouTube, kick.com or Claude 5.6. Not released yet.
+
+## 2026-12-22: Opus 5.6 is the default (supersedes Opus 5.5 of 2 Dec)
+
+- Owner: "Can you make the Opus 5.6 default as well ?" It costs the same as 5.5.
+- An install that kept the old default moves along (migration 22); another choice stays. Someone who picked 5.5 on
+  purpose cannot be told apart from the old default, so they move too and can pick 5.5 again.
+- Opus 5.6 refuses Anthropic accounts that keep data for less than 30 days. Without the change below, a streamer with
+  such an account and no Gemini key would get no AI answers at all. Now 5.5 answers for an hour, then 5.6 is asked again
+  (`src/ai/claude.ts`); it counts as the model's fault only when 5.5 does answer.
+- Checked against Anthropic's list of what breaks from 5.5 to 5.6: earlier turns are never edited, answers that miss
+  their format go to Gemini, and the answer formats use standard keywords only.
+- Not compared with 5.5 on this character yet, and not tried against the real model. Not released yet.

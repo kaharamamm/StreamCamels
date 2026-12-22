@@ -19,7 +19,7 @@ React panel it serves.
 | Panel | React 19, Vite 8 | Served by the bot; also the OBS overlays |
 | Live updates | Server-sent events (panel), ws 8 WebSockets (overlays) | OBS's browser allows 6 connections per address; WebSockets don't count, so any number of overlays connect |
 | Kick | Official API: OAuth 2.1 (PKCE) and RSA-signed webhooks | Webhooks reach the PC through Tailscale Funnel |
-| AI | Anthropic SDK (Claude Opus 5.5 by default; Opus 5.6 and Sonnet 5.6 selectable), Gemini as a free backup | Prompt caching; per-day budget |
+| AI | Anthropic SDK (Claude Opus 5.6 by default, Opus 5.5 when an account may not use it), Gemini as a free backup | Prompt caching; per-day budget |
 | Voice | ElevenLabs (Flash v2.5 by default) for read-aloud on stream; Piper 2023.11.14-2 (MIT, downloaded on request, pinned SHA-256) for Discord talk; Groq Whisper for Discord listening | ElevenLabs only for what viewers pay for, under a monthly character limit; Piper runs on the PC for free (DECISIONS 20 Dec 2026) |
 | Discord | discord.js 14, @discordjs/voice | |
 | OBS | obs-websocket-js 5 (OBS's built-in WebSocket) | |

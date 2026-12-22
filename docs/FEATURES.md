@@ -313,8 +313,9 @@ into the answer (at most about 2,500 tokens):
 ## AI
 
 Claude with the streamer's own Anthropic API key (Settings → AI and keys, or `ANTHROPIC_API_KEY`; model `AI_MODEL`,
-default `claude-opus-5-5`, about $0.004 per reply; `claude-opus-5-6` and `claude-sonnet-5-6` are in the list too, at
-the same prices as 5.5). A refused or cut-off answer is counted with what it cost. No daily limit unless one is set (Settings → AI and keys, or
+default `claude-opus-5-6`, about $0.004 per reply measured with 5.5 at the same price; Opus 5.5, Sonnet and Haiku are in
+the list too). An Anthropic account that may not use a 5.6 model (it keeps data for less than 30 days) gets its 5.5
+answers by itself. A refused or cut-off answer is counted with what it cost. No daily limit unless one is set (Settings → AI and keys, or
 `AI_DAILY_BUDGET_USD`). The character prompt is cached for an hour. When Claude is out of credits, fails or declines, the free
 Gemini backup answers if `GEMINI_API_KEY` is set; otherwise viewers get no AI reply and the streamer gets a short
 notice. `npm run try-character [model]` sends six sample chat situations to the real model and prints the replies

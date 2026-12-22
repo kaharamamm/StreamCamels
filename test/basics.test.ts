@@ -57,7 +57,7 @@ describe("roles", () => {
 describe("database", () => {
   it("applies migrations once", () => {
     const db = openDatabase(":memory:");
-    expect(schemaVersion(db)).toBe(21);
+    expect(schemaVersion(db)).toBe(22);
     const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as Array<{ name: string }>;
     expect(tables.map((t) => t.name)).toEqual(
       expect.arrayContaining(["kick_tokens", "kv", "schema_migrations", "viewers", "webhook_events", "stream_recaps", "songs", "playlists", "playlist_songs", "redemptions", "donations", "donation_actions", "sounds", "sound_plays", "events"]),
@@ -95,7 +95,7 @@ describe("loadConfig", () => {
     expect(cfg.publicPort).toBe(3001);
     expect(cfg.kick.channelSlug).toBe("");
     expect(cfg.kick.redirectUri).toBe("http://localhost:3000/callback");
-    expect(cfg.ai.model).toBe("claude-opus-5-5");
+    expect(cfg.ai.model).toBe("claude-opus-5-6");
     expect(cfg.ai.dailyBudgetUsd).toBeUndefined();
   });
 

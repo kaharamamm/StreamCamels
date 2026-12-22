@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it, vi } from "vitest";
+import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { BudgetGuard, costUsd } from "../src/ai/budget.js";
 import { ClaudeProvider } from "../src/ai/claude.js";
@@ -7,7 +8,7 @@ import { GeminiProvider } from "../src/ai/gemini.js";
 import { AiRouter } from "../src/ai/router.js";
 import { AiRefusalError, NoAiAvailableError, type AiProvider, type AiRequest } from "../src/ai/types.js";
 import { buildSystemPrompt } from "../src/brain/persona.js";
-import { openDatabase } from "../src/db/database.js";
+import { migrate, openDatabase } from "../src/db/database.js";
 import { silentLogger } from "../src/logger.js";
 import { FakeFetch, json } from "./helpers.js";
 
@@ -172,6 +173,58 @@ describe("ClaudeProvider", () => {
   it("reads the answer after a web search (words first, the JSON last)", async () => {
     const { client } = fakeClient({ ...okMessage, content: [{ type: "text", text: "Let me look." }, { type: "server_tool_use" }, { type: "text", text: '{"reply":"buldum"}' }] });
     expect((await new ClaudeProvider("key", "claude-opus-5-5", log, Date.now, client).generate({ ...req, webSearch: true })).data.reply).toBe("buldum");
+  });
+
+  it("answers with Opus 5.5 when the account may not use Opus 5.6, and asks for 5.6 again an hour later", async () => {
+    let now = 1_000;
+    let allowed = false;
+    const asked: string[] = [];
+    const refusal = () => new Anthropic.APIError(400, { error: { type: "invalid_request_error", message: "data retention" } }, "data retention", undefined);
+    const client = {
+      parse: async (p: { model: string }) => {
+        asked.push(p.model);
+        if (p.model === "claude-opus-5-6" && !allowed) throw refusal();
+        return { ...okMessage, model: p.model };
+      },
+    };
+    const claude = new ClaudeProvider("key", "claude-opus-5-6", log, () => now, client as never);
+    expect((await claude.generate(req)).model).toBe("claude-opus-5-5");
+    expect((await claude.generate(req)).model).toBe("claude-opus-5-5");
+    expect(asked).toEqual(["claude-opus-5-6", "claude-opus-5-5", "claude-opus-5-5"]);
+    allowed = true;
+    now += 3_600_000;
+    expect((await claude.generate(req)).model).toBe("claude-opus-5-6");
+  });
+
+  it("does not blame the model when the request itself is wrong, nor for a server error", async () => {
+    const asked: string[] = [];
+    let status = 400;
+    const client = {
+      parse: async (p: { model: string }) => {
+        asked.push(p.model);
+        throw new Anthropic.APIError(status, undefined, "no", undefined);
+      },
+    };
+    const claude = new ClaudeProvider("key", "claude-opus-5-6", log, Date.now, client as never);
+    await expect(claude.generate(req)).rejects.toThrow();
+    await expect(claude.generate(req)).rejects.toThrow();
+    expect(asked).toEqual(["claude-opus-5-6", "claude-opus-5-5", "claude-opus-5-6", "claude-opus-5-5"]);
+    asked.length = 0;
+    status = 529;
+    await expect(claude.generate(req)).rejects.toThrow();
+    expect(asked).toEqual(["claude-opus-5-6"]);
+  });
+
+  it("moves an install with the old default to Opus 5.6 and leaves another choice alone", () => {
+    const after = (model: string) => {
+      const db = new DatabaseSync(":memory:");
+      migrate(db, 21);
+      db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('ai', ?, 1)").run(JSON.stringify({ model, dailyLimitUsd: 2 }));
+      migrate(db);
+      return JSON.parse((db.prepare("SELECT value FROM settings WHERE key = 'ai'").get() as { value: string }).value) as unknown;
+    };
+    expect(after("claude-opus-5-5")).toEqual({ model: "claude-opus-5-6", dailyLimitUsd: 2 });
+    expect(after("claude-haiku-5-5")).toEqual({ model: "claude-haiku-5-5", dailyLimitUsd: 2 });
   });
 
   it("pauses itself for an hour when credits run out", async () => {

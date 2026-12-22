@@ -1,10 +1,19 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { Logger } from "../logger.js";
-import { AiCreditsExhaustedError, AiRefusalError, withSpent, type AiProvider, type AiRequest, type ProviderResult } from "./types.js";
+import { AiCreditsExhaustedError, AiRefusalError, spentOf, withSpent, type AiProvider, type AiRequest, type ProviderResult } from "./types.js";
 
 /** Models that support Anthropic's server-side fallback on refusals. Haiku 5.5 does not; there the router falls back to Gemini. */
 const SERVER_FALLBACK_MODELS = new Set(["claude-opus-5-6", "claude-sonnet-5-6", "claude-opus-5-5", "claude-sonnet-5-5", "claude-opus-5", "claude-fable-5-1", "claude-fable-5-2"]);
+
+/**
+ * The model that answers when an account may not use the picked one: the 5.6 models refuse accounts that keep data for
+ * less than 30 days (HTTP 400), and an older key may not know them yet. Same price.
+ */
+const OLDER_MODEL: Record<string, string> = { "claude-opus-5-6": "claude-opus-5-5", "claude-sonnet-5-6": "claude-sonnet-5-5" };
+const NOT_FOR_THIS_ACCOUNT = new Set([400, 403, 404]);
+/** How long the older model answers before the picked one is asked again. */
+const OLDER_MS = 60 * 60 * 1000;
 
 /** Searches per answer, and how often a paused search turn is sent back to continue. */
 const MAX_SEARCHES = 2;
@@ -31,6 +40,8 @@ export class ClaudeProvider implements AiProvider {
   readonly name = "claude" as const;
   readonly paid = true;
   private pausedUntil = 0;
+  /** The picked model that was refused for this key, and until when its older one answers. */
+  private refused: { model: string; key: string | undefined; until: number } | undefined;
   private cached: { key: string; client: MessagesClient } | undefined;
   private readonly key: () => string | undefined;
   private readonly modelOf: () => string;
@@ -64,9 +75,26 @@ export class ClaudeProvider implements AiProvider {
   }
 
   async generate<T>(req: AiRequest<T>): Promise<ProviderResult<T>> {
+    const model = this.model;
+    const older = OLDER_MODEL[model];
+    if (!older) return this.ask(model, req);
+    const r = this.refused;
+    if (r && r.model === model && r.key === this.key() && this.now() < r.until) return this.ask(older, req);
+    try {
+      return await this.ask(model, req);
+    } catch (err) {
+      if (!(err instanceof Anthropic.APIError) || !NOT_FOR_THIS_ACCOUNT.has(err.status ?? 0) || spentOf(err)) throw err;
+      const res = await this.ask(older, req);
+      // Only now is it certain that the model was the problem, and not the request.
+      this.refused = { model, key: this.key(), until: this.now() + OLDER_MS };
+      this.log.warn({ err: err.message, model, older }, "This Anthropic account cannot use the picked Claude model; the older one answers for the next hour");
+      return res;
+    }
+  }
+
+  private async ask<T>(model: string, req: AiRequest<T>): Promise<ProviderResult<T>> {
     const messages = this.messages;
     if (!messages) throw new Error("Claude is not configured (no Anthropic API key)");
-    const model = this.model;
     const serverFallback = SERVER_FALLBACK_MODELS.has(model);
     const usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, webSearches: 0 };
     let answeredBy = model;

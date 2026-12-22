@@ -61,8 +61,8 @@ const ROLES: Array<[Role, string]> = [
   ["patron", "Only you"],
 ];
 const CLAUDE_MODELS: Array<[string, string]> = [
-  ["claude-opus-5-6", "Opus 5.6 · newest, $4 / $20 per M tokens"],
-  ["claude-opus-5-5", "Opus 5.5 · best tried here, $4 / $20 per M"],
+  ["claude-opus-5-6", "Opus 5.6 · the default, $4 / $20 per M tokens"],
+  ["claude-opus-5-5", "Opus 5.5 · the one before, $4 / $20 per M"],
   ["claude-sonnet-5-6", "Sonnet 5.6 · newest, $2 / $10 per M"],
   ["claude-sonnet-5-5", "Sonnet 5.5 · fast, $2 / $10 per M"],
   ["claude-haiku-5-5", "Haiku 5.5 · fastest, $0.10 / $0.50 per M"],
@@ -271,7 +271,7 @@ export function Settings() {
                 {customModel || !knownModel ? (
                   <span className="row">
                     <input className="field mono" style={{ width: 220 }} value={a.model} onChange={(e) => ai.set({ model: e.target.value })} />
-                    <button type="button" className="btn small" onClick={() => { setCustomModel(false); ai.set({ model: "claude-opus-5-5" }); }}>
+                    <button type="button" className="btn small" onClick={() => { setCustomModel(false); ai.set({ model: "claude-opus-5-6" }); }}>
                       List
                     </button>
                   </span>

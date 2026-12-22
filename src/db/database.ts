@@ -566,6 +566,16 @@ const MIGRATIONS: Migration[] = [
         WHERE key = 'rewards' AND json_valid(value) AND json_extract(value, '$.tts.model') = 'eleven_multilingual_v2';
     `,
   },
+  {
+    version: 22,
+    name: "opus-5-6",
+    sql: `
+      -- Opus 5.6 is the default (owner, 22 Dec 2026), at the price of 5.5: an install that kept the old default moves
+      -- along; one that picked another model keeps it.
+      UPDATE settings SET value = json_set(value, '$.model', 'claude-opus-5-6')
+        WHERE key = 'ai' AND json_valid(value) AND json_extract(value, '$.model') = 'claude-opus-5-5';
+    `,
+  },
 ];
 
 /** The newest schema this version of StreamCamels knows. */

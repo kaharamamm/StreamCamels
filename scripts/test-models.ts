@@ -2,7 +2,7 @@
  * Compares models on CamelBot's real character and knowledge: speed and the actual replies, for viewers and the
  * King. Uses the Claude credits from .env (about $0.30 for the three models). Nothing is posted to Kick.
  *   npx tsx scripts/test-models.ts
- *   npx tsx scripts/test-models.ts claude-haiku-5-5 claude-opus-5-5
+ *   npx tsx scripts/test-models.ts claude-opus-5-5 claude-opus-5-6
  */
 import { existsSync } from "node:fs";
 import { costUsd } from "../src/ai/budget.js";
@@ -20,7 +20,7 @@ if (!config.ai.anthropicApiKey) {
   console.error("ANTHROPIC_API_KEY is not set in .env");
   process.exit(1);
 }
-const models = process.argv.slice(2).length ? process.argv.slice(2) : ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"];
+const models = process.argv.slice(2).length ? process.argv.slice(2) : ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-5", "claude-opus-5-6"];
 const log = createLogger("warn");
 const kb = new DotaKnowledge({ db: openDatabase(":memory:"), dir: "data/dota-kb", sources: new KnowledgeSources(fetch, log), log, now: Date.now });
 kb.load();

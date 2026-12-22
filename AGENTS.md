@@ -38,7 +38,7 @@ owner's own character; ask him before reworking it for others).
   release notes on GitHub list what each version added. Check the newest with `gh release list --repo kaharamamm/StreamCamels`.
 - **Branch:** `main` only (no feature branches; see rules). Verify the tip with `git log -1` and
   `git ls-remote origin main` before reporting; never assume.
-- **Checks:** `npm run check` passes (TypeScript for server and panel, 50 test files, 587 tests on 22 Dec 2026).
+- **Checks:** `npm run check` passes (TypeScript for server and panel, 50 test files, 590 tests on 22 Dec 2026).
 - **In use:** the owner's PC runs the installed app with his Kick streamer and CamelBot accounts, OBS and Discord
   ("MCVC Games" server). The Linux build is tried by one tester (Nobara/Fedora, GitHub issue #1); the README marks it as
   a test build until he confirms it works.
@@ -58,14 +58,15 @@ owner's own character; ask him before reworking it for others).
   are tried again or reported, and never doubled (`test/failedPosts.test.ts`, docs/DECISIONS.md 21 Dec 2026). New code
   that remembers "done" writes it after the work succeeded, or undoes it when the work fails.
 - **22 Dec 2026, on main, not released:** the whole app read for bugs and all of them fixed, plus a data copy at every
-  update, Opus 5.6 and Sonnet 5.6 in the model list, and Electron 45.8.2 (docs/DECISIONS.md, 22 Dec 2026).
+  update, Opus 5.6 as the default model (Sonnet 5.6 in the list), and Electron 45.8.2 (docs/DECISIONS.md, 22 Dec 2026).
 - **Not yet tried live:** a real stream's thanks and recap, reward redemptions by a viewer, the bitrate script while
   live, shortcuts and design files in the app window (see the status table in docs/PLAN.md for each).
 
 ## Next
 
 0. Release the fixes of 22 Dec 2026 when the owner says so (his app still runs 0.3.17), then watch the first real use:
-   Discord orders with a partial name, a release post after 10 minutes, songs in OBS.
+   Discord orders with a partial name, a release post after 10 minutes, songs in OBS, and CamelBot's character on Opus 5.6 (never compared with 5.5;
+   `npx tsx scripts/test-models.ts claude-opus-5-5 claude-opus-5-6` does it, on Claude credits).
 1. MCVC Games Discord server: the owner looks at it in Discord; change what he wants by order (or in
    `scripts/discord-server/spec.py` for a rebuild). Only the owner has MCVC Team; nobody has Tester (his own test request on 19 Dec 2026 was approved, then undone).
    Not tried yet: a new member's join screen, the live message on a real stream, `/link` giving Kick Sub, a real

@@ -143,7 +143,7 @@ export const settingsSchema = z.object({
     .prefault({}),
   ai: z
     .object({
-      model: z.string().min(1).default("claude-opus-5-5"),
+      model: z.string().min(1).default("claude-opus-5-6"),
       chatEffort: effort.default("low"),
       orderEffort: effort.default("medium"),
       /** null = no daily limit (owner's choice). */

@@ -440,8 +440,8 @@ export const FIELD_HELP: Record<string, HelpEntry> = {
   "Claude model": {
     title: "Claude model",
     body: [
-      "Which Claude writes the replies. Opus 5.5 gives the best character and Dota answers; it was measured as fast as the smaller models here (about 2.4 s a reply). Opus 5.6 and Sonnet 5.6 are newer and cost the same as 5.5; they were not compared with this character yet, so try one and keep the one you like.",
-      "Opus 5.6 needs an Anthropic account that keeps data for 30 days (the normal setting). With a shorter one Anthropic refuses it and Gemini answers instead.",
+      "Which Claude writes the replies. Opus 5.6 is the default. Opus 5.5 costs the same: pick it if you liked its character more. The Sonnet models cost half, and Haiku the least.",
+      "Opus 5.6 needs an Anthropic account that keeps data for 30 days (the normal setting). With a shorter one Anthropic refuses it, and Opus 5.5 answers instead by itself.",
       "Other model id… lets you type any model name Anthropic offers.",
     ],
   },

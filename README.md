@@ -129,7 +129,7 @@ the middle that receives every streamer's chat. StreamCamels has no server: your
 in the tray; quit it from the tray icon.
 
 **What does it cost?** StreamCamels is free. The optional services bill you directly, on your own accounts: Claude
-replies cost about $0.004 each with Claude Opus 5.5, and the app can stop at a daily limit you set. ElevenLabs uses its
+replies cost about $0.004 each with Claude Opus, and the app can stop at a daily limit you set. ElevenLabs uses its
 own credits for what CamelBot reads aloud on stream (Flash, half price, by default, and a monthly limit you set);
 it talks in Discord voice with a free voice on your PC. Without an AI key, commands, moderation, alerts and everything
 else still work.

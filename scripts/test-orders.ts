@@ -3,7 +3,7 @@
  * and checks each answer's actions. Uses the Claude credits from .env (about $0.15 for the default set). Nothing is
  * posted to Kick.
  *   npx tsx scripts/test-orders.ts
- *   npx tsx scripts/test-orders.ts claude-opus-5-5:low claude-sonnet-5-5:low
+ *   npx tsx scripts/test-orders.ts claude-opus-5-6:low claude-opus-5-5:low
  *   npx tsx scripts/test-orders.ts --search      (also checks that a web search works with the structured answer)
  */
 import { existsSync } from "node:fs";
@@ -25,8 +25,8 @@ const withSearch = args.includes("--search");
 const setups = args.filter((a) => a.includes(":")).length
   ? args.filter((a) => a.includes(":")).map((a) => a.split(":") as [string, AiEffort])
   : ([
-      ["claude-opus-5-5", "medium"],
-      ["claude-opus-5-5", "low"],
+      ["claude-opus-5-6", "medium"],
+      ["claude-opus-5-6", "low"],
       ["claude-sonnet-5-5", "low"],
     ] as Array<[string, AiEffort]>);
 
@@ -90,7 +90,7 @@ for (const [model, effort] of setups) {
 }
 
 if (withSearch) {
-  const ai = new ClaudeProvider(config.ai.anthropicApiKey, "claude-opus-5-5", log);
+  const ai = new ClaudeProvider(config.ai.anthropicApiKey, "claude-opus-5-6", log);
   const viewer = [
     "ROLE: viewer",
     "SPEAKER: izleyici; previous chats with you: 3; often hostile to you: no; not new to this channel (do not welcome them)",

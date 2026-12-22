@@ -34,7 +34,7 @@ const envSchema = z.object({
   TIMEZONE: z.string().trim().optional(),
   WEATHER_CITY: z.string().trim().optional(),
   ANTHROPIC_API_KEY: optionalSecret,
-  AI_MODEL: z.string().min(1).default("claude-opus-5-5"),
+  AI_MODEL: z.string().min(1).default("claude-opus-5-6"),
   /** Empty or unset = no daily limit (the owner's choice); the monthly credits are the only ceiling. */
   AI_DAILY_BUDGET_USD: z
     .string()
@@ -66,7 +66,7 @@ export interface KickConfig {
 
 export interface AiConfig {
   anthropicApiKey: string | undefined;
-  /** Claude model id: claude-opus-5-5 (chosen), claude-opus-5-6, claude-sonnet-5-6, claude-sonnet-5-5, claude-haiku-5-5 (cheapest/fastest). */
+  /** Claude model id: claude-opus-5-6 (chosen), claude-opus-5-5, claude-sonnet-5-6, claude-sonnet-5-5, claude-haiku-5-5 (cheapest/fastest). */
   model: string;
   /** Optional daily cap for paid AI spend in USD. Undefined = no limit. */
   dailyBudgetUsd: number | undefined;
