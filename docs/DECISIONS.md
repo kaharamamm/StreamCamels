@@ -2260,7 +2260,8 @@ token but we kinda need to make sure that our bot can do most of these stuff as 
   for a stuck song (slow starts reach it, so 40).
 - Tested with stand-ins (587 tests), the built server and desktop app in a test copy on the new Electron (normal,
   maximized, hidden and off-screen starts, an unreadable key), and a throwaway copy of the owner's database. Not tried
-  against the real Discord, OBS, YouTube, kick.com or Claude 5.6. Not released yet.
+  against the real Discord, OBS, YouTube, kick.com or Claude 5.6 before the release.
+- Released in 0.3.18 with the entry below.
 
 ## 2026-12-22: Opus 5.6 is the default (supersedes Opus 5.5 of 2 Dec)
 
@@ -2272,4 +2273,7 @@ token but we kinda need to make sure that our bot can do most of these stuff as 
   (`src/ai/claude.ts`); it counts as the model's fault only when 5.5 does answer.
 - Checked against Anthropic's list of what breaks from 5.5 to 5.6: earlier turns are never edited, answers that miss
   their format go to Gemini, and the answer formats use standard keywords only.
-- Not compared with 5.5 on this character yet, and not tried against the real model. Not released yet.
+- Not compared with 5.5 on this character yet, and not tried against the real model.
+- Released in 0.3.18 (22 Dec 2026, Windows and Linux) and installed on the owner's PC the same day: data, design pack,
+  Kick, Discord, OBS and donations came along, and the first start copied the database. The README's pictures were
+  retaken, with a Discord one added.

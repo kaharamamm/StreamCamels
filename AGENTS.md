@@ -34,7 +34,7 @@ owner's own character; ask him before reworking it for others).
 
 ## Current state (22 December 2026)
 
-- **Latest release:** v0.3.17 (Windows installer, and the Linux AppImage, .deb and .rpm from the same commit). The
+- **Latest release:** v0.3.18 (Windows installer, and the Linux AppImage, .deb and .rpm from the same commit). The
   release notes on GitHub list what each version added. Check the newest with `gh release list --repo kaharamamm/StreamCamels`.
 - **Branch:** `main` only (no feature branches; see rules). Verify the tip with `git log -1` and
   `git ls-remote origin main` before reporting; never assume.
@@ -57,14 +57,14 @@ owner's own character; ask him before reworking it for others).
 - **21 Dec 2026, released in 0.3.17 and installed on the owner's PC:** nothing counts as done before it worked. Failed posts, roles, timeouts and chat lines
   are tried again or reported, and never doubled (`test/failedPosts.test.ts`, docs/DECISIONS.md 21 Dec 2026). New code
   that remembers "done" writes it after the work succeeded, or undoes it when the work fails.
-- **22 Dec 2026, on main, not released:** the whole app read for bugs and all of them fixed, plus a data copy at every
+- **22 Dec 2026, released in 0.3.18 and installed on the owner's PC:** the whole app read for bugs and all of them fixed, plus a data copy at every
   update, Opus 5.6 as the default model (Sonnet 5.6 in the list), and Electron 45.8.2 (docs/DECISIONS.md, 22 Dec 2026).
 - **Not yet tried live:** a real stream's thanks and recap, reward redemptions by a viewer, the bitrate script while
   live, shortcuts and design files in the app window (see the status table in docs/PLAN.md for each).
 
 ## Next
 
-0. Release the fixes of 22 Dec 2026 when the owner says so (his app still runs 0.3.17), then watch the first real use:
+0. 0.3.18 is on the owner's PC since 22 Dec 2026. Watch the first real use:
    Discord orders with a partial name, a release post after 10 minutes, songs in OBS, and CamelBot's character on Opus 5.6 (never compared with 5.5;
    `npx tsx scripts/test-models.ts claude-opus-5-5 claude-opus-5-6` does it, on Claude credits).
 1. MCVC Games Discord server: the owner looks at it in Discord; change what he wants by order (or in
