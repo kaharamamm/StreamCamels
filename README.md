@@ -5,8 +5,8 @@
 <h1 align="center">StreamCamels</h1>
 
 <p align="center">
-  An app for Kick streamers on Windows and Linux, with <b>CamelBot</b>: an AI chat bot that talks, moderates and runs
-  your stream.
+  A Windows and Linux app for Kick streamers with <b>CamelBot</b>, an AI chat bot that talks, moderates and runs your
+  stream: OBS, alerts, song requests, Discord and Dota 2.
 </p>
 
 <p align="center">
@@ -34,7 +34,7 @@ what breaks in an [issue](https://github.com/kaharamamm/StreamCamels/issues).
 
 ## What it does
 
-- **An AI chat character.** CamelBot answers chat with Claude in any language, remembers your regulars and their
+- **An AI chat character.** CamelBot answers chat with Claude (Opus 5.6, or a cheaper model you pick) in any language, remembers your regulars and their
   nicknames, welcomes first-time chatters and thanks follows, subs, gifts and KICKs. Ask it things about your channel,
   your stream or Dota 2.
 - **Orders in your own words.** "camelbot change the title to …", "time out Ali for 10 minutes", "start a poll",
@@ -54,7 +54,8 @@ what breaks in an [issue](https://github.com/kaharamamm/StreamCamels/issues).
 - **Statistics.** Average and peak viewers, chat and chatters for every stream, and how far you are from Kick's tick and partner program.
 - **Health check.** Tests every part (Kick, the public address, OBS, AI, Discord, donations, your data) and repairs what it can with one button.
 - **Discord.** CamelBot on your server: it chats, moderates, talks and listens in voice, posts when you go live and
-  gives your Kick subs a role. It also takes tester requests (your team approves with one button), keeps a post for
+  gives your Kick subs a role. It makes and changes channels, roles and rights when you ask, and waits for your yes
+  before it deletes anything or acts on someone whose name you only partly wrote. It also takes tester requests (your team approves with one button), keeps a post for
   each of your games and apps, and posts new releases, Kick clips and sub thanks by itself.
 - **Dota 2.** Rank, wins and losses, last game and who you play with, reactions to your games in chat, and up-to-date
   knowledge of heroes, items, patches and the pro scene. Playing on more than one Steam account? Copy your hotkeys,
@@ -71,7 +72,10 @@ Every setting has a "?" with an explanation and examples. The whole list is in [
   <img src="docs/images/panel-overlays.png" width="49%" alt="Stream overlays, with a raid alert firing and the chat box preview">
 </p>
 <p align="center">
-  <img src="docs/images/earnings.png" width="53%" alt="The Earnings screen">
+  <img src="docs/images/panel-discord.png" width="49%" alt="CamelBot on Discord: the server, voice, live posts, tester requests and release posts">
+  <img src="docs/images/earnings.png" width="49%" alt="The Earnings screen">
+</p>
+<p align="center">
   <img src="docs/images/setup.png" width="21%" alt="The setup screen, step 2: your Kick app">
   <img src="docs/images/panel-phone.png" width="14%" alt="The dashboard on a phone">
 </p>
@@ -139,7 +143,8 @@ anyway**. Download StreamCamels only from this repository's
 [Releases](https://github.com/kaharamamm/StreamCamels/releases).
 
 **How do updates work?** StreamCamels checks GitHub for a new version, downloads it in the background and installs it
-when you restart (Settings → System → Updates, or the tray icon). On Linux, the .deb and the .rpm ask for your password
+when you restart (Settings → System → Updates, or the tray icon). The first start of a new version keeps a copy of your
+data beside it. On Linux, the .deb and the .rpm ask for your password
 to install the update.
 
 **More than one channel?** Settings → System → Channels adds another Kick channel with its own sign-in, settings,
