@@ -1,3 +1,5 @@
+import { usableZone } from "./zones";
+
 /** 1:35:12 */
 export function clock(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -7,10 +9,10 @@ export function clock(ms: number): string {
   return `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
 }
 
-/** 21:14 or 21:14:31 in the streamer's time zone. */
+/** 21:14 or 21:14:31 in the streamer's time zone (the PC's when that one cannot be used, so a line never breaks its screen). */
 export function timeOf(at: number, timeZone: string | undefined, seconds = false): string {
   return new Intl.DateTimeFormat("en-GB", {
-    timeZone: timeZone ?? "Europe/Istanbul",
+    timeZone: usableZone(timeZone),
     hour: "2-digit",
     minute: "2-digit",
     ...(seconds ? { second: "2-digit" } : {}),

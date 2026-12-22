@@ -120,4 +120,8 @@ connect({
   },
 });
 
-void loadYouTube().then(start, () => report("error", { code: "api" }));
+/** YouTube's player, tried again until it loads (OBS often opens this page before the internet is there). */
+function load(): void {
+  void loadYouTube().then(start, () => setTimeout(load, 10_000));
+}
+load();

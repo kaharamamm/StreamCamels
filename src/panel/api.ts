@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import fastifyStatic from "@fastify/static";
 import { registerSetup } from "./setup.js";
 import { registerAppRoutes } from "./appInfo.js";
@@ -52,7 +52,6 @@ import { registerStreamTools } from "./streamTools.js";
 import type { TimerStore } from "../plugins/timers.js";
 import type { AlertCenter } from "../overlays/alerts.js";
 import type { Moderator } from "../moderation/moderator.js";
-import { isLocalHost } from "./localHost.js";
 import type { PanelHub } from "./hub.js";
 import type { Changes } from "../core/changes.js";
 import type { KickBanSync } from "../moderation/kickBans.js";
@@ -204,30 +203,32 @@ export interface PanelContext {
 const SECRET_NAMES: SecretName[] = ["anthropicApiKey", "geminiApiKey", "obsPassword", "steamApiKey", "elevenLabsApiKey", "discordBotToken", "groqApiKey", "kickClientId", "kickClientSecret"];
 const ACTIVITY_KINDS: ActivityKind[] = ["system", "order", "ai", "reply", "welcome", "repeat", "mod", "kick", "timer", "obs", "dota", "error"];
 
-/** A web page elsewhere cannot add this header to a request to localhost without a CORS preflight, which never succeeds here. */
-export const PANEL_HEADER = "x-camelbot";
 /** Sent by the desktop app's window with the token it gave CamelBot at start. */
 export const APP_HEADER = "x-camelbot-app";
 
+/** The panel's own page, however its address is written ("/", "/index.html", "/%69ndex.html"; Windows ignores case). */
+function isPanelPage(url: string): boolean {
+  let path = url.split("?")[0] ?? "";
+  try {
+    path = decodeURIComponent(path);
+  } catch {
+    return false; // the router answers a broken address with 400
+  }
+  const page = posix.normalize(path).toLowerCase();
+  return page === "/" || page === "/index.html";
+}
+
 /**
  * The panel: its built files at "/", its JSON API under /api and live updates at /api/events.
- * Only for this PC: the Host must be localhost/127.0.0.1 (stops DNS rebinding) and every change must carry the
- * panel's header (stops other web pages from posting to it).
+ * Only for this PC: the private server (src/server.ts) checks the Host of every request and the panel's header on every
+ * change before anything here runs.
  */
 export async function registerPanel(app: FastifyInstance, ctx: PanelContext): Promise<void> {
-
-  app.addHook("onRequest", async (req, reply) => {
-    if (!req.url.startsWith("/api/")) return;
-    if (!isLocalHost(req.headers.host)) return reply.code(403).send({ error: "This panel only opens on this PC (localhost)." });
-    if (req.method !== "GET" && req.headers[PANEL_HEADER] !== "panel") return reply.code(403).send({ error: "Missing panel header." });
-  });
-
   // The desktop app replaces the browser panel: a browser gets a pointer to the app instead (overlays stay open).
   if (ctx.appToken) {
     const token = ctx.appToken;
     app.addHook("onRequest", async (req, reply) => {
-      const path = req.url.split("?")[0];
-      if (path !== "/" && path !== "/index.html") return;
+      if (!isPanelPage(req.url)) return;
       if (req.headers[APP_HEADER] === token) return;
       reply
         .type("text/html")
@@ -700,7 +701,7 @@ function registerChatActions(app: FastifyInstance, ctx: PanelContext): void {
     if (!text) return reply.code(400).send({ error: "Write something first." });
     if (!patron) return reply.code(409).send({ error: "Log the streamer account in first." });
     try {
-      const res = await ctx.talk(text.slice(0, 500), patron);
+      const res = await ctx.talk(text.slice(0, 4000), patron);
       if (req.body?.post) for (const line of [res.reply, ...res.lines].filter(Boolean)) await ctx.say(line);
       return res;
     } catch (err) {

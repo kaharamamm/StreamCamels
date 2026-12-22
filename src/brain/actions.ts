@@ -17,6 +17,10 @@ const YES = new Set(["evet", "onayla", "onayliyorum", "tamam", "yap", "olur", "e
 const NO = new Set(["hayir", "iptal", "vazgec", "yapma", "dur", "no", "cancel", "stop", "dont"]);
 /** Single words that say yes or no inside a short answer ("camelbot evet onayliyorum", "yes do it"). */
 const YES_WORDS = new Set(["evet", "onayla", "onayliyorum", "onayladim", "tamam", "yap", "olur", "aynen", "tabii", "yes", "yeah", "yep", "confirm", "confirmed", "ok", "okay", "sure"]);
+/** Yes words that also open an ordinary sentence. */
+const PASSING_YES = new Set(["tamam", "ok", "okay", "olur", "sure", "tabii", "aynen", "yeah", "yap"]);
+/** What may stand beside them in an answer. */
+const ANSWER_FILLER = new Set(["et", "edelim", "yapalim", "yapabilirsin", "edebilirsin", "artik", "lutfen", "hadi", "hemen", "sil", "gonder", "onu", "bunu", "oyle", "o", "zaman", "ki", "abi", "kanka", "please", "do", "it", "go", "ahead", "then", "that", "now", "just", "hey", "ya"]);
 const NO_WORDS = new Set(["hayir", "iptal", "vazgec", "vazgectim", "yapma", "dur", "no", "nope", "cancel", "stop", "dont"]);
 /** A longer sentence is an order or a question, not an answer, even when it has "evet" in it. */
 const MAX_ANSWER_WORDS = 8;
@@ -58,6 +62,8 @@ export interface ExecutorDeps {
     unpin(): Promise<string | undefined>;
     mature(on: boolean): Promise<string | undefined>;
   };
+  /** CamelBot's own name: it may stand in a spoken yes. */
+  botName?: () => string;
   /** Song requests (queue and player). Returns what to tell the King, if anything. */
   songs?: (what: string, text: string | null, value: number | null) => Promise<string | undefined>;
   /** CamelBot's voice: switch, back to its own, or skip what it is reading aloud. Returns a problem to tell the King. */
@@ -130,7 +136,9 @@ export class ActionExecutor {
       a.type === "discord_role_rights" ||
       a.type === "discord_server_settings" ||
       (a.type === "discord_timeout" && (a.minutes ?? 0) > 60) ||
-      (a.type === "discord_delete_messages" && (a.minutes ?? 1) > 20)
+      (a.type === "discord_delete_messages" && (a.minutes ?? 1) > 20) ||
+      // A name that only partly matched, or a role with moderator rights: he sees who and what it really is first.
+      Boolean(a.found?.guess || a.found?.power)
     );
   }
 
@@ -220,6 +228,9 @@ export class ActionExecutor {
       }
     }
     if (later.length) {
+      // One "yes" answers one question: an earlier one still waiting is dropped, and the King is told (not when he repeats it).
+      const before = this.hasPending() ? (this.pending?.actions ?? []) : [];
+      if (before.length && JSON.stringify(before) !== JSON.stringify(later)) lines.push(this.say("king.dropped", { list: before.map((x) => describe(x)).join(", ") }));
       this.pending = { actions: later, expiresAt: this.now() + CONFIRM_TTL_MS, origin };
       const line = this.say("king.needsOk", { list: later.map((x) => describe(x)).join(", "), yes: t("king.word.yes"), no: t("king.word.no") });
       this.lastAsk = { line, count: later.length };
@@ -239,8 +250,17 @@ export class ActionExecutor {
     if (!words.length || words.length > MAX_ANSWER_WORDS) return undefined;
     const yes = words.some((w) => YES_WORDS.has(w) || w === foldTr(t("king.word.yes")));
     const no = words.some((w) => NO_WORDS.has(w) || w === foldTr(t("king.word.no")));
+    // "Tamam arkadaşlar başlıyoruz" is not an answer: a word people also say in passing counts only among words of an answer.
+    const plain = yes && !no && words.every((w) => PASSING_YES.has(w) || !YES_WORDS.has(w));
+    if (plain && !words.every((w) => PASSING_YES.has(w) || ANSWER_FILLER.has(w) || this.isName(w))) return undefined;
     if (yes !== no) return this.confirm(yes);
     return undefined;
+  }
+
+  /** The bot's name, also with a Turkish ending ("camelbota"). */
+  private isName(word: string): boolean {
+    const name = foldTr(this.d.botName?.() ?? "camelbot").replace(/[^\p{L}\p{N}]+/gu, "");
+    return word.startsWith(name) || (name.endsWith("bot") && (word === "bot" || word === name.slice(0, -3)));
   }
 
   /** The patron's OK (or no) for what is waiting; undefined when nothing is. */
@@ -475,9 +495,10 @@ export const letters = (s: string): string => foldTr(s).replace(/[^\p{L}\p{N}]+/
 /** Kick allows timeouts of 1 minute to 7 days. */
 const timeoutMinutes = (a: BrainAction) => Math.min(10_080, Math.max(1, a.minutes ?? 10));
 
-/** What an order will do, in words (say = english for the panel). */
+/** What an order will do, in words (say = english for the panel). A Discord order names who and what was really found. */
 function describe(a: BrainAction, say: Say = t): string {
-  const name = a.target ?? "?";
+  const name = a.found?.target?.label ?? a.target ?? "?";
+  const listed = (a.options ?? []).map((o, i) => a.found?.options?.[i]?.label ?? o).join(", ");
   switch (a.type) {
     case "ban":
       return say("king.describe.ban", { name });
@@ -496,7 +517,17 @@ function describe(a: BrainAction, say: Say = t): string {
     case "discord_ban":
       return say("king.describe.discordBan", { name });
     case "discord_timeout":
-      return say("king.describe.discordTimeout", { name, n: a.minutes ?? 10 });
+      return a.minutes === 0 ? say("king.describe.discordTimeoutLift", { name }) : say("king.describe.discordTimeout", { name, n: a.minutes ?? 10 });
+    case "discord_nickname":
+      return a.text?.trim() ? say("king.describe.discordNickname", { name, nick: a.text.trim() }) : say("king.describe.discordNicknameReset", { name });
+    case "discord_give_role":
+      return say("king.describe.discordGiveRole", { name, role: a.found?.role?.label ?? a.text ?? "?" });
+    case "discord_take_role":
+      return say("king.describe.discordTakeRole", { name, role: a.found?.role?.label ?? a.text ?? "?" });
+    case "discord_channel_access":
+      return say("king.describe.discordAccess", { name, list: listed });
+    case "discord_onboarding":
+      return say("king.describe.discordOnboarding", { list: listed });
     case "discord_delete_channel":
       return a.options?.length ? say("king.describe.discordDeleteCategory", { name, n: a.options.length }) : say("king.describe.discordDeleteChannel", { name });
     case "discord_delete_role":
@@ -506,7 +537,9 @@ function describe(a: BrainAction, say: Say = t): string {
     case "discord_server_settings":
       return say("king.describe.discordServer", { list: (a.options ?? []).join(", ") });
     case "discord_delete_messages":
-      return say("king.describe.discordDeleteMessages", { name: a.target ?? "#", n: a.minutes ?? 1 });
+      return a.options?.[0]
+        ? say("king.describe.discordDeleteMessagesOf", { who: listed, name: a.target ? name : "#", n: a.minutes ?? 1 })
+        : say("king.describe.discordDeleteMessages", { name: a.target ? name : "#", n: a.minutes ?? 1 });
     default:
       return a.type;
   }

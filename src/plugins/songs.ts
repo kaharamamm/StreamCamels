@@ -7,6 +7,7 @@ const FAIL: Record<RequestFail, LineKey> = {
   role: "songs.fail.role",
   offline: "songs.fail.offline",
   empty: "songs.fail.empty",
+  link: "songs.fail.link",
   full: "songs.fail.full",
   perUser: "songs.fail.perUser",
   notFound: "songs.fail.notFound",

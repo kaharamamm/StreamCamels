@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { api, type ObsSnapshot } from "../../api";
 import { Help, Toggle } from "../../components";
 import { PANEL_HELP } from "../../help";
 import { thousands } from "../../format";
 import { useLive } from "../../store";
+import { useUnsaved } from "../../unsaved";
+import { useEdited } from "../../useDraft";
 import { useObsAction } from "./parts";
 import { GuideButton } from "../../guides";
 
@@ -257,9 +259,9 @@ function AutoSetup({ cfg, onDone }: { cfg: ObsConfigView; onDone: () => void }) 
 
 function Destination({ cfg, save, reload }: { cfg: ObsConfigView; save: Save; reload: () => void }) {
   const d = cfg.destination;
-  const [server, setServer] = useState(d.server ?? "");
+  const { draft: server, set: setServer, saveDone } = useEdited(d.server ?? "");
   const [key, setKey] = useState("");
-  useEffect(() => setServer(d.server ?? ""), [d.server]);
+  useUnsaved(key !== "");
   return (
     <section className="panel panel-pad stack">
       <h2 className="section-title">Where the stream goes</h2>
@@ -287,7 +289,7 @@ function Destination({ cfg, save, reload }: { cfg: ObsConfigView; save: Save; re
           type="button"
           className="btn"
           disabled={cfg.streaming || !server.trim()}
-          onClick={() => void save("destination", { server, key }).then((ok) => ok && setKey(""))}
+          onClick={() => void save("destination", { server, key }, () => saveDone(server)).then((ok) => ok && setKey(""))}
         >
           Save
         </button>
@@ -299,18 +301,13 @@ function Destination({ cfg, save, reload }: { cfg: ObsConfigView; save: Save; re
 
 function Encoder({ cfg, save }: { cfg: ObsConfigView; save: Save }) {
   const enc = cfg.encoder;
-  const [id, setId] = useState(enc.id);
-  const [values, setValues] = useState<Values>(enc.values);
-  useEffect(() => {
-    setId(enc.id);
-    setValues(enc.values);
-  }, [enc]);
+  const { draft, set, saveDone } = useEdited<{ id: string; values: Values }>({ id: enc.id, values: enc.values });
+  const { id, values } = draft;
   const spec = id === enc.id ? { fields: enc.fields, defaults: enc.values } : enc.specs[id];
   const fields = spec?.fields ?? enc.fields;
   const pick = (next: string) => {
-    setId(next);
     const s = next === enc.id ? null : enc.specs[next];
-    setValues(s ? { ...s.defaults, bitrate: values.bitrate ?? s.defaults.bitrate, VBitrate: values.VBitrate ?? s.defaults.VBitrate } : enc.values);
+    set({ id: next, values: s ? { ...s.defaults, bitrate: values.bitrate ?? s.defaults.bitrate, VBitrate: values.VBitrate ?? s.defaults.VBitrate } : enc.values });
   };
   const bitrate = Number(values.bitrate ?? values.VBitrate ?? 0);
   const switching = id !== enc.id;
@@ -336,7 +333,7 @@ function Encoder({ cfg, save }: { cfg: ObsConfigView; save: Save }) {
           </select>
         </label>
         {fields.map((f) => (
-          <FieldInput key={f.key} f={f} value={values[f.key]} onChange={(v) => setValues((x) => ({ ...x, [f.key]: v }))} />
+          <FieldInput key={f.key} f={f} value={values[f.key]} onChange={(v) => set((x) => ({ ...x, values: { ...x.values, [f.key]: v } }))} />
         ))}
       </div>
       {!enc.h264 && !switching ? <Note tone="warn">Kick only takes H.264. Pick an H.264 encoder.</Note> : null}
@@ -344,7 +341,7 @@ function Encoder({ cfg, save }: { cfg: ObsConfigView; save: Save }) {
       {bitrate > KICK_MAX ? <Note tone="warn">Kick takes up to {thousands(KICK_MAX)} kbps; more can be refused.</Note> : null}
       {cfg.mode === "Advanced" && !cfg.filesFound ? <Note tone="warn">CamelBot could not find this profile's folder, so it cannot change these settings.</Note> : null}
       <div className="row end">
-        <button type="button" className="btn" disabled={(cfg.busy && switching) || (cfg.mode === "Advanced" && !cfg.filesFound)} onClick={() => void save("encoder", { id, values })}>
+        <button type="button" className="btn" disabled={(cfg.busy && switching) || (cfg.mode === "Advanced" && !cfg.filesFound)} onClick={() => void save("encoder", { id, values }, () => saveDone(draft))}>
           {switching ? "Switch encoder" : "Save encoder settings"}
         </button>
       </div>
@@ -355,22 +352,14 @@ function Encoder({ cfg, save }: { cfg: ObsConfigView; save: Save }) {
 
 function Video({ cfg, save }: { cfg: ObsConfigView; save: Save }) {
   const v = cfg.video;
-  const [base, setBase] = useState("");
-  const [out, setOut] = useState("");
-  const [fps, setFps] = useState("60");
-  const [scale, setScale] = useState(v.scaleType);
-  useEffect(() => {
-    setBase(`${v.baseWidth}x${v.baseHeight}`);
-    setOut(`${v.outputWidth}x${v.outputHeight}`);
-    setFps(fpsLabel(v.fpsNum, v.fpsDen));
-    setScale(v.scaleType);
-  }, [v]);
+  const { draft, set, saveDone } = useEdited({ base: `${v.baseWidth}x${v.baseHeight}`, out: `${v.outputWidth}x${v.outputHeight}`, fps: fpsLabel(v.fpsNum, v.fpsDen), scale: v.scaleType });
+  const { base, out, fps, scale } = draft;
   const withCurrent = (list: string[], cur: string) => (list.includes(cur) || !cur ? list : [cur, ...list]);
   const applyVideo = () => {
     const [bw, bh] = base.split("x").map(Number);
     const [ow, oh] = out.split("x").map(Number);
     const f = FPS.find(([l]) => l === fps) ?? ["60", 60, 1];
-    void save("video", { baseWidth: bw, baseHeight: bh, outputWidth: ow, outputHeight: oh, fpsNum: f[1], fpsDen: f[2], scaleType: scale });
+    void save("video", { baseWidth: bw, baseHeight: bh, outputWidth: ow, outputHeight: oh, fpsNum: f[1], fpsDen: f[2], scaleType: scale }, () => saveDone(draft));
   };
   return (
     <section className="panel panel-pad stack">
@@ -378,7 +367,7 @@ function Video({ cfg, save }: { cfg: ObsConfigView; save: Save }) {
       <div className="setup-fields">
         <label>
           <span className="label">Canvas</span>
-          <select className="field" value={base} disabled={cfg.busy} onChange={(e) => setBase(e.target.value)}>
+          <select className="field" value={base} disabled={cfg.busy} onChange={(e) => set({ ...draft, base: e.target.value })}>
             {withCurrent(BASES, base).map((r) => (
               <option key={r}>{r}</option>
             ))}
@@ -386,7 +375,7 @@ function Video({ cfg, save }: { cfg: ObsConfigView; save: Save }) {
         </label>
         <label>
           <span className="label">Sent to Kick</span>
-          <select className="field" value={out} disabled={cfg.busy} onChange={(e) => setOut(e.target.value)}>
+          <select className="field" value={out} disabled={cfg.busy} onChange={(e) => set({ ...draft, out: e.target.value })}>
             {withCurrent(OUTPUTS, out).map((r) => (
               <option key={r}>{r}</option>
             ))}
@@ -394,7 +383,7 @@ function Video({ cfg, save }: { cfg: ObsConfigView; save: Save }) {
         </label>
         <label>
           <span className="label">FPS</span>
-          <select className="field" value={fps} disabled={cfg.busy} onChange={(e) => setFps(e.target.value)}>
+          <select className="field" value={fps} disabled={cfg.busy} onChange={(e) => set({ ...draft, fps: e.target.value })}>
             {FPS.map(([l]) => (
               <option key={l}>{l}</option>
             ))}
@@ -402,7 +391,7 @@ function Video({ cfg, save }: { cfg: ObsConfigView; save: Save }) {
         </label>
         <label>
           <span className="label">Scaling</span>
-          <select className="field" value={scale} disabled={cfg.busy} onChange={(e) => setScale(e.target.value)}>
+          <select className="field" value={scale} disabled={cfg.busy} onChange={(e) => set({ ...draft, scale: e.target.value })}>
             {v.scaleOptions.map(([s, l]) => (
               <option key={s} value={s}>
                 {l}
@@ -422,8 +411,7 @@ function Video({ cfg, save }: { cfg: ObsConfigView; save: Save }) {
 }
 
 function Audio({ cfg, save }: { cfg: ObsConfigView; save: Save }) {
-  const [a, setA] = useState(cfg.audio);
-  useEffect(() => setA(cfg.audio), [cfg.audio]);
+  const { draft: a, set: setA, saveDone } = useEdited(cfg.audio);
   return (
     <section className="panel panel-pad stack">
       <h2 className="section-title">Audio</h2>
@@ -456,7 +444,7 @@ function Audio({ cfg, save }: { cfg: ObsConfigView; save: Save }) {
       </div>
       <Note>Kick takes stereo at up to 48 kHz; 160 kbps is plenty for voice and game. A new sample rate or channels need OBS restarted.</Note>
       <div className="row end">
-        <button type="button" className="btn" onClick={() => void save("audio", a)}>
+        <button type="button" className="btn" onClick={() => void save("audio", a, () => saveDone(a))}>
           Save audio settings
         </button>
       </div>
@@ -541,8 +529,7 @@ function InObs({ bitrate, onScript }: { bitrate: BitrateView | null; onScript: (
 }
 
 function Network({ cfg, save }: { cfg: ObsConfigView; save: Save }) {
-  const [n, setN] = useState(cfg.network);
-  useEffect(() => setN(cfg.network), [cfg.network]);
+  const { draft: n, set: setN, saveDone } = useEdited(cfg.network);
   const num = (k: "retryDelay" | "maxRetries" | "delaySec" | "floor") => ({
     value: String(n[k]),
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => setN({ ...n, [k]: Number(e.target.value.replace(/[^\d]/g, "")) || 0 }),
@@ -587,7 +574,7 @@ function Network({ cfg, save }: { cfg: ObsConfigView; save: Save }) {
       </div>
       </div>
       <div className="row end">
-        <button type="button" className="btn" onClick={() => void save("network", n)}>
+        <button type="button" className="btn" onClick={() => void save("network", n, () => saveDone(n))}>
           Save network settings
         </button>
       </div>
@@ -596,8 +583,7 @@ function Network({ cfg, save }: { cfg: ObsConfigView; save: Save }) {
 }
 
 function Recording({ cfg, save }: { cfg: ObsConfigView; save: Save }) {
-  const [r, setR] = useState({ path: cfg.recording.path, format: cfg.recording.format });
-  useEffect(() => setR({ path: cfg.recording.path, format: cfg.recording.format }), [cfg.recording]);
+  const { draft: r, set: setR, saveDone } = useEdited({ path: cfg.recording.path, format: cfg.recording.format });
   return (
     <section className="panel panel-pad stack">
       <h2 className="section-title">Recording</h2>
@@ -616,7 +602,7 @@ function Recording({ cfg, save }: { cfg: ObsConfigView; save: Save }) {
           ))}
         </select>
       </label>
-        <button type="button" className="btn" disabled={!r.path.trim()} onClick={() => void save("recording", r)}>
+        <button type="button" className="btn" disabled={!r.path.trim()} onClick={() => void save("recording", r, () => saveDone(r))}>
           Save recording settings
         </button>
       </div>
@@ -624,7 +610,8 @@ function Recording({ cfg, save }: { cfg: ObsConfigView; save: Save }) {
   );
 }
 
-type Save = (part: string, body: Record<string, unknown>) => Promise<boolean>;
+/** `done` runs once OBS took it, before the settings are read again (a form then follows what OBS made of it). */
+type Save = (part: string, body: Record<string, unknown>, done?: () => void) => Promise<boolean>;
 
 /** OBS's own setup: every stream setting of the open profile, the automatic setup, profiles, transitions, stats. */
 export function ObsSetup({ obs }: { obs: ObsSnapshot }) {
@@ -655,10 +642,11 @@ export function ObsSetup({ obs }: { obs: ObsSnapshot }) {
   }, [getBitrate]);
   useEffect(() => setDuration(obs.transitions.durationMs ? String(obs.transitions.durationMs) : ""), [obs.transitions.durationMs]);
 
-  const save: Save = async (part, body) => {
+  const save: Save = async (part, body, done) => {
     try {
       const r = await api<{ message: string }>(`/api/obs/config/${part}`, { method: "POST", body });
       notify(r.message);
+      done?.();
       load();
       return true;
     } catch (err) {
@@ -674,20 +662,21 @@ export function ObsSetup({ obs }: { obs: ObsSnapshot }) {
       <div className="setup-cols">
         <div className="stack setup-col-main">
           {cfg ? (
-            <>
-              <Encoder cfg={cfg} save={save} />
+            // Another profile has its own settings: nothing typed for one may land in the other.
+            <Fragment key={obs.profiles.current ?? ""}>
+              <Encoder key={cfg.mode} cfg={cfg} save={save} />
               <div className="setup-pair">
                 <Video cfg={cfg} save={save} />
                 <Audio cfg={cfg} save={save} />
               </div>
               <Network cfg={cfg} save={save} />
               <Recording cfg={cfg} save={save} />
-            </>
+            </Fragment>
           ) : null}
         </div>
 
         <div className="stack setup-col-side">
-          {cfg ? <Destination cfg={cfg} save={save} reload={load} /> : null}
+          {cfg ? <Destination key={obs.profiles.current ?? ""} cfg={cfg} save={save} reload={load} /> : null}
           <InObs bitrate={bitrate} onScript={getBitrate} />
 
           <section className="panel panel-pad stack">

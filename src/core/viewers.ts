@@ -11,7 +11,7 @@ export class ViewerDirectory {
   async idByUsername(raw: string): Promise<{ userId: number; username: string } | undefined> {
     const name = raw.trim().replace(/^@/, "");
     if (!name) return undefined;
-    const row = this.db.prepare("SELECT user_id, username FROM viewers WHERE lower(username) = lower(?)").get(name) as
+    const row = this.db.prepare("SELECT user_id, username FROM viewers WHERE lower(username) = lower(?) ORDER BY last_seen DESC LIMIT 1").get(name) as
       | { user_id: number; username: string }
       | undefined;
     if (row) return { userId: row.user_id, username: row.username };

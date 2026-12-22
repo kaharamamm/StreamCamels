@@ -14,7 +14,9 @@ interface Price {
 
 const PRICES: Record<string, Price> = {
   "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.2 },
+  "claude-sonnet-5-6": { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 4 },
   "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 4 },
+  "claude-opus-5-6": { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 8 },
   "claude-opus-5-5": { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 8 },
 };
 /** Unknown Claude models are costed like the most expensive one we use, so cost reports err on the high side. */

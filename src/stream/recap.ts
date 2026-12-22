@@ -49,12 +49,14 @@ export function streamStats(db: Database, startedAt: number, endedAt: number, pe
   const fresh = db.prepare("SELECT COUNT(*) AS n FROM viewers WHERE first_seen >= ? AND first_seen <= ?").get(startedAt, endedAt) as { n: number };
   const games = db.prepare("SELECT COALESCE(SUM(won = 1), 0) AS w, COALESCE(SUM(won = 0), 0) AS l FROM dota_matches WHERE at >= ? AND at <= ?").get(startedAt, endedAt) as { w: number; l: number };
   const mod = db.prepare("SELECT COALESCE(SUM(action LIKE 'timeout %'), 0) AS t, COALESCE(SUM(action = 'ban'), 0) AS b FROM mod_log WHERE at >= ? AND at <= ?").get(startedAt, endedAt) as { t: number; b: number };
+  // The peak in memory starts again when StreamCamels restarts mid-stream; the samples keep the whole stream.
+  const seen = db.prepare("SELECT COALESCE(MAX(viewers), 0) AS peak FROM viewer_samples WHERE at >= ? AND at <= ?").get(startedAt, endedAt) as { peak: number };
   const ai = db.prepare("SELECT COALESCE(SUM(usd), 0) AS usd FROM ai_usage WHERE at >= ? AND at <= ?").get(startedAt, endedAt) as { usd: number };
   return {
     startedAt,
     endedAt,
     minutes: Math.max(0, Math.round((endedAt - startedAt) / 60_000)),
-    peakViewers,
+    peakViewers: Math.max(peakViewers, seen.peak),
     follows: ev("follow").n,
     subs: ev("sub").n,
     giftedSubs: ev("gift").amount,

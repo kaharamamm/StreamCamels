@@ -45,11 +45,18 @@ const RETRY_AFTER_MS = [2000, 8000];
 
 /** No connection was made, or Kick is not serving: only then is sending the line again safe (never twice in chat). */
 const NO_CONNECTION = new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "ENETUNREACH", "EHOSTUNREACH", "ENETDOWN", "UND_ERR_CONNECT_TIMEOUT"]);
-function neverArrived(err: unknown): boolean {
+export function neverArrived(err: unknown): boolean {
   if (err instanceof KickApiError) return err.status === 503;
   const cause = (err as { cause?: { code?: string; errors?: Array<{ code?: string }> } }).cause;
   const code = cause?.code ?? cause?.errors?.[0]?.code;
   return code !== undefined && NO_CONNECTION.has(code);
+}
+
+/** Kick answered that it did not post the line. Sending it again at once would only be refused again. */
+export class NotPostedError extends Error {
+  constructor() {
+    super("Kick did not post the message");
+  }
 }
 
 export interface SendOptions {
@@ -153,10 +160,11 @@ export class ChatSender {
       const broadcaster = this.broadcasterUserId();
       if (!broadcaster) throw new Error("Streamer channel is unknown; log in the streamer account first.");
       const res = await this.api.sendChat("bot", { content, type: "user", broadcaster_user_id: broadcaster, ...reply });
+      if (res.is_sent === false) throw new NotPostedError();
       return res.message_id;
     }
     const res = await this.api.sendChat("streamer", { content, type: "bot", ...reply });
-    if (!res.is_sent) this.log.warn({ content }, "Kick reported the chat message as not sent");
+    if (res.is_sent === false) throw new NotPostedError();
     return res.message_id;
   }
 }

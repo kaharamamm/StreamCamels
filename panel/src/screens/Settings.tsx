@@ -15,6 +15,7 @@ import { FindObsButton, OpenObsButton } from "../obsOpen";
 import { ChatLinesSection } from "./settings/ChatLines";
 import { ChannelRows, DesktopRows, SignOut, UpdateRows } from "./settings/AppRows";
 import { Field, Num, Section, SecretRow, Seg, minutesText, useDraft, type Role, type SecretName, type Source } from "./settings/parts";
+import { ZonePicker } from "./settings/ZonePicker";
 
 interface System {
   version: string;
@@ -60,7 +61,9 @@ const ROLES: Array<[Role, string]> = [
   ["patron", "Only you"],
 ];
 const CLAUDE_MODELS: Array<[string, string]> = [
-  ["claude-opus-5-5", "Opus 5.5 · best, slower, $4 / $20 per M tokens"],
+  ["claude-opus-5-6", "Opus 5.6 · newest, $4 / $20 per M tokens"],
+  ["claude-opus-5-5", "Opus 5.5 · best tried here, $4 / $20 per M"],
+  ["claude-sonnet-5-6", "Sonnet 5.6 · newest, $2 / $10 per M"],
   ["claude-sonnet-5-5", "Sonnet 5.5 · fast, $2 / $10 per M"],
   ["claude-haiku-5-5", "Haiku 5.5 · fastest, $0.10 / $0.50 per M"],
 ];
@@ -221,7 +224,7 @@ export function Settings() {
                 <input className="field" maxLength={30} style={{ width: 220 }} placeholder={draftLines.word(b.pronoun === "she" ? "owner.titleShe" : "owner.title")} value={b.ownerTitle} onChange={(e) => bot.set({ ownerTitle: e.target.value })} />
               </Field>
               <Field label="Time zone" hint="For times, “today” and the daily numbers.">
-                <input className="field mono" style={{ width: 220 }} value={b.timezone} onChange={(e) => bot.set({ timezone: e.target.value })} />
+                <ZonePicker value={b.timezone} onChange={(timezone) => bot.set({ timezone })} />
               </Field>
               <Field label="Currency" hint="Earnings, donations, prices and chat show money in it. Changing it converts your donation prices at the day's rate.">
                 <select className="field" style={{ width: 220 }} value={b.currency} onChange={(e) => bot.set({ currency: e.target.value })}>

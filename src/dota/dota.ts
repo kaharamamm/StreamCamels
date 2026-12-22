@@ -52,12 +52,20 @@ interface MatchState {
   seenEvents: Set<string>;
   gameTime: number;
   ended: boolean;
+  /** When Dota last reported this match. */
+  at: number;
+  /** Dota was away or loading: the next numbers are taken as they are, without reactions. */
+  fresh: boolean;
 }
 
 /** Dota "is running" when it sent anything in this long (it sends a heartbeat every 30 s). */
 const FRESH_MS = 2 * 60_000;
 /** Kills this close together (game seconds) count as one multi-kill. */
 const MULTI_KILL_GAP_S = 18;
+/** Dota reports at least every 30 s; after a longer silence the numbers may have moved a lot unseen. */
+const GAP_MS = 45_000;
+/** More kills, deaths and assists than one moment can hold (a rampage and a death are 6). */
+const JUMP = 6;
 const STEAM_POLL_MS = 60_000;
 const KV_LAST_ACCOUNT = "dota_last_account";
 /** The emote mood for each moment (free lines get one; Claude picks its own). */
@@ -195,7 +203,12 @@ export class DotaService {
   }
 
   private track(snap: GsiSnapshot): void {
-    if (!snap.matchId || snap.matchId === "0" || !snap.accountId || snap.activity !== "playing") return;
+    if (!snap.matchId || snap.matchId === "0" || !snap.accountId || snap.activity !== "playing") {
+      // Back in the menu (a disconnect): what happens until the return is not commented on.
+      if (this.match && snap.activity !== null) this.match.fresh = true;
+      return;
+    }
+    const now = this.d.now();
     const inGame = snap.gameState === "DOTA_GAMERULES_STATE_GAME_IN_PROGRESS" || snap.gameState === "DOTA_GAMERULES_STATE_PRE_GAME";
     const over = snap.gameState === "DOTA_GAMERULES_STATE_POST_GAME" || (snap.winTeam !== null && snap.winTeam !== "none");
     if (!this.match || this.match.id !== snap.matchId) {
@@ -214,6 +227,8 @@ export class DotaService {
         seenEvents: new Set(snap.events.map((e) => `${e.type}@${e.gameTime}`)),
         gameTime: snap.gameTime ?? 0,
         ended: over,
+        at: now,
+        fresh: !inGame && !over,
       };
       return;
     }
@@ -223,7 +238,18 @@ export class DotaService {
     if (snap.hero) m.hero = snap.hero;
     if (snap.team) m.team = snap.team;
 
-    if (inGame || over) {
+    // While Dota loads (a reconnect) it reports zeros: they are not the score. Neither is a jump from them real.
+    const score = snap.kills + snap.deaths + snap.assists;
+    const lower = snap.kills < m.kills || snap.deaths < m.deaths || snap.assists < m.assists;
+    const counts = (inGame || over) && !(lower && score === 0);
+    if (!counts || lower || now - m.at > GAP_MS || score - (m.kills + m.deaths + m.assists) > JUMP) m.fresh = true;
+    m.at = now;
+    if (counts && m.fresh) {
+      m.fresh = false;
+      m.killTimes = [];
+      if (snap.deaths !== m.deaths || snap.kills !== m.kills || snap.assists !== m.assists) m.deathRun = 0;
+      for (const e of snap.events) m.seenEvents.add(`${e.type}@${e.gameTime}`);
+    } else if (counts) {
       const newKills = snap.kills - m.kills;
       if (newKills > 0) {
         for (let i = 0; i < newKills; i++) m.killTimes.push(t);
@@ -250,10 +276,12 @@ export class DotaService {
         if (e.type === "roshan_killed") found.push((e.killedByTeam ?? e.team) === m.team ? "roshanUs" : "roshanThem");
       }
     }
-    m.kills = snap.kills;
-    m.deaths = snap.deaths;
-    m.assists = snap.assists;
-    m.killStreak = snap.killStreak;
+    if (counts) {
+      m.kills = snap.kills;
+      m.deaths = snap.deaths;
+      m.assists = snap.assists;
+      m.killStreak = snap.killStreak;
+    }
     m.gameTime = t;
 
     if (over && !m.ended && snap.winTeam && snap.winTeam !== "none") {

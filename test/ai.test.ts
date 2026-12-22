@@ -112,7 +112,7 @@ describe("ClaudeProvider", () => {
   }
   const okMessage = {
     stop_reason: "end_turn",
-    parsed_output: { reply: "merhaba" },
+    content: [{ type: "text", text: '{"reply":"merhaba"}' }],
     model: "claude-haiku-5-5",
     usage: { input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 900, cache_creation_input_tokens: 0 },
   };
@@ -138,8 +138,40 @@ describe("ClaudeProvider", () => {
   });
 
   it("turns a refusal into AiRefusalError", async () => {
-    const { client } = fakeClient({ ...okMessage, stop_reason: "refusal", parsed_output: null, stop_details: { category: "cyber" } });
+    const { client } = fakeClient({ ...okMessage, stop_reason: "refusal", content: [], stop_details: { category: "cyber" } });
     await expect(new ClaudeProvider("key", "claude-haiku-5-5", log, Date.now, client).generate(req)).rejects.toBeInstanceOf(AiRefusalError);
+  });
+
+  it("asks Opus 5.6 and Sonnet 5.6 with the server fallback too, and knows their prices", async () => {
+    for (const model of ["claude-opus-5-6", "claude-sonnet-5-6"]) {
+      const { client, parse } = fakeClient(okMessage);
+      await new ClaudeProvider("key", model, log, Date.now, client).generate(req);
+      expect(parse.mock.calls[0]?.[0]).toMatchObject({ model, fallbacks: "default" });
+    }
+    const usage = { inputTokens: 1_000_000, outputTokens: 1_000_000, cacheReadTokens: 0, cacheWriteTokens: 0 };
+    expect(costUsd("claude-opus-5-6", usage, true)).toBeCloseTo(24);
+    expect(costUsd("claude-sonnet-5-6", usage, true)).toBeCloseTo(12);
+  });
+
+  it("counts what a cut-off or refused answer cost, though Gemini answered in the end", async () => {
+    const usage = { input_tokens: 10_000, output_tokens: 2_000, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+    const spentAfter = async (message: unknown) => {
+      const budget = new BudgetGuard(openDatabase(":memory:"), undefined, "Europe/Istanbul");
+      const claude = new ClaudeProvider("key", "claude-opus-5-5", log, Date.now, fakeClient(message).client);
+      const gemini = new FakeProvider("gemini", false, () => ({ reply: "yedek" }));
+      expect((await new AiRouter([claude, gemini], budget, log).generate(req)).provider).toBe("gemini");
+      return budget.spentToday();
+    };
+    const base = { ...okMessage, model: "claude-opus-5-5", usage };
+    expect(await spentAfter({ ...base, stop_reason: "max_tokens", content: [{ type: "text", text: '{"reply":"mer' }] })).toBeCloseTo(0.08);
+    expect(await spentAfter({ ...base, stop_reason: "refusal", content: [], stop_details: { category: "cyber" } })).toBeCloseTo(0.08);
+    // Refused before a word, in a category Anthropic does not bill.
+    expect(await spentAfter({ ...base, usage: { ...usage, output_tokens: 0 }, stop_reason: "refusal", content: [], stop_details: { category: "cyber" } })).toBe(0);
+  });
+
+  it("reads the answer after a web search (words first, the JSON last)", async () => {
+    const { client } = fakeClient({ ...okMessage, content: [{ type: "text", text: "Let me look." }, { type: "server_tool_use" }, { type: "text", text: '{"reply":"buldum"}' }] });
+    expect((await new ClaudeProvider("key", "claude-opus-5-5", log, Date.now, client).generate({ ...req, webSearch: true })).data.reply).toBe("buldum");
   });
 
   it("pauses itself for an hour when credits run out", async () => {

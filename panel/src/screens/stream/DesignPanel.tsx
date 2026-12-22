@@ -3,7 +3,9 @@ import { api } from "../../api";
 import { Confirm, Help, Toggle } from "../../components";
 import { GuideButton } from "../../guides";
 import { PANEL_HELP } from "../../help";
+import { follow, same, type Draft } from "../../draft";
 import { useLive } from "../../store";
+import { useUnsaved } from "../../unsaved";
 import type { AlertTier } from "./AlertsEditor";
 import { showDraft } from "./Scaled";
 
@@ -132,7 +134,18 @@ export function DesignPanel({ onTest }: { onTest: (which: string) => void }) {
   const o = settings?.overlays;
   const own = o?.designs ?? [];
   const [pack, setPack] = useState<Pack>(NO_PACK);
-  const [edit, setEdit] = useState<Design | null>(null);
+  // The design being edited, and the saved one it is edited from: what changes in that one meanwhile (Alerts, further
+  // down this page, saves a design's alerts on its own) is taken over, and saving here never puts it back.
+  const [editing, setEditing] = useState<Draft<Design> | null>(null);
+  const edit = editing?.mine ?? null;
+  const setEdit = (d: Design | null) => setEditing(d && { base: d, mine: d });
+  useUnsaved(editing !== null && !same(editing.base, editing.mine));
+  useEffect(() => {
+    setEditing((x) => {
+      const now = x && o?.designs.find((d) => d.id === x.mine.id);
+      return now ? follow(x, now) : x;
+    });
+  }, [o?.designs]);
   const [lines, setLines] = useState<Record<string, string>>({});
   const [deleting, setDeleting] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -198,11 +211,11 @@ export function DesignPanel({ onTest }: { onTest: (which: string) => void }) {
   const looks = LOOKS.filter(([v]) => pack.looks.includes(v));
   const rooms = ROOMS.filter(([v]) => pack.rooms.includes(v));
   const change = (f: (d: Design) => void) =>
-    setEdit((d) => {
-      if (!d) return d;
-      const next = structuredClone(d);
+    setEditing((x) => {
+      if (!x) return x;
+      const next = structuredClone(x.mine);
       f(next);
-      return next;
+      return { ...x, mine: next };
     });
 
   return (

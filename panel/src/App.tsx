@@ -1,4 +1,4 @@
-import { useEffect, useState, type JSX } from "react";
+import { useEffect, useRef, useState, type JSX } from "react";
 import { ChatRail, Rail, Toasts, type Screen } from "./components";
 import { Overview } from "./screens/Overview";
 import { Stream } from "./screens/Stream";
@@ -26,6 +26,8 @@ import { Setup, SETUP_SKIPPED, type SetupState } from "./screens/Setup";
 import { api } from "./api";
 import { ChatRailContext, LiveProvider } from "./store";
 import { GuideProvider } from "./guides";
+import { Failsafe } from "./failed";
+import { hasUnsaved, leave, LeaveGuard } from "./unsaved";
 
 /** Screens in menu order; `menu: false` ones open from links (the notice, Settings, Help, the tray). */
 const SCREENS: Array<Screen & { render: () => JSX.Element; chat: boolean; menu?: false }> = [
@@ -55,8 +57,18 @@ const SCREENS: Array<Screen & { render: () => JSX.Element; chat: boolean; menu?:
 function useRoute(): string {
   const read = () => window.location.hash.replace(/^#\/?/, "").split("?")[0] || "overview";
   const [route, setRoute] = useState(read);
+  // The address of the screen that shows: a form with unsaved changes keeps it until the streamer lets them go.
+  const shown = useRef(window.location.hash);
   useEffect(() => {
-    const on = () => setRoute(read());
+    const on = () => {
+      const next = window.location.hash;
+      if (hasUnsaved() && read() !== (shown.current.replace(/^#\/?/, "").split("?")[0] || "overview")) {
+        window.history.replaceState(null, "", shown.current || "#/overview");
+        return leave(() => void (window.location.hash = next));
+      }
+      shown.current = next;
+      setRoute(read());
+    };
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
   }, []);
@@ -90,15 +102,18 @@ export function App() {
         {bar}
         <GuideProvider>
           <div className="shell">
-            <Setup
-              onClose={() => {
-                setFirstStart(false);
-                window.location.hash = "#/overview";
-              }}
-            />
+            <Failsafe key="setup" screen={{ id: "setup", label: "Set up" }}>
+              <Setup
+                onClose={() => {
+                  setFirstStart(false);
+                  window.location.hash = "#/overview";
+                }}
+              />
+            </Failsafe>
           </div>
         </GuideProvider>
         <Toasts />
+        <LeaveGuard />
       </LiveProvider>
     );
   }
@@ -111,15 +126,24 @@ export function App() {
             <Rail screens={SCREENS.filter((s) => s.menu !== false)} active={screen.id === "health" ? "settings" : screen.id} />
             <div className="page">
               <div className="page-body">
-                {screen.render()}
-                {screen.chat && chatOpen ? <ChatRail onHide={() => setChat(false)} /> : null}
+                <Failsafe key={screen.id} screen={screen}>
+                  {screen.render()}
+                </Failsafe>
+                {screen.chat && chatOpen ? (
+                  <Failsafe small="The chat could not be shown here.">
+                    <ChatRail onHide={() => setChat(false)} />
+                  </Failsafe>
+                ) : null}
               </div>
-              <Footer />
+              <Failsafe>
+                <Footer />
+              </Failsafe>
             </div>
           </div>
         </GuideProvider>
       </ChatRailContext.Provider>
       <Toasts />
+      <LeaveGuard />
     </LiveProvider>
   );
 }

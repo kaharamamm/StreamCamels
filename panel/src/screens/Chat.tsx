@@ -151,7 +151,7 @@ function TalkPanel() {
           style={{ resize: "none", padding: "10px 12px" }}
           placeholder="Ask or order"
           value={text}
-          maxLength={500}
+          maxLength={4000}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {

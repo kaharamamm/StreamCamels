@@ -7,7 +7,7 @@ import type { Database } from "../db/database.js";
 import type { Logger } from "../logger.js";
 import type { KickApi } from "../kick/api.js";
 import type { ChatMessage } from "../kick/types.js";
-import { compileTerm, containsLink, DEFAULT_BANNED_TERMS, DEFAULT_TTS_TERMS, findBannedTerm, normalizeForMatch, type CompiledTerm, type TermKind } from "./filters.js";
+import { compileTerm, containsLink, DEFAULT_BANNED_TERMS, DEFAULT_TTS_TERMS, findBannedTerm, normalizeForMatch, withoutLinks, type CompiledTerm, type TermKind } from "./filters.js";
 
 const STRIKE_WINDOW_MS = 60 * 60 * 1000;
 const SLUR_REPEAT_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -113,6 +113,15 @@ export class Moderator {
   /** True when the text has a banned word or phrase (any spelling), e.g. a message to read aloud. */
   hasBannedTerm(text: string): boolean {
     return findBannedTerm(text, this.terms) !== undefined;
+  }
+
+  /**
+   * What a viewer typed for a donation or a reward, as the stream may show it or CamelBot may repeat it: links are taken
+   * out, and a text with a slur or a threat is not shown at all (null). Chat's own filter never saw this text.
+   */
+  forStream(text: string): string | null {
+    const clean = withoutLinks(text);
+    return !clean || findBannedTerm(text, this.chatTerms) ? null : clean;
   }
 
   termCount(): number {

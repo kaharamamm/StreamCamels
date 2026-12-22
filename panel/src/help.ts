@@ -288,7 +288,7 @@ export const SECTION_HELP: Record<string, HelpEntry> = {
       "Keys that work in every program while the StreamCamels app runs, so you can switch scenes or skip a song without leaving your game. None are set until you set them.",
       "Add shortcut, pick what it does (and the scene, audio source or source), then press the key. Esc cancels. A key your game never uses works best: F13–F24 (a mouse or keyboard's extra keys can send them), the numpad, or Ctrl or Alt with a key. A letter or number on its own is refused, since it would stop typing in every program. While StreamCamels holds a key, your game no longer gets it.",
       "What they can do: switch to a scene, back to the scene before, Be right back on and off (back to the scene before when it is on), show or hide a source in the scene on air, mute or unmute an audio source, skip or pause the songs, skip, pause or replay alerts, start or stop recording, save the replay (the replay buffer must be on in OBS) and add a stream marker.",
-      "Pause alerts: new alerts wait and play in order when you press it again, or click Alerts paused at the top of any screen. Test alerts still play.",
+      "Pause alerts: new alerts wait and play in order when you press it again, or click Alerts paused at the top of any screen. Test alerts still play. A pause and its waiting alerts survive a restart; alerts older than 12 hours are dropped (they stay in Events).",
       "Each press shows in Activity. A key used twice, or one another program already holds, is marked here. If OBS has a hotkey on the same key for the same thing, remove one: both would flip it, and it would end up as it was.",
       "Shortcuts belong to the PC running StreamCamels: on a phone they are only listed. In a browser without the app they are kept and start working in the app.",
     ],
@@ -321,6 +321,7 @@ export const SECTION_HELP: Record<string, HelpEntry> = {
     title: "Song requests",
     body: [
       "Viewers request songs with !sr and a name or a YouTube link. Every request is checked: it must exist and be allowed to play outside YouTube, not be a live stream or age-restricted, fit the length limit, not be on the blocked-words list (earrape, 10 hours…), and with “Claude too”, Claude also checks it is fine for the stream.",
+      "A link must be to one YouTube video; for a playlist, Spotify or clip link CamelBot says so instead of guessing a song. A song that does not move for 40 seconds is skipped, and its points go back if it never played.",
       "Copyrighted music on stream can bring DMCA claims on Kick; that risk is the streamer's.",
     ],
   },
@@ -403,7 +404,7 @@ export const FIELD_HELP: Record<string, HelpEntry> = {
   },
   "Name in chat": {
     title: "Name in chat",
-    body: ["What CamelBot calls itself. It is also always one of its wake words. Its Kick account name does not change with this."],
+    body: ["What CamelBot calls itself. It is also always one of its wake words (a name of 5 letters or fewer only as a word of its own, so “Ada” does not wake it in “adam”). Its Kick account name does not change with this."],
   },
   "Chat language": {
     title: "Chat language",
@@ -429,7 +430,7 @@ export const FIELD_HELP: Record<string, HelpEntry> = {
   },
   "Time zone": {
     title: "Time zone",
-    body: ["Used for !saat, for what “today” means in the numbers, and for times in the panel. Write it like Europe/Istanbul."],
+    body: ["Used for !saat, for what “today” means in the numbers, and for times in the panel. Type a city and pick it from the list."],
   },
   "Weather city": {
     title: "Weather city",
@@ -439,7 +440,8 @@ export const FIELD_HELP: Record<string, HelpEntry> = {
   "Claude model": {
     title: "Claude model",
     body: [
-      "Which Claude writes the replies. Opus 5.5 gives the best character and Dota answers; it was measured as fast as the smaller models here (about 2.4 s a reply).",
+      "Which Claude writes the replies. Opus 5.5 gives the best character and Dota answers; it was measured as fast as the smaller models here (about 2.4 s a reply). Opus 5.6 and Sonnet 5.6 are newer and cost the same as 5.5; they were not compared with this character yet, so try one and keep the one you like.",
+      "Opus 5.6 needs an Anthropic account that keeps data for 30 days (the normal setting). With a shorter one Anthropic refuses it and Gemini answers instead.",
       "Other model id… lets you type any model name Anthropic offers.",
     ],
   },
@@ -453,7 +455,7 @@ export const FIELD_HELP: Record<string, HelpEntry> = {
   },
   "Daily spending limit": {
     title: "Daily spending limit",
-    body: ["A ceiling per day in dollars. When reached, viewers stop getting AI replies until tomorrow; you still get answers, and commands and moderation keep working. Off: only your Anthropic account's own limits apply."],
+    body: ["A ceiling per day in dollars. When reached, viewers stop getting AI replies until tomorrow (Gemini, when set, goes on free) and Dota pages are not condensed; you still get answers, and commands and moderation keep working. Off: only your Anthropic account's own limits apply."],
   },
   "Search the web when it doesn't know": {
     title: "Search the web",
@@ -579,7 +581,7 @@ export const FIELD_HELP: Record<string, HelpEntry> = {
   },
   "Kral'a hero seç": {
     title: "Kral'a hero seç (hero vote)",
-    body: ["A viewer pays points and types a hero name (nicknames and small typos work: qop, anti mage, pudg). It counts one vote; chat sees the top three. Unknown heroes are refunded. Reset the vote here or say “camelbot hero oylarını sıfırla”."],
+    body: ["A viewer pays points and types a hero name (nicknames and small typos work: qop, anti mage, pudg). It counts one vote; chat sees the top three. Unknown heroes are refunded. It needs the Dota knowledge: press Update now under Settings → Dota once; until then the reward stays off on Kick. Reset the vote here or say “camelbot hero oylarını sıfırla”."],
   },
   "Şarkı iste": {
     title: "Şarkı iste (song request for points)",
@@ -685,7 +687,7 @@ export const FIELD_HELP: Record<string, HelpEntry> = {
     body: [
       "Save keeps a copy of the Dota settings of the account Steam is signed in to: hotkeys, game options, the chat wheel, hero grids, hero builds and facets. Video settings belong to this PC and stay as they are.",
       "Then sign in to your other account in Steam, keep Dota closed, and press Apply. Start Dota on it to check.",
-      "Apply first keeps that account's own settings: Undo puts them back. One set is saved at a time; saving again replaces it.",
+      "Apply first keeps that account's own settings: Undo puts them back, also after several Applies. One set is saved at a time; saving again replaces it.",
       "If Steam shows a Cloud conflict for Dota after Apply, choose the files on this PC.",
     ],
   },
@@ -729,6 +731,7 @@ export const PANEL_HELP: Record<string, HelpEntry> = {
     body: [
       "What a donation or KICKs gift gets, and from how much. Each rule has its own price in your currency (any currency counts by its value in yours) and a KICKs price. Off means the command is ignored and the donation is only thanked.",
       "Voice, song and sound need their command in the message; reading aloud needs none. A message is never read when it has a link or a banned word.",
+      "On the alert and in the thanks, links are taken out and a message with a slur or a threat (Moderation → Banned words) is left out; this screen keeps it as it was sent. The same goes for what viewers write with a reward.",
     ],
     examples: [
       ["$1 rule, $2 donation: “!sesdeğiştir spiker”", "The voice switches."],
@@ -752,7 +755,7 @@ export const PANEL_HELP: Record<string, HelpEntry> = {
       "Your Discord moderators (people who can manage messages or time members out) can call it to their own voice channel, send it to another one or send it away: “camelbot come to my channel”. That is all they can order; everything else stays yours.",
       "It hears each person separately. Whoever says its name gets an answer out loud, in the free voice on this PC (Settings → Voice → Discord talk; or its ElevenLabs voice if you pick that); you can go on without the name for a few seconds after it answers. Your spoken orders run like typed ones, and the ones that need your yes wait for “yes” said or typed anywhere.",
       "Speech becomes text with Groq (fast, free plan) or, without a Groq key, with your Gemini key. No audio is kept. Only you limits it to your voice and saves speech-to-text use. It leaves a channel it has been alone in for a few minutes.",
-      "A spoken yes counts with its name and a few more words (“CamelBot, evet onaylıyorum”); you have 3 minutes. In voice it only says how many changes wait and writes the list in the channel's chat. Talking to it while it speaks stops it.",
+      "A spoken yes counts with its name and a few more words (“CamelBot, evet onaylıyorum”); you have 3 minutes. In voice it only says how many changes wait and writes the list in the channel's chat. Talking to it while it speaks stops it. It does not listen to other bots (a music bot, say). If Groq stops working, your Gemini key takes over when there is one, and Activity says so.",
       "Discord lets an account be in one voice channel per server, so CamelBot is in one at a time; joining another moves it there. Picking another server makes it leave voice on the old one.",
     ],
   },
@@ -760,7 +763,9 @@ export const PANEL_HELP: Record<string, HelpEntry> = {
     title: "Talking and moderation",
     body: [
       "Anyone who writes its name, mentions it or replies to it gets an answer, with the same character and memory as on Kick (people who linked their Kick account share one memory). You get an answer even when this is off, and you can order it in a private message too.",
-      "Moderation uses your Kick rules from Settings → Moderation: banned words, spam and floods. Links are fine on Discord (clips, videos), whoever posts them. The message is deleted, the person warned or timed out on the same ladder. Admins and people who can manage messages are never touched.",
+      "When a name in your order is not exact, CamelBot shows who it found and waits for your yes before a ban, kick, timeout, role, nickname, channel access or deleting someone's messages. When several people match, it does nothing and asks which one. A role with moderator rights always waits for your yes.",
+      "Deleting messages, slow mode and posts go to the channel you write in only when you name none; a channel that is not there is told, never guessed. Discord does not let bots delete messages older than 14 days in one go, so CamelBot says when it could delete fewer than you asked.",
+      "Moderation uses your Kick rules from Settings → Moderation: banned words, spam and floods. Links are fine on Discord (clips, videos), whoever posts them. The message is deleted, the person warned or timed out on the same ladder. An edited message is checked again. Admins and people who can manage messages are never touched.",
     ],
   },
   discordLive: {
@@ -782,13 +787,13 @@ export const PANEL_HELP: Record<string, HelpEntry> = {
     body: [
       "Your studio's games and apps, kept in one list. Save and sync makes a post for each new one in the games or apps forum, and a tag in every forum you picked (test builds, tester bugs), so a new product needs no hand work on Discord.",
       "CamelBot keeps the text of its own posts up to date when you change it. Taking a product off the list does not delete its post.",
-      "Post new releases: when a product has a public GitHub repo, each new release there is posted in the releases channel with its notes. A pre-release counts as a test build and goes to the test builds forum, tagged with its product. A post that fails is tried again on the next look, 15 minutes later. Releases already there when CamelBot first reads a repo are never posted, so add the repo before its first release. Private repos can't be read.",
+      "Post new releases: when a product has a public GitHub repo, each new release there is posted in the releases channel with its notes, at least 10 minutes after it came out, so you can finish the notes first. A pre-release counts as a test build and goes to the test builds forum, tagged with its product; when it becomes a full release, that is posted too. What comes out while this is off is not posted later. A post that fails is tried again on the next look, 15 minutes later. Releases already there when CamelBot first reads a repo are never posted, so add the repo before its first release. Private repos can't be read.",
     ],
   },
   discordAuto: {
     title: "Automatic posts",
     body: [
-      "New Kick clips of your channel are posted with their link, and Discord shows the clip's title and picture. Kick's own API has no clips, so CamelBot reads the public clip list of kick.com, the one its clips page shows. Clips made before you turned this on are not posted. A clip whose post fails is tried again on the next look, 5 minutes later.",
+      "New Kick clips of your channel are posted with their link, and Discord shows the clip's title and picture. Kick's own API has no clips, so CamelBot reads the public clip list of kick.com, the one its clips page shows. Clips made while this was off are not posted. A clip whose post fails is tried again on the next look, 5 minutes later.",
       "Thank Kick subs here too: new subs, renewals and gifted subs get a short thank-you line in the channel you pick, besides CamelBot's thanks in Kick chat.",
       "Posts in: the language of everything CamelBot posts on the server by itself (the /link answer, the live message, tester, release, clip and thanks posts). Your orders and its chat answers stay in the chat language.",
     ],
@@ -831,7 +836,7 @@ export const PANEL_HELP: Record<string, HelpEntry> = {
   },
   timers: {
     title: "Timed messages",
-    body: ["Messages CamelBot posts every N minutes, only while you are live and only if people chatted since the last one (so it never talks to an empty room)."],
+    body: ["Messages CamelBot posts every N minutes, only while you are live and only if people chatted since the last one (so it never talks to an empty room). One that could not reach Kick is tried again a little later, never twice in chat."],
     examples: [
       ["!zamanlayıcı ekle 30 Takip etmeyi unutmayın!", "Every 30 minutes."],
       ["!zamanlayıcı sil 2", "Removes timed message #2."],
@@ -856,7 +861,7 @@ export const PANEL_HELP: Record<string, HelpEntry> = {
   giveaway: {
     title: "Giveaways",
     body: [
-      "While a giveaway is open, viewers type !join to enter (once each, no reply). Draw winner picks one fairly and posts it in chat; Draw again picks someone else when the winner does not answer.",
+      "While a giveaway is open, viewers type !join to enter (once each, no reply). Draw winner picks one fairly and posts it in chat; Draw again picks someone else when the winner does not answer (for 12 hours, also after a restart). Whoever is banned or in a timeout cannot win.",
       "Subs can get extra entries, and the last 12 hours' winners can be left out, so the same people do not win every time. Kick does not let apps give channel points, so the prize is whatever you name.",
       "From chat (mods): !giveaway prize, !giveaway draw, !giveaway redraw, !giveaway cancel. By order: “camelbot start a giveaway for a game key, draw in 5 minutes”.",
     ],
@@ -930,7 +935,7 @@ export const PANEL_HELP: Record<string, HelpEntry> = {
   bannedWords: {
     title: "Banned words",
     body: [
-      "Chat: slurs and threats, deleted with a timeout. Read aloud: words CamelBot's voice never reads (swearing, sexual words); chat may still say them, since normal swearing is allowed. Any spelling counts (letters swapped for numbers, spaces, stretched letters); short words match only as whole words.",
+      "Chat: slurs and threats, deleted with a timeout. Read aloud: words CamelBot's voice never reads (swearing, sexual words); chat may still say them, since normal swearing is allowed. Any spelling counts (letters swapped for numbers, spaces, stretched letters); short words match only as whole words. Words in any alphabet work.",
       "Mods can add them in chat with !yasak.",
     ],
     examples: [["!yasak ekle <kelime>", "Adds a slur."], ["!yasak tehdit <ifade>", "Adds a threat."], ["!yasak okuma <kelime>", "Adds a read-aloud word."], ["!yasak sil <kelime>", "Removes it."]],
@@ -957,7 +962,7 @@ export const PANEL_HELP: Record<string, HelpEntry> = {
     body: [
       "OBS cannot change the bitrate from outside while live, so CamelBot has a small script inside OBS for it. Load it into OBS (under the bitrate chart, or OBS setup → Network and bitrate) puts it in once: OBS reloads your scenes for a second, so it works only while you are not live.",
       "Then the Control tab can raise or lower this stream's bitrate, and CamelBot lowers it by itself when frames drop on the way to Kick, never under the floor you set, and raises it again once the line has been steady for a while.",
-      "The next stream starts again from the bitrate in OBS setup → Encoder.",
+      "The next stream starts again from the bitrate in OBS setup → Encoder. Closing StreamCamels during a stream gives the stream its own bitrate back.",
     ],
   },
   scenes: {
@@ -1214,7 +1219,7 @@ export const ORDERS: Array<{ group: string; items: Array<[tr: string, en: string
       ["camelbot topluluk modunu aç, kurallar #rules, güncellemeler #mod-updates", "camelbot turn on Community with #rules for rules and #mod-updates for updates", "Community mode (forums, announcements, the join screen); asks first."],
       ["camelbot katılma ekranına sor: Neden geldin? Yayınlar -> Stream Pings", "camelbot ask on the join screen: What brings you here? Streams -> Stream Pings", "New members pick answers there and get the roles."],
       ["camelbot sunucuyu toparla", "camelbot tidy up my server", "Looks at the channels, private ones, roles and their rights, and settings, says what it would change, and does it when you say so."],
-      ["camelbot ahmet'i discorddan at", "camelbot kick ahmet from Discord", "Kick, ban, time out, mute, nickname (kick and ban ask first)."],
+      ["camelbot ahmet'i discorddan at", "camelbot kick ahmet from Discord", "Kick, ban, time out, mute, nickname (kick and ban ask first, and so does a name that is not exact)."],
     ],
   },
   {

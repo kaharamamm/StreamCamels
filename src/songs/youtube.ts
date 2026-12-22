@@ -45,12 +45,20 @@ export function videoIdFrom(text: string): string | null {
   return m?.[1] ?? null;
 }
 
+/** A link that is not one YouTube video: a playlist, a channel, a clip, Spotify or any other site. */
+export function otherLink(text: string): boolean {
+  return /https?:\/\/\S|\bwww\.\S|\bspotify:\w+:|\b(?:[\w-]+\.)*(?:youtube\.com|youtu\.be|spotify\.com|spotify\.link|soundcloud\.com|apple\.com|deezer\.com|tidal\.com|kick\.com|twitch\.tv|tiktok\.com)\/\S/i.test(text) && videoIdFrom(text) === null;
+}
+
 /** The playlist id in a YouTube link (…?list=PL…, also on a watch link), or a bare playlist id; null otherwise. */
 export function playlistIdFrom(text: string): string | null {
   const t = text.trim();
   const m = /(?:youtube\.com|youtu\.be)\/[^\s]*[?&]list=([A-Za-z0-9_-]{10,64})/i.exec(t) ?? (/^(?:PL|OL|UU|FL)[A-Za-z0-9_-]{10,62}$/.test(t) ? [t, t] : null);
   return m?.[1] ?? null;
 }
+
+/** How long YouTube may take to send a page: a request (and its channel points) must not hang on it. */
+const PAGE_MS = 12_000;
 
 export interface PlaylistPage {
   id: string;
@@ -105,10 +113,15 @@ export class YouTube {
     private readonly log: Logger,
   ) {}
 
+  private page(url: string): Promise<Response> {
+    // The limit covers reading the page too.
+    return this.fetchImpl(url, { headers: HEADERS, signal: AbortSignal.timeout(PAGE_MS) });
+  }
+
   /** Videos for a song name, best match first (live streams included, marked). */
   async search(query: string, limit = 5): Promise<VideoHit[]> {
     // sp=EgIQAQ%3D%3D = videos only.
-    const res = await this.fetchImpl(`https://www.youtube.com/results?search_query=${encodeURIComponent(query)}&sp=EgIQAQ%253D%253D`, { headers: HEADERS });
+    const res = await this.page(`https://www.youtube.com/results?search_query=${encodeURIComponent(query)}&sp=EgIQAQ%253D%253D`);
     if (!res.ok) throw new Error(`YouTube search answered ${res.status}`);
     const data = extractJson(await res.text(), "ytInitialData");
     const out: VideoHit[] = [];
@@ -141,7 +154,7 @@ export class YouTube {
    * older layout, playlistVideoRenderer.
    */
   async playlist(listId: string): Promise<PlaylistPage | null> {
-    const res = await this.fetchImpl(`https://www.youtube.com/playlist?list=${encodeURIComponent(listId)}`, { headers: HEADERS });
+    const res = await this.page(`https://www.youtube.com/playlist?list=${encodeURIComponent(listId)}`);
     if (!res.ok) throw new Error(`YouTube answered ${res.status}`);
     const data = extractJson(await res.text(), "ytInitialData") as { metadata?: { playlistMetadataRenderer?: { title?: string } } } | null;
     if (!data) return null;
@@ -179,7 +192,7 @@ export class YouTube {
 
   /** Everything needed to decide whether a video may be queued, or null when YouTube does not know it. */
   async info(id: string): Promise<VideoInfo | null> {
-    const res = await this.fetchImpl(`https://www.youtube.com/watch?v=${encodeURIComponent(id)}`, { headers: HEADERS });
+    const res = await this.page(`https://www.youtube.com/watch?v=${encodeURIComponent(id)}`);
     if (!res.ok) throw new Error(`YouTube answered ${res.status}`);
     const p = extractJson(await res.text(), "ytInitialPlayerResponse") as {
       videoDetails?: { videoId?: string; title?: string; author?: string; lengthSeconds?: string; isLiveContent?: boolean; isLive?: boolean; viewCount?: string };

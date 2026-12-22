@@ -35,6 +35,8 @@ export interface KickCategory {
 export const MAX_TIMEOUT_MINUTES = 10080;
 
 const MAX_RATE_LIMIT_RETRIES = 3;
+/** Kick may ask for a long pause; chat lines wait in one queue behind this call, so it is never longer than this. */
+const MAX_RATE_WAIT_MS = 15_000;
 const REQUEST_TIMEOUT_MS = 15_000;
 
 function sleep(ms: number): Promise<void> {
@@ -84,7 +86,7 @@ export class KickApi {
       }
       if (res.status === 429 && attempt < MAX_RATE_LIMIT_RETRIES) {
         const retryAfter = Number(res.headers.get("retry-after"));
-        const delay = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 1000 * 2 ** attempt;
+        const delay = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter * 1000, MAX_RATE_WAIT_MS) : 1000 * 2 ** attempt;
         this.log.warn({ path, delay }, "Kick rate limit, retrying");
         await this.wait(delay);
         continue;

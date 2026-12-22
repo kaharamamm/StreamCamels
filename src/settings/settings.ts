@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import type { Database } from "../db/database.js";
+import { kvSet } from "../db/kv.js";
 import { ALERT_PLACES, designSchema, MEDIA_FILE } from "../overlays/designs.js";
 import { CURRENCIES } from "../util/money.js";
 import type { SecretBox } from "../util/secretBox.js";
@@ -9,6 +10,16 @@ import type { SecretBox } from "../util/secretBox.js";
 /** The PC's own time zone: a new install's default. */
 export function pcTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+}
+
+/** Every date and hour CamelBot shows is worked out with the zone, and an unknown name makes that throw. */
+export function isTimeZone(zone: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: zone });
+    return zone !== "";
+  } catch {
+    return false;
+  }
 }
 
 const role = z.enum(["viewer", "subscriber", "og", "vip", "moderator", "patron"]);
@@ -155,7 +166,11 @@ export const settingsSchema = z.object({
         .trim()
         .regex(/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/, "a language code such as en, tr or pt-BR")
         .default("en"),
-      timezone: z.string().min(1).default(pcTimeZone()),
+      timezone: z
+        .string()
+        .trim()
+        .refine(isTimeZone, { error: (i) => `"${String(i.input).slice(0, 40)}" is not a time zone. Pick one from the list, such as Europe/Istanbul or America/New_York.` })
+        .default(pcTimeZone()),
       /**
        * The currency money shows in (Earnings, donations, prices, chat), dollars unless the King picks another (owner,
        * 6 Dec 2026). Changing it converts the donation prices at the day's rate (PATCH /api/settings/bot).
@@ -703,11 +718,21 @@ export const SETTINGS_GROUPS = Object.keys(settingsSchema.shape) as SettingsGrou
 type DeepPartial<T> = { [K in keyof T]?: T[K] extends Array<unknown> ? T[K] : T[K] extends object ? DeepPartial<T[K]> : T[K] };
 export type SettingsSeed = { [G in SettingsGroup]?: DeepPartial<Settings[G]> };
 
+/** A saved group with a bad value in it: the bad values go back to their defaults, everything else stays as it was. */
+function readableParts(group: SettingsGroup, value: unknown, error: z.ZodError): unknown {
+  const rest = { ...(value as Record<string, unknown>) };
+  for (const issue of error.issues) delete rest[String(issue.path[0])];
+  const again = settingsSchema.shape[group].safeParse(rest);
+  return again.success ? again.data : settingsSchema.shape[group].parse({});
+}
+
 /** Settings in the database, cached in memory; listeners hear about every change. */
 export class SettingsStore {
   private current: Settings;
-  /** Groups whose saved values could not be read and went back to their defaults (the health check shows them). */
+  /** Groups with saved values that could not be read and went back to their defaults (the health check shows them). */
   readonly unreadable: SettingsGroup[] = [];
+  /** What those groups held, until a copy is kept: the next save would write over it. */
+  private readonly lost = new Map<SettingsGroup, string>();
   private readonly listeners = new Set<(s: Settings, group: SettingsGroup) => void>();
 
   /** `seed` fills groups that were never saved (from .env on the first run). */
@@ -733,7 +758,8 @@ export class SettingsStore {
       }
       const parsed = settingsSchema.shape[g].safeParse(value);
       if (!parsed.success && raw !== undefined && !this.unreadable.includes(g)) this.unreadable.push(g);
-      draft[g] = parsed.success ? parsed.data : settingsSchema.shape[g].parse({});
+      draft[g] = parsed.success ? parsed.data : readableParts(g, value, parsed.error);
+      if (raw !== undefined && this.unreadable.includes(g)) this.lost.set(g, raw);
     }
     this.current = draft as Settings;
   }
@@ -745,6 +771,12 @@ export class SettingsStore {
   /** Merges a patch into one group, validates it and saves it. Throws a zod error when the result is invalid. */
   update<G extends SettingsGroup>(group: G, patch: Partial<Settings[G]>): Settings[G] {
     const next = settingsSchema.shape[group].parse({ ...this.current[group], ...patch }) as Settings[G];
+    const lost = this.lost.get(group);
+    if (lost !== undefined) {
+      // The row that could not be read is about to be written over: what it held stays in kv, to be put back by hand.
+      kvSet(this.db, `settings.unreadable.${group}.${this.now()}`, lost, this.now());
+      this.lost.delete(group);
+    }
     this.db
       .prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at")
       .run(group, JSON.stringify(next), this.now());

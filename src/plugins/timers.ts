@@ -4,6 +4,8 @@ import type { RecentChat } from "../core/recentChat.js";
 import { foldTr } from "../core/text.js";
 import type { Database } from "../db/database.js";
 import { t } from "../i18n/i18n.js";
+import { KickApiError } from "../kick/api.js";
+import { neverArrived } from "../kick/chatSender.js";
 import type { Logger } from "../logger.js";
 
 export interface Timer {
@@ -99,26 +101,47 @@ export class TimerStore {
   }
 }
 
+/** Kick was not reached or refused the line, so it is not in chat; after a timeout, say, it may be there. */
+const notInChat = (err: unknown): boolean => neverArrived(err) || (err instanceof KickApiError && err.status >= 400 && err.status < 500);
+/** The wait before a timer that did not reach chat is tried again: doubled each time, up to the timer's own interval. */
+const RETRY_AFTER_MS = 60_000;
+
 export function timersPlugin(
   store: TimerStore,
   deps: { live: LiveState; recent: RecentChat; say: (text: string) => Promise<void>; log: Logger; now: () => number },
   tickMs = 30_000,
 ): Plugin & { tick(): Promise<void> } {
   let handle: NodeJS.Timeout | undefined;
+  /** Timers whose last line did not reach chat: how often it failed, and when to try again. */
+  const failed = new Map<number, { times: number; again: number }>();
+  let ticking = false;
 
   async function tick(): Promise<void> {
-    if (!deps.live.isLive) return;
-    for (const t of store.list()) {
-      const due = deps.now() - t.lastSentAt >= t.intervalMinutes * 60_000;
-      if (!due || deps.recent.viewerLinesSince(t.lastSentAt) < t.minChatLines) continue;
-      try {
-        await deps.say(t.message);
+    // A line can take longer than a tick (the sender tries again itself): never two at once.
+    if (ticking || !deps.live.isLive) return;
+    ticking = true;
+    try {
+      for (const t of store.list()) {
+        const due = deps.now() - t.lastSentAt >= t.intervalMinutes * 60_000 && deps.now() >= (failed.get(t.id)?.again ?? 0);
+        if (!due || deps.recent.viewerLinesSince(t.lastSentAt) < t.minChatLines) continue;
+        try {
+          await deps.say(t.message);
+        } catch (err) {
+          deps.log.warn({ err, timer: t.id }, "timer message failed");
+          if (notInChat(err)) {
+            const times = (failed.get(t.id)?.times ?? 0) + 1;
+            failed.set(t.id, { times, again: deps.now() + Math.min(t.intervalMinutes * 60_000, RETRY_AFTER_MS * 2 ** Math.min(times - 1, 10)) });
+            return;
+          }
+          // It may be in chat (Kick only did not answer): it counts as sent, so the same line never comes twice.
+        }
+        failed.delete(t.id);
         store.markSent(t.id);
         // One a tick: timers that fall due together (as at the start of a stream) come half a minute apart.
         return;
-      } catch (err) {
-        deps.log.warn({ err, timer: t.id }, "timer message failed");
       }
+    } finally {
+      ticking = false;
     }
   }
 

@@ -56,6 +56,8 @@ export interface KnowledgeDeps {
   now: () => number;
   digest?: Digest;
   activity?: ActivityLog;
+  /** The heroes were built or updated. */
+  onHeroes?: () => void;
 }
 
 /** The knowledge added to one answer stays under this (≈ 2,500 tokens). */
@@ -90,12 +92,14 @@ export class DotaKnowledge {
   private busy = false;
   private stage: string | null = null;
   private lastError: string | null = null;
+  private loaded = false;
 
   constructor(private readonly d: KnowledgeDeps) {}
 
   // ---- storage --------------------------------------------------------------------------------------------------
 
   load(): void {
+    this.loaded = true;
     if (!this.d.dir) return;
     const file = join(this.d.dir, "kb.json");
     if (!existsSync(file)) return;
@@ -146,6 +150,7 @@ export class DotaKnowledge {
       kb.metaAt = this.d.now();
       this.set(kb);
       this.save();
+      this.d.onHeroes?.();
       if (full || newPatch || !kb.mechanics.length) {
         kb.mechanics = await this.buildMechanics(kb.patch?.current ?? "?");
         kb.mechanicsAt = this.d.now();
@@ -207,13 +212,13 @@ export class DotaKnowledge {
     };
   }
 
-  private async condense(task: string, text: string, kind: "mechanics" | "tournament"): Promise<string> {
+  private async condense(task: string, text: string, kind: "mechanics" | "tournament"): Promise<{ facts: string; condensed: boolean }> {
     const raw = text.slice(0, kind === "tournament" ? 25_000 : 40_000);
     const out = this.d.digest ? await this.d.digest(task, raw, kind).catch((err: Error) => {
       this.d.log.warn({ err: err.message }, "knowledge digest failed; keeping the raw text");
       return null;
     }) : null;
-    return (out ?? raw.slice(0, 1500)).trim();
+    return { facts: (out ?? raw.slice(0, 1500)).trim(), condensed: out !== null };
   }
 
   private async buildMechanics(patch: string): Promise<KbMechanic[]> {
@@ -223,7 +228,7 @@ export class DotaKnowledge {
       try {
         const text = await this.d.sources.liquipediaPage(t.page);
         if (!text) continue;
-        out.push({ page: t.page, words: t.words, facts: await this.condense(MECHANICS_TASK(t.page, patch), text, "mechanics"), at: this.d.now() });
+        out.push({ page: t.page, words: t.words, facts: (await this.condense(MECHANICS_TASK(t.page, patch), text, "mechanics")).facts, at: this.d.now() });
       } catch (err) {
         this.d.log.warn({ err: (err as Error).message, page: t.page }, "mechanics page not read");
         const old = this.kb.mechanics.find((m) => m.page === t.page);
@@ -264,8 +269,9 @@ export class DotaKnowledge {
         const page = await s.liquipediaPage(t.page.replace(/_/g, " "));
         if (!page) continue;
         const hash = createHash("sha1").update(page).digest("hex");
-        const facts = before[t.page]?.hash === hash ? before[t.page]!.facts : await this.condense(TOURNAMENT_TASK(t.name), page, "tournament");
-        digests[t.page] = { hash, facts };
+        const { facts, condensed } = before[t.page]?.hash === hash ? { facts: before[t.page]!.facts, condensed: true } : await this.condense(TOURNAMENT_TASK(t.name), page, "tournament");
+        // A page that could not be condensed (no key, over the day's limit) is tried again next time.
+        digests[t.page] = { hash: condensed ? hash : "", facts };
         lines.push(`${t.name}: ${facts}`);
       } catch (err) {
         this.d.log.warn({ err: (err as Error).message, page: t.page }, "tournament page not read");
@@ -384,6 +390,11 @@ export class DotaKnowledge {
   }
 
   // ---- panel ----------------------------------------------------------------------------------------------------
+
+  /** False once it is certain that no hero can be found by name: the knowledge was never built (while starting, saved but not read yet counts as built). */
+  heroesKnown(): boolean {
+    return this.heroIndex.length > 0 || (!this.loaded && (this.d.dir === null || existsSync(join(this.d.dir, "kb.json"))));
+  }
 
   /** The hero a viewer means ("pudge", "qop", "anti mage", a small typo), or null. Needs the knowledge built. */
   findHero(text: string): string | null {

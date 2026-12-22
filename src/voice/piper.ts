@@ -111,9 +111,15 @@ export class FreeVoice {
     return join(this.d.dir, "voices", `${v.id}.onnx`);
   }
 
+  private archive(b: Build): string {
+    return join(this.d.dir, b.url.endsWith(".zip") ? "piper.zip" : "piper.tar.gz");
+  }
+
+  /** The program is there and whole: its archive goes only after the last file came out of it. */
   installed(): boolean {
+    const b = this.build();
     const exe = this.exe();
-    return Boolean(exe && existsSync(exe));
+    return Boolean(b && exe && existsSync(exe) && !existsSync(this.archive(b)));
   }
 
   hasVoice(id: string): boolean {
@@ -162,12 +168,19 @@ export class FreeVoice {
     if (!b) throw new Error("The free voice has no program for this computer (Windows and Linux x64 only).");
     const voices = ids.map((id) => FREE_VOICES.find((v) => v.id === id)).filter((v): v is FreeVoiceInfo => Boolean(v));
     if (!this.installed()) {
-      const archive = join(this.d.dir, b.url.endsWith(".zip") ? "piper.zip" : "piper.tar.gz");
+      const archive = this.archive(b);
       await this.download(b.url, archive, b.sha256, "Piper");
       const bin = join(this.d.dir, "bin");
       rmSync(bin, { recursive: true, force: true });
       mkdirSync(bin, { recursive: true });
-      await (this.d.extract ?? extract)(archive, bin);
+      try {
+        await (this.d.extract ?? extract)(archive, bin);
+      } catch (err) {
+        // Half a program is worse than none: the next press starts over.
+        rmSync(bin, { recursive: true, force: true });
+        rmSync(archive, { force: true });
+        throw err;
+      }
       rmSync(archive, { force: true });
       if (!this.installed()) throw new Error("Piper's download did not hold its program.");
     }
@@ -215,7 +228,7 @@ export class FreeVoice {
   async pcm(text: string, lang: "tr" | "en", picks: { tr: string; en: string }): Promise<Buffer> {
     const v = this.pick(lang, picks[lang]) ?? this.pick(lang === "tr" ? "en" : "tr", picks[lang === "tr" ? "en" : "tr"]);
     const exe = this.exe();
-    if (!v || !exe || !existsSync(exe)) throw new Error("The free voice is not downloaded (Settings → Voice).");
+    if (!v || !exe || !this.installed()) throw new Error("The free voice is not downloaded (Settings → Voice).");
     return this.say(exe, v, text);
   }
 
@@ -223,7 +236,7 @@ export class FreeVoice {
   async sample(id: string, text: string): Promise<Buffer> {
     const v = FREE_VOICES.find((x) => x.id === id);
     const exe = this.exe();
-    if (!v || !this.hasVoice(id) || !exe || !existsSync(exe)) throw new Error("That free voice is not downloaded.");
+    if (!v || !this.hasVoice(id) || !exe || !this.installed()) throw new Error("That free voice is not downloaded.");
     return this.say(exe, v, text);
   }
 
@@ -261,6 +274,8 @@ function runPiper(exe: string, model: string, text: string): Promise<Buffer> {
       if (code === 0 && pcm.length) resolve(pcm);
       else reject(new Error(`The free voice could not speak (${code ?? "stopped"}): ${err.trim().slice(0, 200)}`));
     });
+    // Piper gone before it read the whole line: "close" above tells it, this only keeps the write error from being uncaught.
+    child.stdin.on("error", () => undefined);
     child.stdin.end(`${text}\n`, "utf8");
   });
 }

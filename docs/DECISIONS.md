@@ -2231,3 +2231,34 @@ token but we kinda need to make sure that our bot can do most of these stuff as 
   failed donation reward under Needs you with Retry; a Discord sub thanks that failed is only logged.
 - Released in 0.3.17 (21 Dec 2026, Windows and Linux). CamelBot announced it on the server by itself four minutes later. Installed on
   his PC the same day with the app's own updater (owner: "Update my app"); data and connections checked.
+
+## 2026-12-22: The whole app read for bugs, all of them fixed
+
+- Owner: "can you check our app and tell me like if you can find any improvements, ideas, bugs, edge cases", then "Then
+  fix them all" and, for the ideas, "do it all as well".
+- **Who an order hits (Discord):** a name that only partly matches is shown and waits for yes before a ban, kick,
+  timeout, role, nickname or access; several matches do nothing and ask which one. What was confirmed is done by id. A
+  role with moderator rights always asks. Edited messages are moderated too.
+- **Releases on Discord** are posted at least 10 minutes after they came out, so the notes can be finished first. A
+  pre-release that becomes a full release is announced again.
+- **On stream:** links, slurs and threats never reach an alert, a thanks line or a reward's text; normal swearing stays.
+  A redemption's alert and reward run once, also over a restart. Banned words work in every alphabet.
+- **AI spending:** refused and cut-off answers are counted, the Dota page digests respect the daily limit, and a fact is
+  only learned when a web search was behind it. Opus 5.6 and Sonnet 5.6 can be picked.
+- **OBS, songs, Dota:** songs that stand still or never play are refunded, effects undo themselves in the scene
+  collection they ran in, a lowered bitrate is put back on closing, and zeros after a Dota reconnect get no reactions.
+- **Panel:** forms send only what was changed and keep what is typed; one broken screen no longer empties the app; the
+  time zone is picked from a list (a wrong one used to break every screen). Leaving unsaved changes asks first.
+- **Data:** a copy of the database at the first start of every new version; paused alerts survive a restart; an
+  unreadable key offers a new one instead of a dead start.
+- **Server:** the panel's address and header checks cannot be got around by writing the path differently.
+- **Libraries:** Electron 45.6.1 to 45.8.2 and ws 8.23.2 to 8.23.4 (every copy). Left: semver inside electron-updater
+  (moderate; npm's only fix is an older updater) and the build tools' tar, plist and minimatch, which do not ship.
+- Rejected or left on purpose: Opus 5.6 as the default (same price, not compared with this character yet, and it needs
+  30-day data retention at Anthropic); joining a new order onto one still waiting for a yes (one question, one order; the
+  dropped one is told); copying the database only when the tables change (the owner asked for every update; the last copy
+  from before a table change is kept besides the newest three, so quick updates cannot push it out); a 30 second limit
+  for a stuck song (slow starts reach it, so 40).
+- Tested with stand-ins (587 tests), the built server and desktop app in a test copy on the new Electron (normal,
+  maximized, hidden and off-screen starts, an unreadable key), and a throwaway copy of the owner's database. Not tried
+  against the real Discord, OBS, YouTube, kick.com or Claude 5.6. Not released yet.

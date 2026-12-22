@@ -19,7 +19,9 @@ interface Usage {
 }
 
 const MODELS: Array<[string, string]> = [
+  ["claude-opus-5-6", "Opus 5.6 · newest, not tried here yet · $4 / $20 per M tokens"],
   ["claude-opus-5-5", "Opus 5.5 · best character · ~$0.004 a reply"],
+  ["claude-sonnet-5-6", "Sonnet 5.6 · newest, not tried here yet · $2 / $10 per M"],
   ["claude-sonnet-5-5", "Sonnet 5.5 · good · ~$0.003 a reply"],
   ["claude-haiku-5-5", "Haiku 5.5 · cheapest · ~$0.0002 a reply"],
 ];

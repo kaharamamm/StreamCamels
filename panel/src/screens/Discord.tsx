@@ -82,12 +82,15 @@ export function Discord() {
   }, [st?.state, load]);
 
   const s = settings?.discord;
-  const patch = async (p: Partial<DiscordSettings>, done = "Saved") => {
+  /** Returns what the server kept, or null when it was not saved (the reason is on screen then). */
+  const patch = async (p: Partial<DiscordSettings>, done = "Saved"): Promise<DiscordSettings | null> => {
     try {
-      await api("/api/settings/discord", { method: "PATCH", body: p });
+      const { discord } = await api<{ discord: DiscordSettings }>("/api/settings/discord", { method: "PATCH", body: p });
       notify(done);
+      return discord;
     } catch (err) {
       notify((err as Error).message, true);
+      return null;
     }
   };
   const post = async (path: string, done: string, body?: unknown) => {
@@ -393,7 +396,7 @@ export function Discord() {
 }
 
 /** The "live now" message: where it goes, who it pings and what it says (saved with one button). */
-function LiveMessage({ s, st, placeholder, onSave, onTest }: { s: DiscordSettings; st: Status | null; placeholder: string; onSave: (p: Partial<DiscordSettings>, done?: string) => Promise<void>; onTest: () => void }) {
+function LiveMessage({ s, st, placeholder, onSave, onTest }: { s: DiscordSettings; st: Status | null; placeholder: string; onSave: (p: Partial<DiscordSettings>, done?: string) => Promise<unknown>; onTest: () => void }) {
   const [text, setText] = useState(s.notify.text);
   useEffect(() => setText(s.notify.text), [s.notify.text]);
   const set = (p: Partial<DiscordSettings["notify"]>, done?: string) => void onSave({ notify: { ...s.notify, ...p } }, done);

@@ -82,7 +82,13 @@ export class RepeatGuard {
     const alike = r.similarity === "near" ? 0.8 : 0.62;
     const same = earlier.filter((h) => similarity(h.text, text) >= alike).length;
     earlier.push({ at: now, text });
+    this.history.delete(userId);
     this.history.set(userId, earlier.slice(-HISTORY_MAX));
+    // The longest-quiet people first: whoever's last question is out of the window is forgotten.
+    for (const [id, h] of this.history) {
+      if (now - (h.at(-1)?.at ?? 0) < r.windowMinutes * 60_000) break;
+      this.history.delete(id);
+    }
     if (same + 1 < r.times) return undefined;
 
     const strikes = this.strikes(userId, now - r.strikeHours * 3_600_000);

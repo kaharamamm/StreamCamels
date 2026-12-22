@@ -3,12 +3,14 @@ import { api, type Settings as AllSettings } from "../api";
 import { Help, Toggle } from "../components";
 import { PANEL_HELP } from "../help";
 import { useLive } from "../store";
+import { useEdited } from "../useDraft";
 import type { Status } from "./Discord";
 import { Seg } from "./settings/parts";
 
 type DiscordSettings = AllSettings["discord"];
 type Product = DiscordSettings["studio"]["products"][number];
-type Save = (p: Partial<DiscordSettings>, done?: string) => Promise<void>;
+/** Saves and returns what the server kept; null when it was not saved. */
+type Save = (p: Partial<DiscordSettings>, done?: string) => Promise<DiscordSettings | null>;
 
 /** A channel picker: text channels (with #) or forums. */
 function Pick({ label, value, list, onChange, none = "Pick a channel" }: { label: string; value: string; list: Array<{ id: string; name: string }>; onChange: (id: string) => void; none?: string }) {
@@ -150,10 +152,9 @@ const EMPTY: Product = { name: "", kind: "game", text: "", link: "", repo: "" };
 export function StudioProducts({ s, st, onSave }: { s: DiscordSettings; st: Status; onSave: Save }) {
   const { notify } = useLive();
   const studio = s.studio;
-  const [list, setList] = useState<Product[]>(studio.products);
+  // What is typed here stays while other settings change; it follows the saved list again once saved.
+  const { draft: list, dirty, set: setList, saveDone } = useEdited<Product[]>(studio.products);
   const [open, setOpen] = useState<number | null>(null);
-  useEffect(() => setList(studio.products), [studio.products]);
-  const dirty = JSON.stringify(list) !== JSON.stringify(studio.products);
   const set = (p: Partial<DiscordSettings["studio"]>, done?: string) => onSave({ studio: { ...studio, ...p } }, done);
   const edit = (i: number, p: Partial<Product>) => setList(list.map((x, n) => (n === i ? { ...x, ...p } : x)));
   const call = async (path: string, done: (r: never) => string) => {
@@ -163,10 +164,19 @@ export function StudioProducts({ s, st, onSave }: { s: DiscordSettings; st: Stat
       notify((err as Error).message, true);
     }
   };
-  const sync = () => call("/api/discord/studio/sync", (r: { done: string[] }) => (r.done.length ? r.done.join(" · ") : "Nothing to change"));
+  const [syncing, setSyncing] = useState(false);
+  const sync = async () => {
+    setSyncing(true);
+    await call("/api/discord/studio/sync", (r: { done: string[] }) => (r.done.length ? r.done.join(" · ") : "Nothing to change"));
+    setSyncing(false);
+  };
   const save = async () => {
-    const products = list.filter((p) => p.name.trim());
-    await set({ products }, "Products saved");
+    // "example.com" is meant as https://example.com.
+    const products = list.filter((p) => p.name.trim()).map((p) => (p.link && !/^https?:\/\//i.test(p.link) ? { ...p, link: `https://${p.link}` } : p));
+    const kept = await set({ products }, "Products saved");
+    // Not saved: the list stays as typed, and Discord is not touched.
+    if (!kept) return;
+    saveDone(list, kept.studio.products);
     if (products.length) await sync();
   };
   const tagged = new Set(studio.tagForumIds);
@@ -178,8 +188,8 @@ export function StudioProducts({ s, st, onSave }: { s: DiscordSettings; st: Stat
             Games and apps <Help entry={PANEL_HELP.discordStudio} />
           </h2>
           <span className="spacer" />
-          <button type="button" className="btn small" disabled={!studio.products.length} onClick={() => void sync()}>
-            Sync to Discord
+          <button type="button" className="btn small" disabled={syncing || !studio.products.length} onClick={() => void sync()}>
+            {syncing ? "Syncing…" : "Sync to Discord"}
           </button>
         </div>
         <span className="faint" style={{ fontSize: 12 }}>
@@ -294,7 +304,7 @@ export function AutoPosts({ s, st, onSave }: { s: DiscordSettings; st: Status; o
   const check = async () => {
     try {
       const r = await api<{ clips: number; releases: number }>("/api/discord/feeds/check", { method: "POST" });
-      notify(r.clips || r.releases ? `Posted ${r.clips} clip${r.clips === 1 ? "" : "s"} and ${r.releases} release${r.releases === 1 ? "" : "s"}` : "Nothing new");
+      notify(r.clips || r.releases ? `Posted ${r.clips} clip${r.clips === 1 ? "" : "s"} and ${r.releases} release${r.releases === 1 ? "" : "s"}` : "Nothing new. A release is posted 10 minutes after it comes out.");
     } catch (err) {
       notify((err as Error).message, true);
     }

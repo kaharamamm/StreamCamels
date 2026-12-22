@@ -105,6 +105,10 @@ export class TokenStore {
         ...grant,
         refreshToken: grant.refreshToken || current.refreshToken,
       };
+      // Signed out, or another account signed in, while Kick was answering: that one stays.
+      const now = this.get(account);
+      if (!now) throw new NotLoggedInError(account);
+      if (now.refreshToken !== current.refreshToken) return now;
       this.save(next);
       return next;
     })().finally(() => this.inflight.delete(account));

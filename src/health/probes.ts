@@ -168,8 +168,10 @@ export function buildProbes(d: ProbeDeps): Probe[] {
       run: async () => {
         const s = d.site();
         if (!s.configured) return null;
-        return s.lastError && /expired|missing/i.test(s.lastError)
-          ? kick("site", "kick.com login (mod tools)", "problem", "CamelBot's kick.com login has expired.", { open: { label: "Log in again", href: "#/settings" } })
+        if (s.lastError && /expired|missing/i.test(s.lastError)) return kick("site", "kick.com login (mod tools)", "problem", "CamelBot's kick.com login has expired.", { open: { label: "Log in again", href: "#/settings" } });
+        // An answer such as "not allowed" is about that one order; no answer at all means none of the mod tools work.
+        return s.lastError && /did not answer|could not open/i.test(s.lastError)
+          ? kick("site", "kick.com login (mod tools)", "problem", `Chat modes, polls and predictions failed the last time: ${s.lastError}. CamelBot tries again with your next order.`)
           : kick("site", "kick.com login (mod tools)", "ok", s.user ? `Logged in as ${s.user}.` : "Saved.");
       },
     },

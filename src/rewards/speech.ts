@@ -48,6 +48,8 @@ async function failure(res: Response): Promise<Error> {
 }
 /** Old clips are deleted after a day. */
 const KEEP_MS = 24 * 3_600_000;
+/** A line that takes longer than this is not coming; whoever waits behind it (a reward, Discord talk) goes on. */
+const TIMEOUT_MS = 45_000;
 
 export class Speech {
   constructor(
@@ -74,7 +76,7 @@ export class Speech {
   async voices(): Promise<Voice[]> {
     const key = this.d.apiKey();
     if (!key) throw new Error("No ElevenLabs key");
-    const res = await this.d.fetchImpl(`${API}/voices`, { headers: { "xi-api-key": key, accept: "application/json" } });
+    const res = await this.d.fetchImpl(`${API}/voices`, { headers: { "xi-api-key": key, accept: "application/json" }, signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!res.ok) throw await failure(res);
     const body = (await res.json()) as { voices?: Array<{ voice_id: string; name: string; category?: string; preview_url?: string | null }> };
     return (body.voices ?? []).map((v) => ({ id: v.voice_id, name: v.name, category: v.category ?? "", previewUrl: v.preview_url ?? null }));
@@ -90,6 +92,7 @@ export class Speech {
       method: "POST",
       headers: { "xi-api-key": key, "content-type": "application/json", accept: "audio/mpeg" },
       body: JSON.stringify({ text, model_id: model }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!res.ok) throw await failure(res);
     this.d.meter?.add(text.length);
@@ -111,6 +114,7 @@ export class Speech {
       method: "POST",
       headers: { "xi-api-key": key, "content-type": "application/json", accept: "audio/pcm" },
       body: JSON.stringify({ text, model_id: model }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!res.ok) throw await failure(res);
     this.d.meter?.add(text.length);

@@ -48,7 +48,8 @@ export class DiscordVoice {
   private channel: VoiceBasedChannel | null = null;
   private readonly player = createAudioPlayer({ behaviors: { noSubscriber: NoSubscriberBehavior.Pause } });
   private readonly queue: Buffer[] = [];
-  private readonly capturing = new Set<string>();
+  /** Who is being heard now, and how to end that piece of speech. */
+  private readonly capturing = new Map<string, () => void>();
   /** When CamelBot last stopped talking (the "go on without its name" time counts from there). */
   private quietAt = 0;
 
@@ -107,9 +108,11 @@ export class DiscordVoice {
 
   private async switchTo(connection: VoiceConnection, channel: VoiceBasedChannel): Promise<void> {
     const from = this.channel;
+    // What was being said ends here, still in the old channel: the library would go on with the same sound after the
+    // move, and the words would be handled twice.
+    this.endCaptures();
     this.channel = channel;
     this.queue.length = 0;
-    this.capturing.clear();
     this.player.stop(true);
     connection.rejoin({ channelId: channel.id, selfDeaf: false, selfMute: false });
     try {
@@ -138,7 +141,7 @@ export class DiscordVoice {
     this.connection = null;
     this.channel = null;
     this.queue.length = 0;
-    this.capturing.clear();
+    this.endCaptures();
     this.player.stop(true);
     if (was) {
       try {
@@ -170,11 +173,15 @@ export class DiscordVoice {
     this.d.onChange();
   }
 
+  /** Ends every piece of speech being heard: handed on while connected, dropped when CamelBot has left. */
+  private endCaptures(): void {
+    for (const finish of [...this.capturing.values()]) finish();
+  }
+
   /** Hears one piece of speech from a person: until a short pause, at most MAX_SECONDS. */
   private capture(userId: string): void {
     const connection = this.connection;
     if (!connection || this.capturing.has(userId) || !this.d.listensTo(userId)) return;
-    this.capturing.add(userId);
     const opus = connection.receiver.subscribe(userId, { end: { behavior: EndBehaviorType.AfterSilence, duration: SILENCE_MS } });
     const decoder = new prism.opus.Decoder({ frameSize: 960, channels: 2, rate: 48_000 });
     const chunks: Buffer[] = [];
@@ -183,13 +190,14 @@ export class DiscordVoice {
     const finish = () => {
       if (done) return;
       done = true;
-      this.capturing.delete(userId);
+      if (this.capturing.get(userId) === finish) this.capturing.delete(userId);
       opus.destroy();
       decoder.destroy();
       const pcm = Buffer.concat(chunks);
       const seconds = pcm.length / BYTES_PER_SECOND;
       if (seconds >= MIN_SECONDS && this.connection === connection) this.d.onClip({ userId, pcm, seconds });
     };
+    this.capturing.set(userId, finish);
     decoder.on("data", (chunk: Buffer) => {
       chunks.push(chunk);
       bytes += chunk.length;

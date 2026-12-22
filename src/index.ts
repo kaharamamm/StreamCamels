@@ -3,6 +3,7 @@ import { CamelBot } from "./app.js";
 import { ConfigError, loadConfig } from "./config.js";
 import { AppLink, type ParentPort } from "./core/appLink.js";
 import { createLogger } from "./logger.js";
+import { crashHandler } from "./util/crash.js";
 
 if (existsSync(".env")) process.loadEnvFile(".env");
 
@@ -33,6 +34,8 @@ const bot = new CamelBot(config, {
   // The desktop app's first start opens OBS; its restarts (tray, crash) do not.
   ...(process.env.CAMELBOT_FIRST_START === "1" ? { openObsAtStart: true } : {}),
   ...(link ? { appLink: link } : {}),
+  // The app started with a new key: what the old one encrypted goes aside (src/settings/newKey.ts).
+  ...(process.env.CAMELBOT_NEW_KEY ? { newKeyAt: process.env.CAMELBOT_NEW_KEY } : {}),
   // A channel just added in the app starts with this PC's keys (the Kick app, AI, voice, OBS) from the one before.
   ...(process.env.CAMELBOT_COPY_KEYS_FROM ? { copyKeysFrom: process.env.CAMELBOT_COPY_KEYS_FROM } : {}),
 });
@@ -48,6 +51,7 @@ async function shutdown(signal: string): Promise<void> {
 process.on("SIGINT", () => void shutdown("SIGINT"));
 process.on("SIGTERM", () => void shutdown("SIGTERM"));
 process.on("unhandledRejection", (err) => log.error({ err }, "unhandled rejection"));
+process.on("uncaughtException", crashHandler({ log, stop: () => bot.stop(), exit: (code) => process.exit(code) }));
 
 port?.on("message", (e) => {
   if (e.data === "stop" || e.data === "restart") void shutdown(String(e.data));

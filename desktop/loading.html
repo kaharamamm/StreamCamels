@@ -126,6 +126,7 @@
     <p id="why"></p>
     <div class="row">
       <button type="button" class="primary" id="retry">Try again</button>
+      <button type="button" id="newkey" hidden>Start with a new key</button>
       <button type="button" id="log">Open the log</button>
     </div>
   </div>
@@ -136,6 +137,9 @@
     document.getElementById("why").textContent = problem;
   }
   document.getElementById("retry").addEventListener("click", () => window.camelbotApp?.retry());
+  const newKey = document.getElementById("newkey");
+  newKey.hidden = !new URLSearchParams(location.search).get("newkey");
+  newKey.addEventListener("click", () => window.camelbotApp?.newKey());
   document.getElementById("log").addEventListener("click", () => window.camelbotApp?.openLog());
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));

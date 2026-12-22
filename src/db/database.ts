@@ -1,6 +1,8 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { backupDatabase, type BackupLog } from "./backup.js";
+import { kvGet, kvSet } from "./kv.js";
 
 export type Database = DatabaseSync;
 
@@ -566,11 +568,21 @@ const MIGRATIONS: Migration[] = [
   },
 ];
 
-export function openDatabase(file: string): Database {
+/** The newest schema this version of StreamCamels knows. */
+export const LATEST_VERSION = MIGRATIONS.at(-1)!.version;
+
+/** The StreamCamels version that last opened the database. */
+const OPENED_BY = "app.version";
+
+export function openDatabase(file: string, log?: BackupLog, version?: string): Database {
   if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
   db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
+  // The first start of another StreamCamels version: a copy of the data as it is goes to backups/ before anything changes.
+  const from = file === ":memory:" ? 0 : schemaVersion(db);
+  if (from > 0 && (from < LATEST_VERSION || (version !== undefined && kvGet(db, OPENED_BY) !== version))) backupDatabase(db, file, from, log);
   migrate(db);
+  if (version !== undefined && file !== ":memory:") kvSet(db, OPENED_BY, version);
   return db;
 }
 
@@ -595,7 +607,9 @@ export function migrate(db: Database, upTo = Infinity): void {
   }
 }
 
+/** The schema a database is on; 0 for a new, empty one. */
 export function schemaVersion(db: Database): number {
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'").get()) return 0;
   const row = db.prepare("SELECT MAX(version) AS v FROM schema_migrations").get() as { v: number | null } | undefined;
   return row?.v ?? 0;
 }

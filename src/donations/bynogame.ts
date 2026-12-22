@@ -106,7 +106,6 @@ export function bynogameKeyFrom(url: string): string | null {
   return m?.[1] ?? null;
 }
 
-/** Each field of an event with its type and, for short non-text values, the value (names and messages are left out). */
 /** "1.500,50" and "1.500" (Turkish thousands marks), "150.00" and "25,5" (one decimal mark). */
 export function readAmount(text: string): number {
   const s = text.trim().replace(/\s|₺|TL/gi, "");
@@ -115,6 +114,7 @@ export function readAmount(text: string): number {
   return Number(s);
 }
 
+/** Each field of an event with its type and, for short non-text values, the value (names and messages are left out). */
 function shapeOf(raw: unknown): Record<string, string> {
   if (!raw || typeof raw !== "object") return { value: typeof raw };
   const out: Record<string, string> = {};

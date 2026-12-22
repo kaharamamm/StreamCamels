@@ -86,6 +86,8 @@ export class Rewards {
       answer: (question: string, who: { userId: number | null; username: string }) => Promise<string | null>;
       /** The hero a viewer means, or null. */
       findHero: (text: string) => string | null;
+      /** False when no hero can be found at all: the Dota knowledge was never built. */
+      heroesKnown?: () => boolean;
       songs: SongQueue;
       voices: VoiceBox;
       sounds: Pick<Sounds, "request" | "hasEnabled" | "queuedRefs">;
@@ -95,7 +97,8 @@ export class Rewards {
       speak: (text: string, username: string) => Promise<void>;
       /** True when the text contains a banned word (Moderation screen). */
       banned: (text: string) => boolean;
-      /** Starts a reward's OBS effect; returns why it cannot run (the points go back), else null. */
+      /** The text as the stream and chat may show it: without links, null with a slur or threat in it. */
+      forStream: (text: string) => string | null;
       /** Plays a reward's stream effect: null once it shows on stream, else why it could not (the points go back). */
       effect?: (e: CustomReward["effect"], username: string) => Promise<string | null>;
       onChange?: () => void;
@@ -196,6 +199,7 @@ export class Rewards {
     if (kind === "voice" && (!hasVoice || this.d.settings.get().voice.menu.length === 0)) return "Needs voices in the menu (Bot Voice screen)";
     if (kind === "sound" && !this.d.sounds.hasEnabled("sound")) return "Needs a sound in the library (Sounds screen)";
     if (kind === "video" && !this.d.sounds.hasEnabled("video")) return "Needs a video in the library (Videos screen)";
+    if (kind === "hero" && this.d.heroesKnown?.() === false) return "Needs the Dota knowledge: press Update now under Settings → Dota first";
     return null;
   }
 
@@ -473,6 +477,11 @@ export class Rewards {
     return true;
   }
 
+  /** What someone typed for a reward, as CamelBot may repeat it in chat ("…" when it may not). */
+  private shown(text: string, max: number): string {
+    return this.d.forStream(text)?.slice(0, max) ?? "…";
+  }
+
   /** Gives the points back and tells the viewer, without claiming they are back when Kick refused. */
   private async refundAndSay(id: string, who: string, why: string): Promise<void> {
     const ok = await this.reject(id);
@@ -493,7 +502,7 @@ export class Rewards {
     const custom = this.customOf(r.rewardId);
     if (custom && r.id && r.status === "pending") {
       if (custom.action === "say" && custom.text) {
-        await this.d.say(custom.text.replace(/\{user\}/g, `@${r.username}`).replace(/\{input\}/g, r.userInput.slice(0, 200)));
+        await this.d.say(custom.text.replace(/\{user\}/g, `@${r.username}`).replace(/\{input\}/g, this.shown(r.userInput, 200)));
         await this.accept(r.id);
       }
       if (custom.action === "effect") {
@@ -526,7 +535,7 @@ export class Rewards {
       }
       case "hero": {
         const hero = this.d.findHero(r.userInput);
-        if (!hero) return (await refund(t("rewards.hero.unknown", { name: r.userInput.slice(0, 40) })), true);
+        if (!hero) return (await refund(t("rewards.hero.unknown", { name: this.shown(r.userInput, 40) })), true);
         const votes = this.addHeroVote(hero, r.username);
         await this.accept(r.id);
         const top = votes.slice(0, 3).map((v) => `${v.hero} ${v.votes}`).join(" · ");
@@ -548,7 +557,7 @@ export class Rewards {
         if (!res.ok) {
           const why =
             res.code === "unknown"
-              ? t("rewards.voice.unknown", { name: r.userInput.slice(0, 30) })
+              ? t("rewards.voice.unknown", { name: this.shown(r.userInput, 30) })
               : t(res.code === "same" ? "rewards.voice.same" : res.code === "busy" ? "rewards.voice.busy" : "rewards.voice.none");
           return (await refund(why), true);
         }
@@ -560,7 +569,7 @@ export class Rewards {
       case "video": {
         // Accepted when it starts playing; rejected (points back) if it is taken out or cannot play.
         const res = this.d.sounds.request({ text: r.userInput, username: r.username, source: "points", ref: r.id, limits: "none", kind });
-        if (!res.ok) return (await refund(soundFailText(res.code, r.userInput, res.waitSeconds, kind)), true);
+        if (!res.ok) return (await refund(soundFailText(res.code, this.shown(r.userInput, 100), res.waitSeconds, kind)), true);
         return true;
       }
       case "share": {

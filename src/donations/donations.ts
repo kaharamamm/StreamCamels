@@ -68,6 +68,7 @@ const SONG_FAIL: Record<RequestFail, string> = {
   unsafe: "song not allowed",
   dupe: "already in the queue",
   error: "YouTube did not answer",
+  link: "not a link to one YouTube video",
 };
 
 const clipFail = (kind: ClipKind): Record<PlayFail, string> => ({
@@ -104,6 +105,8 @@ export class Donations {
       /** Reads a message aloud on stream; throws when it cannot. */
       speak: (text: string, username: string) => Promise<void>;
       banned: (text: string) => boolean;
+      /** The text as the stream may show it: without links, null with a slur or threat in it. */
+      forStream: (text: string) => string | null;
       voices: {
         leading: (text: string) => { choice: VoiceChoice; words: number } | null;
         request: (name: string, by: string, source: "kicks" | "donation", redemptionId: string | null) => Promise<SwitchResult>;
@@ -151,19 +154,23 @@ export class Donations {
       if (!kicks) this.d.db.prepare("INSERT INTO stream_events (at, type, username, amount) VALUES (?, 'donation', ?, ?)").run(this.d.now(), x.sender, worth ?? 0);
     }
 
+    // On stream, in Events (its Play button puts it on stream) and in the thanks: nothing chat's own filter would delete.
+    // The Donations screen keeps the message as it was sent.
+    const who = this.d.forStream(x.sender) ?? t("thanks.anonymous");
+    const message = paid.text ? this.d.forStream(paid.text) : null;
     // CamelBot's alert (KICKs keep their own alert type).
     const s = this.d.settings.get().donations;
     if (!x.test) {
       this.d.events?.add(
         kicks
-          ? { type: "kicks", who: x.sender, amount: x.amount, message: paid.text || null }
-          : { type: "donation", who: x.sender, amount: worth, message: paid.text || null, title: formatAmount(x.amount, x.currency, null, home), source: label, big: worth !== null && worth >= s.bigFrom },
+          ? { type: "kicks", who, amount: x.amount, message }
+          : { type: "donation", who, amount: worth, message, title: formatAmount(x.amount, x.currency, null, home), source: label, big: worth !== null && worth >= s.bigFrom },
       );
     }
     if (kicks || worth === null || worth >= s.alertFrom) {
       const alert = kicks
-        ? this.d.alerts.push({ type: "kicks", who: x.sender, amount: x.amount, message: paid.text || null, title: null, test: x.test })
-        : this.d.alerts.push({ type: "donation", who: x.sender, amount: worth, message: paid.text || null, title: formatAmount(x.amount, x.currency, null, home), source: label, big: worth !== null && worth >= s.bigFrom, test: x.test });
+        ? this.d.alerts.push({ type: "kicks", who, amount: x.amount, message, title: null, test: x.test })
+        : this.d.alerts.push({ type: "donation", who, amount: worth, message, title: formatAmount(x.amount, x.currency, null, home), source: label, big: worth !== null && worth >= s.bigFrom, test: x.test });
       if (alert) this.action(id, "alert", "", x.test ? "test" : "done", alert.big ? "big" : "");
     }
 
@@ -186,8 +193,8 @@ export class Donations {
     }
 
     const st = this.d.settings.get().stream;
-    if (kicks) this.d.thanks.add("kicks", x.sender, x.amount, paid.text || null);
-    else if (st.thankDonations && worth !== null) this.d.thanks.add("donation", x.sender, worth, paid.text || null);
+    if (kicks) this.d.thanks.add("kicks", who, x.amount, message);
+    else if (st.thankDonations && worth !== null) this.d.thanks.add("donation", who, worth, message);
 
     for (const [rule, arg] of this.wanted(paid)) {
       const why = this.blocked(rule, x, worth);

@@ -1,9 +1,10 @@
 import { foldTr } from "../core/text.js";
+import { chatLang } from "../i18n/i18n.js";
 
 /**
  * Which language a line is in, Turkish or English, so CamelBot reads it with that side of its voice (owner, 3 Dec
  * 2026: every voice has a Turkish and an English side, picked by the message). Turkish letters and common Turkish
- * words against common English words; Turkish when it cannot tell, as the channel talks Turkish.
+ * words against common English words; the chat language when it cannot tell ("Done, boss!" has neither).
  */
 
 /** Common Turkish words, without Turkish letters (compared after folding, so "değil" and "degil" both count). */
@@ -39,5 +40,6 @@ export function spokenLanguage(text: string): SpokenLanguage {
     if (EN_WORDS.has(w)) en++;
     else if (TR_WORDS.has(foldTr(w))) tr++;
   }
-  return en > tr ? "en" : "tr";
+  if (en !== tr) return en > tr ? "en" : "tr";
+  return chatLang() === "tr" ? "tr" : "en";
 }

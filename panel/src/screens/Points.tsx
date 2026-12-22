@@ -2,9 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type CustomReward, type RewardConfig, type RewardEffect } from "../api";
 import { EffectEditor, NO_EFFECT, effectText } from "./EffectEditor";
 import { ChatText, Confirm, Header, Help, Tile, Toggle } from "../components";
+import { changes, same } from "../draft";
 import { thousands, timeOf } from "../format";
 import { PANEL_HELP } from "../help";
 import { useLive } from "../store";
+import { useUnsaved } from "../unsaved";
 import { Seg } from "./settings/parts";
 
 type Kind = "ask" | "hero" | "song" | "tts" | "voice" | "sound" | "video" | "share";
@@ -95,6 +97,8 @@ interface Draft {
   maxChars: number;
 }
 
+const defined = <T extends object>(o: T): Partial<T> => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
+
 /** Channel points: every reward on the channel, CamelBot's own made and changed here, who redeemed what. */
 export function Points() {
   const { notify, changed, settings, live } = useLive();
@@ -106,6 +110,13 @@ export function Points() {
   const [info, setInfo] = useState<RewardInfo | null>(null);
   const [filter, setFilter] = useState<"all" | "camelbot" | "other">("all");
   const [draft, setDraft] = useState<Draft | null>(null);
+  /** The reward as the form opened: only what changed from it is saved. */
+  const [start, setStart] = useState<Draft | null>(null);
+  useUnsaved(draft !== null && !same(start, draft));
+  const openForm = (d: Draft) => {
+    setStart(d);
+    setDraft(d);
+  };
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState<ChannelReward | null>(null);
 
@@ -178,7 +189,7 @@ export function Points() {
     if (isKind(r.key)) {
       const c = cfg[r.key];
       const def = info?.defs[r.key];
-      setDraft({
+      openForm({
         key: r.key,
         isNew: false,
         title: c.title || def?.title || r.title,
@@ -196,13 +207,13 @@ export function Points() {
     } else {
       const c = cfg.custom.find((x) => x.id === r.key);
       if (!c) return;
-      setDraft({ ...c, effect: c.effect ?? NO_EFFECT, key: c.id, isNew: false, color: c.color.toLowerCase(), maxChars: 0 });
+      openForm({ ...c, effect: c.effect ?? NO_EFFECT, key: c.id, isNew: false, color: c.color.toLowerCase(), maxChars: 0 });
     }
   };
 
   const startNew = () => {
     setFilter("all");
-    setDraft({
+    openForm({
       key: `c${Date.now().toString(36)}`,
       isNew: true,
       title: "",
@@ -220,28 +231,26 @@ export function Points() {
   };
 
   const saveDraft = async () => {
-    if (!draft) return;
+    if (!draft || !start) return;
     const title = draft.title.trim();
     if (!title) return notify("Give it a title", true);
     if (!(draft.cost >= 1)) return notify("The cost is at least 1 point", true);
     if (!draft.isNew && draft.action === "say" && !isKind(draft.key) && !draft.text.trim()) return notify("Write what CamelBot says", true);
     let ok: boolean | undefined;
+    const changed = changes(start, { ...draft, title, description: draft.description.trim(), text: draft.text.trim() });
     if (isKind(draft.key)) {
       const def = info?.defs[draft.key];
+      const { title: _title, description: _description, color, cost, enabled, paused, maxChars } = changed;
       ok = await save(
         draft.key,
         {
           // CamelBot's own wording is kept as "not changed", so a later update of it reaches this reward too.
-          title: title === def?.title ? "" : title,
-          description: draft.description.trim() === def?.description ? "" : draft.description.trim(),
-          color: draft.color,
-          cost: draft.cost,
-          enabled: draft.enabled,
-          paused: draft.paused,
+          ...("title" in changed ? { title: title === def?.title ? "" : title } : {}),
+          ...("description" in changed ? { description: changed.description === def?.description ? "" : changed.description } : {}),
+          ...defined({ color, cost, enabled, paused, ...(draft.key === "tts" ? { maxChars } : {}) }),
         },
         "Saved on Kick",
       );
-      if (ok && draft.key === "tts" && cfg && draft.maxChars !== cfg.tts.maxChars) await api("/api/settings/rewards", { method: "PATCH", body: { tts: { ...cfg.tts, maxChars: draft.maxChars } } });
     } else {
       if (draft.action === "say" && !draft.text.trim()) return notify("Write what CamelBot says", true);
       if (draft.action === "effect" && (!draft.effect.target || (draft.effect.kind === "filter" && !draft.effect.filter))) return notify("Choose what the effect acts on", true);
@@ -258,7 +267,8 @@ export function Points() {
         enabled: draft.enabled,
         paused: draft.paused,
       };
-      ok = await save(draft.key, c, draft.isNew ? "Reward made on Kick" : "Saved on Kick", draft.isNew);
+      const { key: _key, isNew: _isNew, maxChars: _maxChars, ...patch } = changed;
+      ok = await save(draft.key, draft.isNew ? c : patch, draft.isNew ? "Reward made on Kick" : "Saved on Kick", draft.isNew);
     }
     if (ok) setDraft(null);
   };

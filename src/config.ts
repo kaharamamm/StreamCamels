@@ -66,7 +66,7 @@ export interface KickConfig {
 
 export interface AiConfig {
   anthropicApiKey: string | undefined;
-  /** Claude model id: claude-opus-5-5 (chosen), claude-sonnet-5-5, claude-haiku-5-5 (cheapest/fastest). */
+  /** Claude model id: claude-opus-5-5 (chosen), claude-opus-5-6, claude-sonnet-5-6, claude-sonnet-5-5, claude-haiku-5-5 (cheapest/fastest). */
   model: string;
   /** Optional daily cap for paid AI spend in USD. Undefined = no limit. */
   dailyBudgetUsd: number | undefined;

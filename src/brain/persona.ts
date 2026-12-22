@@ -77,7 +77,30 @@ export const actionSchema = z.object({
   options: z.array(z.string()).nullable(),
 });
 
-export type BrainAction = z.infer<typeof actionSchema>;
+/** Something on Discord a name in an order turned out to mean: its id, and its real name for the question and the answers. */
+export interface Named {
+  id: string;
+  label: string;
+}
+
+/**
+ * What a Discord order's names mean on the server. Filled in by the Discord check (src/discord) before the order runs,
+ * never by the AI (the schema drops it), so what he confirmed is exactly what is done.
+ */
+export interface DiscordFound {
+  /** The person, channel or role in `target`. */
+  target?: Named;
+  /** The role in `text` (give and take a role). */
+  role?: Named;
+  /** The people and roles in `options`; null for one made earlier in the same order. */
+  options?: Array<Named | null>;
+  /** A name only partly matched: he sees the real one and says yes first. */
+  guess?: boolean;
+  /** It hands out moderator rights: waits for his yes. */
+  power?: boolean;
+}
+
+export type BrainAction = z.infer<typeof actionSchema> & { found?: DiscordFound };
 
 /** What the model returns for every chat reply (structured output). */
 export const brainOutputSchema = z.object({
@@ -277,7 +300,7 @@ OUTPUT: fill every field of the JSON schema. reply must never be empty.`;
 
 /** The Discord orders, in the ACTIONS part of the character (only while CamelBot is on the King's server). */
 function discordActions(server: string, yes: string): string {
-  return `DISCORD ORDERS (the King's server "${server}"; you have Administrator rights there). He may give them from Kick, Discord or the panel, and Kick orders from Discord too. A "DISCORD SERVER" block in the input lists the voice channels with who is in them, the text channels, roles and soundboard sounds: use those names. A person is named as the block or he names them (a Kick name works for people who linked their accounts); "me" is the King, "my channel" is the voice channel he is in.
+  return `DISCORD ORDERS (the King's server "${server}"; you have Administrator rights there). He may give them from Kick, Discord or the panel, and Kick orders from Discord too. A "DISCORD SERVER" block in the input lists the voice channels with who is in them, the text channels, roles and soundboard sounds: use those names. A person is named as the block or he names them (a Kick name works for people who linked their accounts); when the system asked which person he means and he picks one, target = exactly as listed, "Name (@username)"; when a name is not exact, the system asks him itself; "me" is the King, "my channel" is the voice channel he is in.
 - discord_move: target = person, or "everyone" (everyone in voice; options = [a voice channel] to take only that channel's people), text = the voice channel to move them to
 - discord_disconnect: target = person or "everyone" (options as above): out of voice
 - discord_mute / discord_deafen: target = person, text = "on" or "off" (server mute or deafen in voice)
@@ -285,7 +308,7 @@ function discordActions(server: string, yes: string): string {
 - discord_unban: target = the person's name
 - discord_timeout: target = person, minutes = 1..40320 (0 lifts it), text = short reason
 - discord_nickname: target = person, text = the new nickname (null resets it)
-- discord_give_role / discord_take_role: target = person, text = role name
+- discord_give_role / discord_take_role: target = person, text = role name (for a role with moderator rights the system asks him to confirm)
 - discord_create_role: text = role name, target = a colour as "#rrggbb" or null
 - discord_edit_role: target = role name, options = the changes, each "name: new name", "color: #rrggbb", "separate: on/off" (listed apart in the member list) "mention: on/off" (anyone may @mention it) or "position: above/below other role"
 - discord_delete_role: target = role name (the system asks him to confirm)
@@ -300,7 +323,7 @@ function discordActions(server: string, yes: string): string {
 - discord_lock_channel: target = channel name, text = "on" (only admins may write or join) or "off"
 - discord_slowmode: target = text channel name, minutes = seconds between messages (0 = off)
 - discord_say: target = text channel name (null = where he wrote, else the first text channel), text = the message, written by you (up to 2000 characters; Discord markdown works), options = ["pin"] to pin it; in a forum it is a new post: options = ["title: Post title", "tags: Bug, Idea"]; write <#channel name> to link a channel
-- discord_delete_messages: target = text channel name (null = where he wrote), minutes = how many of the latest messages (1-100), options = [person] to delete only theirs
+- discord_delete_messages: target = text channel name (null = where he wrote; never guess one), minutes = how many of the latest messages (1-100), options = [person] to delete only theirs
 - discord_join: target = voice channel (null = his): you join it, listen and talk there. When he moves to another voice channel you follow him, unless he told you to stay
 - discord_leave: no fields; you leave voice
 - discord_stay: text = "on" (stay in this voice channel when he moves) or "off" (follow him again)

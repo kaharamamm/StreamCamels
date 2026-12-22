@@ -1685,6 +1685,63 @@ textarea.field {
   display: flex;
   justify-content: flex-end;
 }
+/* The time zone (settings/ZonePicker.tsx): a field that opens its list under it, over the settings below. */
+.zone-pick {
+  position: relative;
+  width: 300px;
+  max-width: 100%;
+}
+.zone-pick .field {
+  width: 100%;
+}
+.zone-pick .options {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 264px;
+  background: var(--surface);
+  border-color: var(--line-strong);
+}
+.zone-pick .options button {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.zone-pick .options button .faint {
+  flex: none;
+  font-size: 12px;
+}
+.zone-pick .options button[data-at="true"] {
+  background: var(--green-bg);
+}
+.zone-none {
+  padding: 10px 12px;
+}
+/* A screen that broke while it was drawn (failed.tsx): the rest of the panel stays. */
+.failed-screen {
+  max-width: 640px;
+  gap: 12px;
+}
+.failed-screen p {
+  margin: 0;
+}
+.failed-why {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--ground);
+  color: var(--text-2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.failed-part {
+  align-self: flex-start;
+  margin: 24px 24px 0 0;
+  width: 260px;
+}
 /* Narrow windows: the setting's name above its controls, both full width. */
 @media (max-width: 760px) {
   .setting {

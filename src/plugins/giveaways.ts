@@ -39,6 +39,7 @@ const SUB_BADGES = new Set(["subscriber", "founder"]);
 /** "Won today" for skipRecentWinners. */
 const RECENT_MS = 12 * 3_600_000;
 const OPEN_KEY = "giveaway_open";
+const DRAWN_KEY = "giveaway_drawn";
 const STALE_MS = 12 * 3_600_000;
 
 /**
@@ -59,6 +60,8 @@ export class Giveaways {
       now: () => number;
       rng?: () => number;
       settings: () => { subTickets: number; skipRecentWinners: boolean };
+      /** Banned or in a timeout: they cannot win. */
+      punished?: (userId: number) => boolean;
     },
   ) {
     this.restore();
@@ -66,6 +69,7 @@ export class Giveaways {
 
   /** The open giveaway and its entries outlive a restart or an update in the middle of it. */
   private restore(): void {
+    this.restoreDrawn();
     try {
       const saved = kvGet(this.d.db, OPEN_KEY);
       if (!saved) return;
@@ -82,6 +86,25 @@ export class Giveaways {
     } catch {
       kvSet(this.d.db, OPEN_KEY, null);
     }
+  }
+
+  /** The last draw too: a winner who does not answer can be drawn again after a restart. */
+  private restoreDrawn(): void {
+    try {
+      const saved = kvGet(this.d.db, DRAWN_KEY);
+      if (!saved) return;
+      const g = JSON.parse(saved) as { id: number; prize: string; startedAt: number; at: number; entries: Entrant[]; winners: Entrant[] };
+      if (this.d.now() - g.at > STALE_MS) kvSet(this.d.db, DRAWN_KEY, null);
+      else this.drawn = { id: g.id, prize: g.prize, startedAt: g.startedAt, entries: new Map(g.entries.map((e) => [e.userId, e])), winners: g.winners };
+    } catch {
+      kvSet(this.d.db, DRAWN_KEY, null);
+    }
+  }
+
+  private saveDrawn(): void {
+    const g = this.drawn;
+    const now = this.d.now();
+    kvSet(this.d.db, DRAWN_KEY, g ? JSON.stringify({ id: g.id, prize: g.prize, startedAt: g.startedAt, at: now, entries: [...g.entries.values()], winners: g.winners }) : null, now);
   }
 
   private saveTimer: NodeJS.Timeout | undefined;
@@ -136,6 +159,7 @@ export class Giveaways {
     timer?.unref();
     this.open = { prize: name, startedAt: this.d.now(), entries: new Map(), endsAt: ms ? this.d.now() + ms : null, timer };
     this.drawn = undefined;
+    this.saveDrawn();
     this.changed();
     await this.d.say(ms ? t("giveaway.startTimed", { prize: name, minutes: ms / 60_000 }) : t("giveaway.start", { prize: name }));
     return undefined;
@@ -166,6 +190,7 @@ export class Giveaways {
         .run(o.prize, o.startedAt, this.d.now(), o.entries.size, winner?.userId ?? null, winner?.username ?? null).lastInsertRowid,
     );
     this.drawn = { id, prize: o.prize, startedAt: o.startedAt, entries: o.entries, winners: winner ? [winner] : [] };
+    this.saveDrawn();
     this.changed();
     await this.d.say(winner ? t("giveaway.winner", { prize: o.prize, who: `@${winner.username}`, n: o.entries.size }) : t("giveaway.nobody", { prize: o.prize }));
     return undefined;
@@ -180,6 +205,7 @@ export class Giveaways {
     const winner = this.pick(this.eligible(left));
     if (!winner) return t("giveaway.noOneLeft");
     g.winners.push(winner);
+    this.saveDrawn();
     this.d.db.prepare("UPDATE giveaways SET winner_id = ?, winner_name = ? WHERE id = ?").run(winner.userId, winner.username, g.id);
     this.changed();
     await this.d.say(t("giveaway.redraw", { prize: g.prize, who: `@${winner.username}` }));
@@ -204,8 +230,9 @@ export class Giveaways {
     this.open = undefined;
   }
 
-  /** Leaves out today's winners (when switched on), unless that would leave nobody. */
-  private eligible(all: Entrant[]): Entrant[] {
+  /** Leaves out whoever is banned or timed out, and today's winners (when switched on) unless that would leave nobody. */
+  private eligible(entered: Entrant[]): Entrant[] {
+    const all = entered.filter((e) => !this.d.punished?.(e.userId));
     if (!this.d.settings().skipRecentWinners) return all;
     const won = new Set(
       (this.d.db.prepare("SELECT winner_id AS id FROM giveaways WHERE winner_id IS NOT NULL AND ended_at >= ?").all(this.d.now() - RECENT_MS) as Array<{ id: number }>).map((r) => r.id),

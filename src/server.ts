@@ -3,6 +3,7 @@ import type { Logger } from "./logger.js";
 import type { KickOAuth } from "./kick/oauth.js";
 import type { KickAccount } from "./kick/types.js";
 import type { WebhookInbox } from "./kick/webhook.js";
+import { hostName, isLocalHost } from "./panel/localHost.js";
 
 export interface StatusInfo {
   streamer?: { username: string; userId: number };
@@ -21,6 +22,8 @@ export interface PrivateServerDeps {
   restart?: () => void;
   /** The panel is served at "/"; the plain login page then lives at /accounts only. */
   hasPanel?: boolean;
+  /** The Kick app's redirect URL (KICK_REDIRECT_URI): the host in it answers too, or a login could never come back. */
+  redirectUri?: string;
   /** Run by the desktop app: sign-in ends in the browser, so its pages point back to the app, not to "/". */
   inApp?: boolean;
 }
@@ -28,6 +31,14 @@ export interface PrivateServerDeps {
 export interface PublicServerDeps {
   log: Logger;
   inbox: WebhookInbox;
+}
+
+function hostOf(url: string | undefined): string {
+  try {
+    return url ? hostName(new URL(url).host).toLowerCase() : "";
+  } catch {
+    return "";
+  }
 }
 
 function escapeHtml(s: string): string {
@@ -41,6 +52,15 @@ a{color:#f2c46d}code{background:#2a2420;padding:2px 6px;border-radius:4px}li{mar
 <body><h1>${escapeHtml(title)}</h1>${body}</body></html>`;
 }
 
+/** A web page elsewhere cannot add this header to a request to localhost without a CORS preflight, which never succeeds here. */
+export const PANEL_HEADER = "x-camelbot";
+
+/**
+ * The only changes that come without the panel's header, by the route's own address: Dota sends its game state (checked
+ * by the token in it, src/dota/gsi.ts), and a restart carries its own value of the header (checked in the route).
+ */
+const NO_PANEL_HEADER = new Set(["/dota/gsi", "/admin/restart"]);
+
 /**
  * Private server: Kick login and status. Listens on 127.0.0.1 only and must never be exposed publicly
  * (anyone who can open /login could connect their own Kick account).
@@ -52,6 +72,18 @@ export function buildPrivateServer(deps: PrivateServerDeps): FastifyInstance {
     // Live feeds (the panel, the OBS overlays) reconnect at once; without this a restart could wait on them forever
     // (it happened on 3 Dec 2026: an OBS overlay reconnected while CamelBot was closing).
     forceCloseConnections: true,
+  });
+
+  // Every request: the Host must be this PC's own name (stops DNS rebinding), and every change needs the panel's header
+  // (stops other web pages). Decided on the route the router picked, never on the address as typed: "/%61pi/x" is
+  // "/api/x" to the router, and a check on the text let it through (22 Dec 2026).
+  const loginHost = hostOf(deps.redirectUri);
+  app.addHook("onRequest", async (req, reply) => {
+    const route = req.routeOptions.url;
+    const backFromLogin = route === "/callback" && loginHost !== "" && hostName(req.headers.host ?? "").toLowerCase() === loginHost;
+    if (!isLocalHost(req.headers.host) && !backFromLogin) return reply.code(403).send({ error: "This panel only opens on this PC (localhost)." });
+    if (req.method === "GET" || req.method === "HEAD" || !route || NO_PANEL_HEADER.has(route)) return;
+    if (req.headers[PANEL_HEADER] !== "panel") return reply.code(403).send({ error: "Missing panel header." });
   });
 
   // The pid lets the desktop app tell its own CamelBot from another one already on this port (private server only).

@@ -88,16 +88,16 @@ Each command also answers to its English name (`!saat` = `!time`); chat and the 
   describes the streamer, so this is the only live source for the party.
 - **Reactions in chat:** deaths, kill streaks, multi-kills, Roshan and the result, in character, only while live
   (switchable). "Mix" (default): Claude writes the big moments (about $0.004 each), free written lines for the rest;
-  small moments at most once a minute.
+  small moments at most once a minute. After a reconnect or a silence the score is taken as it is, without reactions.
 - **Copy settings to another account:** Settings → Dota → Save keeps the Dota settings of the account Steam is signed
   in to (hotkeys, options and chat wheel, hero grids, hero builds and facets; not video). Sign in to the other account
-  in Steam, keep Dota closed and press Apply; Undo puts that account's own settings back. One set is saved per PC.
+  in Steam, keep Dota closed and press Apply; Undo puts that account's own settings back, also after several Applies. One set is saved per PC.
 
 ## Stream extras
 
 - **Giveaways:** started from Commands, chat (`!cekilis`) or an order, drawn by hand or after N minutes. Viewers
   enter with `!katil`; subs can get 2–5× the chance and today's winners (12 h) are left out unless nobody else
-  entered; Draw again picks someone else. Kick does not let apps give channel points, so the prize is what the
+  entered; anyone banned or timed out cannot win; Draw again picks someone else, also after a restart (12 h). Kick does not let apps give channel points, so the prize is what the
   streamer names. Recent winners show on Commands.
 - **Stream markers:** Mark moment on the Stream screen, `!isaret` (mods) or "camelbot şunu işaretle". Saved with the
   time into the stream; while OBS records it is also a chapter in the recording (Hybrid MP4). Stats → Markers lists
@@ -133,7 +133,8 @@ Each command also answers to its English name (`!saat` = `!time`); chat and the 
 - **Scene switching on order:** "camelbot mola sahnesine geç" (closest scene name), "5 dakika sonra" (up to 3 hours,
   one waiting switch, cancelable), "sahneyi geri al" (the scene before).
 - **Reward effects:** a streamer's own channel-point reward can switch to a scene for a while, show or hide a source,
-  turn a filter on or off, or shake or zoom a source (it always undoes itself); effects play one at a time. When OBS
+  turn a filter on or off, or shake or zoom a source (it always undoes itself, in the scene collection it ran in);
+  effects play one at a time, and a scene the streamer orders during a viewer's scene effect stays on air. When OBS
   is closed the redemption is refunded and chat is told.
 
 - **Thanks in chat:** follows, subs, gifted subs and KICKs are thanked in character. A burst (a follow wave, a gift
@@ -146,7 +147,9 @@ Each command also answers to its English name (`!saat` = `!time`); chat and the 
 - **`!top`:** Kick's KICKs leaderboard (this week, `!top ay`, `!top tüm`).
 - **Song requests:** `!sr` + a song name or YouTube link. Each request is checked: it must exist, be allowed to play
   outside YouTube, not be live or age-restricted, fit the length limit, pass a troll-word list and (optionally)
-  Claude. The queue lives in the database; the player is a page in OBS (`/overlay/songs.html`, Songs → Add to OBS)
+  Claude; a link that is not one YouTube video (a playlist, Spotify, a clip) gets its own answer. Channel points are
+  taken once the song is past 0:00; one that stands still for 40 s (5 minutes after two in a row never started) is
+  skipped, and refunded if it never played. The queue lives in the database; the player is a page in OBS (`/overlay/songs.html`, Songs → Add to OBS)
   that plays it and shows a now-playing card. The Songs screen shows what plays, the queue with who asked, history
   and volume, with pause / skip / reorder / play now / remove. `!sıra`, `!çalan`, `!şarkımısil` for everyone; `!atla`,
   `!duraklat`, `!devam`, `!ses` for mods; the streamer can order it in words. YouTube links in `!sr` are not punished as
@@ -231,17 +234,22 @@ there at a time (a Discord rule).
 - **The streamer's orders from anywhere:** Discord chat, Discord voice, Kick chat or the panel, about Discord or Kick:
   "move Ahmet to my channel", "make 5 voice channels and put one person in each", "time out Mehmet for 10 minutes",
   "give Ayşe the Mod role", "delete the last 10 messages", "play the airhorn", "come to my channel". Kicking, banning,
-  deleting a channel, a time-out over an hour and deleting more than 20 messages wait for "yes". Only the streamer's
-  Discord account gives orders (the bot's owner, or the one picked on the Discord screen); others are answered, not
+  deleting a channel, a time-out over an hour and deleting more than 20 messages wait for "yes", and so do a
+  role with moderator rights and a name that only partly matches (the question shows the real person; when several match,
+  nothing is done and it asks which one). What was confirmed is done to exactly that person, channel or role (by its id).
+  Only the streamer's Discord account gives orders (the bot's owner, or the one picked on the Discord screen); others are answered, not
   obeyed.
-- **Moderation:** text channels follow the Kick rules and banned words, with the same strikes and mod log. Admins and
+- **Moderation:** text channels follow the Kick rules and banned words, with the same strikes and mod log; edited messages too. Admins and
   mods are never touched.
 - **Voice:** CamelBot joins and leaves on order or from the panel, answers out loud and hears each person
   separately, by Discord user id. Speech becomes text with Groq's Whisper (a Groq key on the Discord screen; free
-  plan) or, without one, the Gemini backup key. It leaves after 3 minutes alone. It speaks with the free voice on the
+  plan) or, without one, the Gemini backup key, which also
+  takes over when Groq fails. Other bots are not listened to. It leaves after 3 minutes alone. It speaks with the free voice on the
   PC (Piper, downloaded from Settings → Voice; Turkish Fahrettin or Fettah, English Norman or John), so talk costs
   nothing; Settings → Voice → Discord talk can switch it to CamelBot's ElevenLabs voice (counted against the monthly
   limit, the free voice taking over past it).
+- **Connection:** when Discord cannot be reached, CamelBot tries again by itself (after 5 s, then up to every 2 minutes); a
+  refused token or a switched-off intent is shown and waits for the streamer.
 - **Soundboard:** the server's sounds and Discord's default ones, by name.
 - **Live message:** a post when the stream starts (channel, @here / @everyone / a role / nobody, your own text or
   CamelBot's), with a test button. One that fails is tried again every minute for 15 minutes while the stream is on.
@@ -256,9 +264,10 @@ there at a time (a Discord rule).
 - **Games and apps:** one list of the studio's products; each gets its post in the games or apps forum (made when
   missing, its text kept up to date when CamelBot wrote it, never deleted) and a tag in the picked tag forums.
 - **Release posts:** each product's public GitHub repo is checked every 15 minutes; a new release goes to the
-  releases channel with its notes (a game's pings one role, an app's another; announcement channels pass it on to
-  following servers); a pre-release is a test build, posted in the test builds forum with its product's tag. A post that fails
-  (Discord down, the channel gone) is tried again on the next look. The
+  releases channel with its notes, at least 10 minutes after it came out (a game's pings one role, an app's another; announcement channels pass it on to
+  following servers); a pre-release is a test build, posted in the test builds forum with its product's tag, and announced
+  again when it becomes a full release. A post that fails
+  (Discord down, the channel gone) is tried again on the next look; what came out while posting was off is not posted. The
   releases already there when CamelBot first reads a repo are never posted, so a product's repo goes on the list (and
   is read once) before its first release; a private repo is not read until it is public.
 - **Kick clips:** new clips of the channel posted every 5 minutes with their kick.com link. Kick's official API has no
@@ -273,7 +282,8 @@ there at a time (a Discord rule).
 Kick's official bot API has no chat modes, clear chat, predictions, polls, pins or 18+ label. For those, CamelBot uses an invisible
 Chromium logged in to kick.com as the CamelBot account (which must be a moderator in the channel) and sends the same
 requests Kick's own chat buttons send. Log it in once from Settings → System → Mod tools (Download the browser, then
-log in yourself in the kick.com window that opens); the session is saved encrypted. Settings → System shows the login and has a "check" button. Kick's developer terms forbid
+log in yourself in the kick.com window that opens); the session is saved encrypted. Settings → System shows the login and has a "check" button. An order kick.com did not
+answer is not repeated by itself (it may have worked), and the Health check says so. Kick's developer terms forbid
 automating the website (risk to the CamelBot account) and Kick may change these requests; see docs/DECISIONS.md.
 Playwright's Chromium lives in `data/playwright` so the background service finds it.
 
@@ -297,13 +307,14 @@ into the answer (at most about 2,500 tokens):
   is a new patch (Sonnet condenses each mechanics page, ≈ $0.026 a page; tournament pages go to Haiku and only when
   they changed). "Rebuild everything" re-reads all of it (≈ 12 minutes: Liquipedia allows one page every 30 s).
 - **Web search:** when its own knowledge lacks a Dota or esports answer, Claude searches the web itself (Settings →
-  AI, on). Measured: about $0.10 and 10 seconds for such an answer. What it found is saved as a note and used next
-  time instead of searching again (Settings → Dota lists the notes; each can be removed).
+  AI, on). Measured: about $0.10 and 10 seconds for such an answer. What it found is saved as a note (only with a
+  real search behind it, never a viewer's own claim) and used next time instead of searching again (Settings → Dota lists the notes; each can be removed).
 
 ## AI
 
 Claude with the streamer's own Anthropic API key (Settings → AI and keys, or `ANTHROPIC_API_KEY`; model `AI_MODEL`,
-default `claude-opus-5-5`, about $0.004 per reply). No daily limit unless one is set (Settings → AI and keys, or
+default `claude-opus-5-5`, about $0.004 per reply; `claude-opus-5-6` and `claude-sonnet-5-6` are in the list too, at
+the same prices as 5.5). A refused or cut-off answer is counted with what it cost. No daily limit unless one is set (Settings → AI and keys, or
 `AI_DAILY_BUDGET_USD`). The character prompt is cached for an hour. When Claude is out of credits, fails or declines, the free
 Gemini backup answers if `GEMINI_API_KEY` is set; otherwise viewers get no AI reply and the streamer gets a short
 notice. `npm run try-character [model]` sends six sample chat situations to the real model and prints the replies
@@ -355,7 +366,10 @@ Screens:
   daily limit, Gemini backup) and keys (each with where to get it and the steps), moderation (links, spam, flood, punishment steps, slurs), repeat questions
   (counts, similarity, steps), OBS (connection, open with the panel, password), and System (version, accounts with
   log in again and sign out, last Kick event, data folder, the channels on this PC, updates, Restart, the bot log).
-  Each part saves with its own Save button.
+  Each part saves with its own Save button and sends only what was changed, so a setting changed elsewhere meanwhile
+  stays. Leaving a screen with unsaved changes asks first. The time zone is picked from a list, searched by typing a
+  city. A screen that breaks says so and offers Try again and Open Settings; the menu and the other screens keep working.
+- **Paused alerts** and the pause itself survive a restart (up to 12 hours) and play once, in order.
 
 - **Songs:** now playing (pause, skip, volume), the queue (who asked, length, move up, play now, remove, clear),
   what was played, the player in OBS (open or not, Add to OBS, its address) and adding a song yourself.

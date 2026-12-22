@@ -1,8 +1,10 @@
 import { FIELD_HELP, SECTION_HELP } from "../../help";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { api, type Settings as AllSettings } from "../../api";
 import { Help } from "../../components";
+import { changes } from "../../draft";
 import { useLive } from "../../store";
+import { useEdited } from "../../useDraft";
 import { GUIDE_FOR_KEY } from "../../guideData";
 import { GuideButton } from "../../guides";
 
@@ -73,45 +75,28 @@ export const KEY_HELP: Record<SecretName, { site: string; url: string | null; st
 };
 
 /**
- * One settings group being edited: a copy that saves with one button. `omit` lists fields another control saves on
- * its own (they are never sent from here, so an older copy cannot overwrite them).
+ * One settings group being edited: a copy that saves with one button. Only the fields changed here are sent, so a
+ * setting changed elsewhere meanwhile stays; `omit` lists fields another control saves on its own.
  */
 export function useDraft<G extends Group>(group: G, omit: string[] = []) {
   const { settings, notify } = useLive();
   const saved = settings ? (settings[group] as unknown as Groups[G]) : null;
-  const [draft, setDraft] = useState<Groups[G] | null>(saved);
-  const [dirty, setDirty] = useState(false);
-  useEffect(() => {
-    if (!dirty) setDraft(saved);
-  }, [saved, dirty]);
-  // A refresh or close with unsaved changes asks first instead of silently dropping them.
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
-  const set = (patch: Partial<Groups[G]>) => {
-    setDraft((d) => (d ? { ...d, ...patch } : d));
-    setDirty(true);
-  };
+  const { draft, base, dirty, set: edit, saveDone, undo } = useEdited<Groups[G] | null>(saved);
+  const set = (patch: Partial<Groups[G]>) => edit((d) => (d ? { ...d, ...patch } : d));
   const save = async () => {
+    if (!draft || !base) return;
+    const sent = draft;
     try {
-      const body = Object.fromEntries(Object.entries(draft ?? {}).filter(([k]) => !omit.includes(k)));
+      const body = Object.fromEntries(Object.entries(changes<object>(base, sent)).filter(([k]) => !omit.includes(k)));
       const res = await api<Record<string, Groups[G]>>(`/api/settings/${group}`, { method: "PATCH", body });
-      // Show what the server kept right away (the live update follows).
-      if (res[group]) setDraft(res[group]);
-      setDirty(false);
+      // Show what the server kept right away (the live update follows); anything typed since stays in the form.
+      saveDone(sent, res[group] ?? sent);
       notify("Saved. CamelBot uses it right away.");
     } catch (err) {
       notify((err as Error).message, true);
     }
   };
-  const reset = () => {
-    setDraft(saved);
-    setDirty(false);
-  };
-  return { draft, set, save, reset, dirty };
+  return { draft, set, save, reset: undo, dirty };
 }
 
 export function Section({ id, title, note, children, dirty, onSave, onReset }: { id: string; title: string; note?: string; children: ReactNode; dirty?: boolean; onSave?: () => void; onReset?: () => void }) {

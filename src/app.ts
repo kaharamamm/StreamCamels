@@ -1,5 +1,6 @@
 import { tmpdir } from "node:os";
 import { isSongRequestLink } from "./moderation/filters.js";
+import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { FastifyInstance } from "fastify";
 import { ActivityLog } from "./core/activity.js";
@@ -43,7 +44,8 @@ import { MediaShare } from "./sounds/share.js";
 import { Sounds } from "./sounds/sounds.js";
 import { rewardsPlugin } from "./plugins/rewards.js";
 import { voicePlugin } from "./plugins/voice.js";
-import { KickBanSync, recordKickBan } from "./moderation/kickBans.js";
+import { isPunished, KickBanSync, recordKickBan } from "./moderation/kickBans.js";
+import { setAsideSealed } from "./settings/newKey.js";
 import { copySecrets, SecretStore, SettingsStore } from "./settings/settings.js";
 import { BudgetGuard, costUsd } from "./ai/budget.js";
 import { z } from "zod";
@@ -57,7 +59,7 @@ import { foldTr } from "./core/text.js";
 import { ClaudeProvider } from "./ai/claude.js";
 import { GeminiProvider } from "./ai/gemini.js";
 import { AiRouter } from "./ai/router.js";
-import type { AiProvider } from "./ai/types.js";
+import { spentOf, type AiProvider, type AiUsage } from "./ai/types.js";
 import { ActionExecutor } from "./brain/actions.js";
 import { Brain } from "./brain/brain.js";
 import { MemoryStore } from "./brain/memory.js";
@@ -71,8 +73,8 @@ import { ViewerDirectory } from "./core/viewers.js";
 import { openDatabase, type Database } from "./db/database.js";
 import { kvGet, kvSet } from "./db/kv.js";
 import type { Logger } from "./logger.js";
-import { KickApi } from "./kick/api.js";
-import { ChatSender } from "./kick/chatSender.js";
+import { KickApi, KickApiError } from "./kick/api.js";
+import { ChatSender, NotPostedError } from "./kick/chatSender.js";
 import { EventLink } from "./kick/eventLink.js";
 import { Health } from "./health/health.js";
 import { buildProbes } from "./health/probes.js";
@@ -139,6 +141,8 @@ export interface AppOptions {
   appLink?: AppLink;
   /** A channel just added in the desktop app: the database of the channel it was added from, for this PC's keys. */
   copyKeysFrom?: string;
+  /** The desktop app started with a new key (this names it): what the old one encrypted goes aside (src/settings/newKey.ts). */
+  newKeyAt?: string;
   /**
    * Run by the desktop app: the panel opens only in its window (which sends this token), and sign-in pages in the
    * browser end with "go back to StreamCamels".
@@ -155,6 +159,17 @@ export interface AppOptions {
 }
 
 const PROJECT_ROOT = resolve(import.meta.dirname, "..");
+/** The version of StreamCamels that runs (package.json), or undefined when it cannot be read. */
+function programVersion(): string | undefined {
+  try {
+    return (JSON.parse(readFileSync(join(PROJECT_ROOT, "package.json"), "utf8")) as { version?: string }).version;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The redemptions already announced and done (the newest 500 ids). */
+const REDEMPTIONS_KEY = "redemptions_seen";
 
 /** Wires every part together. index.ts starts it; tests build it with fakes. */
 export class CamelBot {
@@ -288,8 +303,10 @@ export class CamelBot {
     this.fetchImpl = fetchImpl;
     this.now = opts.now ?? Date.now;
     this.log = opts.log;
-    this.db = openDatabase(opts.dbFile ?? join(config.dataDir, "camelbot.db"));
+    this.db = openDatabase(opts.dbFile ?? join(config.dataDir, "camelbot.db"), this.log, programVersion());
     const box = new SecretBox(config.appSecret);
+    const aside = opts.newKeyAt ? setAsideSealed(this.db, box, opts.newKeyAt, this.now()) : 0;
+    if (aside) this.log.warn({ rows: aside }, "Sign-ins and keys from before the new key put aside");
     // First run: the panel's settings start from .env; after that the panel owns them.
     this.settings = new SettingsStore(
       this.db,
@@ -334,7 +351,7 @@ export class CamelBot {
     this.chatLog = new ChatLog(this.db, this.now);
     this.hub = new PanelHub();
     this.overlayHub = new PanelHub();
-    this.alerts = new AlertCenter(this.settings, this.now);
+    this.alerts = new AlertCenter(this.settings, this.now, this.db);
     this.obsEnabled = opts.obs ?? true;
     this.openObsAtStart = opts.openObsAtStart ?? false;
     this.appLink = opts.appLink ?? null;
@@ -417,6 +434,7 @@ export class CamelBot {
       now: this.now,
       ...(opts.rng ? { rng: opts.rng } : {}),
       settings: () => this.settings.get().giveaway,
+      punished: (userId) => isPunished(this.db, userId, this.now()),
     });
     this.giveaways.onChange = () => this.changes.emit("giveaway");
     this.markers = new Markers({
@@ -451,19 +469,29 @@ export class CamelBot {
       activity: this.activity,
       digest: async (task, text, kind) => {
         const ai = digestAi[kind];
-        if (!ai.available()) return null;
-        const res = await ai.generate({
-          purpose: "dota",
-          system: "You condense Dota 2 reference pages into short, exact fact sheets. Never invent anything.",
-          input: `${task}\n\n---\n${text}`,
-          schema: z.object({ facts: z.string() }),
-          effort: "low",
-          maxTokens: 1500,
-          who: "knowledge",
-        });
-        this.budget.record({ provider: "claude", model: res.model, purpose: "dota", usage: res.usage, usd: costUsd(res.model, res.usage, true), who: "knowledge" });
+        // The day's limit counts for these too: over it, the page is kept as it is and condensed another day.
+        if (!ai.available() || !this.budget.allowsPaid()) return null;
+        const count = (model: string, usage: AiUsage) => this.budget.record({ provider: "claude", model, purpose: "dota", usage, usd: costUsd(model, usage, true), who: "knowledge" });
+        const res = await ai
+          .generate({
+            purpose: "dota",
+            system: "You condense Dota 2 reference pages into short, exact fact sheets. Never invent anything.",
+            input: `${task}\n\n---\n${text}`,
+            schema: z.object({ facts: z.string() }),
+            effort: "low",
+            maxTokens: 1500,
+            who: "knowledge",
+          })
+          .catch((err: unknown) => {
+            const spent = spentOf(err);
+            if (spent) count(spent.model, spent.usage);
+            throw err;
+          });
+        count(res.model, res.usage);
         return res.data.facts;
       },
+      // The hero reward can be on Kick once heroes are known.
+      onHeroes: () => this.rewards.scheduleSync(),
     });
     this.steam = new SteamWeb(() => this.secrets.get("steamApiKey"), fetchImpl, this.log);
     this.dota = new DotaService({
@@ -600,6 +628,7 @@ export class CamelBot {
       say: (t) => this.say(t, undefined, { tag: "reward" }),
       answer: (question, who) => this.brain.rewardAnswer(question, who),
       findHero: (text) => this.knowledge.findHero(text),
+      heroesKnown: () => this.knowledge.heroesKnown(),
       songs: this.songs,
       voices: this.voices,
       sounds: this.sounds,
@@ -607,6 +636,7 @@ export class CamelBot {
       // Points for read-aloud only when the alerts page (in OBS) can play it; refused before ElevenLabs is paid.
       speak: (text, username) => (this.sounds.playerConnected() ? this.speakOnStream(text, username) : Promise.reject(new Error("no alerts page"))),
       banned: (text) => this.moderator.hasBannedTerm(text),
+      forStream: (text) => this.moderator.forStream(text),
       effect: (e, who) =>
         this.effects.run(e, who).then(
           () => null,
@@ -628,6 +658,7 @@ export class CamelBot {
       speak: (text, username) =>
         this.sounds.playerConnected() ? this.speakOnStream(text, username) : Promise.reject(new Error("the alerts page is not open in OBS")),
       banned: (text) => this.moderator.hasBannedTerm(text),
+      forStream: (text) => this.moderator.forStream(text),
       voices: this.voices,
       songs: this.songs,
       sounds: this.sounds,
@@ -664,6 +695,7 @@ export class CamelBot {
       now: this.now,
     });
     this.executor = new ActionExecutor({
+      botName: () => this.settings.get().bot.name,
       api: this.api,
       viewers,
       memory: this.memory,
@@ -778,7 +810,7 @@ export class CamelBot {
       speak: (text) => this.discordSpeech(text),
       kick: () => ({ name: this.channelSlug(), link: `https://kick.com/${this.channelSlug()}`, title: this.live.title, category: this.live.category, live: this.live.isLive }),
       kingMemoryId: () => this.homeBroadcasterId() ?? 0,
-      nameKeys: () => this.brain.nameKeys(),
+      isNamed: (text) => this.brain.isNamed(text),
       changed: () => this.changes.emit("discord"),
     });
     let discordKey = "";
@@ -801,9 +833,9 @@ export class CamelBot {
       timersPlugin(this.timers, {
         live: this.live,
         recent: this.recent,
-        say: (t) => {
+        say: async (t) => {
+          await this.say(t, undefined, { tag: "timed message" });
           this.activity.add("timer", `"${t.slice(0, 120)}" sent`);
-          return this.say(t, undefined, { tag: "timed message" });
         },
         log: this.log,
         now: this.now,
@@ -966,6 +998,7 @@ export class CamelBot {
       completeLogin: (code, state) => this.completeLogin(code, state),
       ...(opts.onRestart ? { restart: opts.onRestart } : {}),
       hasPanel: Boolean(panelDir),
+      redirectUri: config.kick.redirectUri,
       inApp: Boolean(opts.appToken),
     });
     this.health = this.buildHealth(config, opts, tailscale, ownsAddress);
@@ -1299,17 +1332,18 @@ export class CamelBot {
         break;
       }
       case "channel.reward.redemption.updated": {
-        // Every redemption and status change goes into the list on the Channel points screen.
-        this.rewards.record(p);
         // Kick sends this when a reward is redeemed and again when it is accepted or rejected: alert once.
         const id = String(p.id ?? "");
-        if (!id || !this.alerts.firstRedemption(id) || p.status === "rejected") break;
+        const first = id !== "" && this.firstRedemption(id);
+        // Every redemption and status change goes into the list on the Channel points screen.
+        this.rewards.record(p);
+        if (!first || p.status === "rejected") break;
         const who = name(p.redeemer);
         const reward = (p.reward ?? {}) as { title?: string; cost?: number };
         const input = typeof p.user_input === "string" ? p.user_input.trim() : "";
         insert("reward", who, typeof reward.cost === "number" ? reward.cost : null);
         this.activity.add("kick", `${who ?? "Someone"} redeemed "${reward.title ?? "a reward"}"${input ? `: ${input}` : ""}`);
-        this.alerts.push({ type: "reward", who: who ?? "Someone", amount: typeof reward.cost === "number" ? reward.cost : null, message: input || null, title: reward.title ?? null });
+        this.alerts.push({ type: "reward", who: who ?? "Someone", amount: typeof reward.cost === "number" ? reward.cost : null, message: input ? this.moderator.forStream(input) : null, title: reward.title ?? null });
         // CamelBot's own rewards (ask, hero vote, song, text to speech) are handled here.
         void this.rewards.redeemed(p).catch((err: Error) => this.log.warn({ err: err.message }, "reward redemption failed"));
         break;
@@ -1556,6 +1590,12 @@ export class CamelBot {
       const outcome = await this.commands.dispatch(msg, role, {
         reply: (text) => this.say(text, msg.message_id, { replyTo: msg.sender.username, tag: "command" }),
         say: (text) => this.say(text, undefined, { tag: "command" }),
+        failed: async (command, err) => {
+          // The line itself did not reach chat: say() noted that already, and another line would not either.
+          if (err instanceof NotPostedError || (err instanceof KickApiError && err.path === "/chat")) return;
+          this.activity.add("error", `!${command} from ${msg.sender.username} failed: ${err.message.slice(0, 160)}`);
+          await this.say(t("command.failed"), msg.message_id, { replyTo: msg.sender.username, tag: "command", warn: true }).catch(() => undefined);
+        },
       });
       if (outcome !== "not-command") {
         this.log.debug({ user: msg.sender.username, role, outcome }, "command");
@@ -1680,7 +1720,6 @@ export class CamelBot {
     this.changes.emit("voice");
   }
 
-  /** Stops what CamelBot is saying on stream and goes on with the next message (the King's "!stop tts"). */
   /**
    * CamelBot saying a line in Discord voice, as 24 kHz PCM: the free voice on this PC (owner, 20 Dec 2026: talk must
    * not cost ElevenLabs credits), or its ElevenLabs voice when Settings → Voice says so (the free voice takes over past
@@ -1702,6 +1741,7 @@ export class CamelBot {
     return this.freeVoice.pcm(text, spokenLanguage(text), v.free);
   }
 
+  /** Stops what CamelBot is saying on stream and goes on with the next message (the King's "!stop tts"). */
   skipSpeech(): void {
     this.overlayHub.send("tts-skip", {});
     this.activity.add("kick", "Read-aloud skipped");
@@ -1810,6 +1850,19 @@ export class CamelBot {
       }
     }
     return n;
+  }
+
+  /**
+   * Whether this redemption is new. Kept over a restart: Kick tells again when an old one is accepted or rejected, which
+   * must not play its alert or do its reward a second time.
+   */
+  private firstRedemption(id: string): boolean {
+    const saved = kvGet(this.db, REDEMPTIONS_KEY);
+    // The first start with this list: the redemptions already on the Channel points screen are old ones.
+    const seen = saved ? (JSON.parse(saved) as string[]) : (this.db.prepare("SELECT id FROM redemptions ORDER BY at DESC LIMIT 500").all() as Array<{ id: string }>).map((r) => r.id).reverse();
+    if (seen.includes(id)) return false;
+    kvSet(this.db, REDEMPTIONS_KEY, JSON.stringify([...seen, id].slice(-500)), this.now());
+    return true;
   }
 
   /** Records the viewer; returns true if this is their first message ever in the channel. */
@@ -1955,12 +2008,12 @@ export class CamelBot {
     this.goal.stop();
     this.scenes.stop();
     this.sceneSwitch.stop();
-    // Before OBS is let go: a running effect puts back what it changed (a scene, a filter, a zoom).
-    await this.effects.stop();
+    // Before OBS is let go: a running effect puts back what it changed (a scene, a filter, a zoom), and a lowered
+    // stream gets its own bitrate back.
+    await Promise.all([this.effects.stop(), this.liveBitrate.stop()]);
     for (const plugin of this.commands.plugins) plugin.stop?.();
     this.channelInfo.stop();
     await this.site.close();
-    this.liveBitrate.stop();
     await this.obs.stop();
     this.hub.close();
     this.changes.stop();

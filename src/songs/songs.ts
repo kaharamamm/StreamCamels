@@ -5,7 +5,7 @@ import type { Database } from "../db/database.js";
 import type { Logger } from "../logger.js";
 import type { SettingsStore } from "../settings/settings.js";
 import type { BackgroundPick } from "./playlists.js";
-import { videoIdFrom, type VideoInfo, type YouTube } from "./youtube.js";
+import { otherLink, videoIdFrom, type VideoInfo, type YouTube } from "./youtube.js";
 
 /**
  * Song requests: the queue (kept in the database, so a restart keeps it), the checks every request passes, and the
@@ -33,7 +33,7 @@ export interface Song {
   endedAt: number | null;
 }
 
-export type RequestFail = "off" | "role" | "offline" | "empty" | "full" | "perUser" | "notFound" | "unplayable" | "embed" | "live" | "long" | "age" | "unsafe" | "dupe" | "error";
+export type RequestFail = "off" | "role" | "offline" | "empty" | "link" | "full" | "perUser" | "notFound" | "unplayable" | "embed" | "live" | "long" | "age" | "unsafe" | "dupe" | "error";
 export type RequestResult = { ok: true; song: Song; position: number; waitSeconds: number } | { ok: false; code: RequestFail; reason?: string };
 
 /** What the player page in OBS should be doing. */
@@ -51,6 +51,12 @@ export interface PlayerState {
 const BLOCKED = /\b(earrape|ear rape|nsfw|porn|onlyfans|xxx|loud warning|10 hours?|10 saat|scream(ing)? compilation|bass ?boosted extreme)\b/i;
 /** The player is "in OBS" while it reported within this time. */
 const PLAYER_ALIVE_MS = 20_000;
+/** A song that stands still this long is given up (long enough for an advert or a slow load before it starts). */
+const STILL_MS = 40_000;
+/** After two songs in a row never started it is the connection, not the songs: the queue is not used up on it. */
+const STILL_OFFLINE_MS = 5 * 60_000;
+/** The player reports every 4 seconds; after a longer silence (the page was closed) the count starts again. */
+const REPORT_GAP_MS = 15_000;
 
 interface Row {
   id: number;
@@ -106,6 +112,10 @@ export class SongQueue {
   private pausedForScene = false;
   private positionSec = 0;
   private playerSeenAt = 0;
+  /** Where the playing song stands, and since when. */
+  private still: { id: number; at: number; since: number } | undefined;
+  /** Songs in a row that never started. */
+  private neverStarted = 0;
   /** Notices the player page closing (it stops reporting), so the panel does not keep saying it is open. */
   private readonly watch: NodeJS.Timeout;
   private wasConnected = false;
@@ -210,6 +220,8 @@ export class SongQueue {
     }
     const query = r.query.replace(/\s+/g, " ").trim();
     if (query.length < 2) return { ok: false, code: "empty" };
+    // A search for the text of a playlist or Spotify link would queue some other song.
+    if (otherLink(query)) return { ok: false, code: "link" };
     // The limits and the double check run again after the lookups below: two quick requests both wait on YouTube.
     const limits = (): RequestResult | null => {
       const q = this.queue();
@@ -310,8 +322,8 @@ export class SongQueue {
   private readonly accepted = new Set<number>();
 
   /**
-   * The channel points are taken once the song really plays (the player's first progress), not when it is picked: a
-   * song YouTube refuses gets its points back, and Kick cannot give back points it already took. A song skipped
+   * The channel points are taken once the song really plays (the player reports it past 0:00), not when it is picked:
+   * a song YouTube refuses gets its points back, and Kick cannot give back points it already took. A song skipped
    * before the player reported counts as played.
    */
   private accept(song: Song): void {
@@ -319,6 +331,35 @@ export class SongQueue {
     this.accepted.add(song.id);
     if (this.accepted.size > 200) this.accepted.delete(this.accepted.values().next().value as number);
     this.d.played?.(song.redemptionId);
+  }
+
+  /** The song could not play: the points go back, unless it played before that (they are spent then). */
+  private giveBack(song: Song): void {
+    if (song.redemptionId && !this.accepted.has(song.id)) this.d.refund?.(song.redemptionId);
+  }
+
+  /** True once the player has reported the playing song at the same place for too long (not while it is paused). */
+  private standsStill(song: Song, at: number, sinceLastReport: number): boolean {
+    const now = this.d.now();
+    const s = this.still;
+    if (s?.id === song.id && at > Math.max(0, s.at)) this.neverStarted = 0;
+    if (s?.id !== song.id || s.at !== at || this.paused || this.holds.size || sinceLastReport > REPORT_GAP_MS) {
+      this.still = { id: song.id, at, since: now };
+      return false;
+    }
+    return now - s.since >= (this.neverStarted >= 2 ? STILL_OFFLINE_MS : STILL_MS);
+  }
+
+  /** Gives up a song that stands still, so one broken video never stops the music. */
+  private giveUp(song: Song): void {
+    const started = this.positionSec > 0;
+    if (!started) this.neverStarted++;
+    this.finish(song.id, started ? "skipped" : "failed");
+    this.d.activity.add("error", `${started ? "Song stopped moving, skipped" : "Song did not start, skipped"}: ${song.title}`);
+    if (!started) this.giveBack(song);
+    this.positionSec = 0;
+    this.advance();
+    this.changed();
   }
 
   /** A song is done. A background song leaves no trace (Played lists requests only). */
@@ -453,7 +494,10 @@ export class SongQueue {
     if (!this.queue().some((s) => s.id === id)) return false;
     this.move(id, 0);
     const c = this.current();
-    if (c) this.finish(c.id, "skipped");
+    if (c) {
+      this.accept(c);
+      this.finish(c.id, "skipped");
+    }
     this.positionSec = 0;
     this.paused = false;
     this.advance();
@@ -475,6 +519,7 @@ export class SongQueue {
   /** What the player page in OBS reports. */
   playerEvent(e: { event: "ready" | "progress" | "ended" | "error"; songId?: number | null; at?: number; code?: number }): void {
     const wasConnected = this.playerConnected();
+    const sinceLastReport = this.d.now() - this.playerSeenAt;
     this.playerSeenAt = this.d.now();
     const c = this.current();
     const mine = c && e.songId === c.id;
@@ -483,15 +528,19 @@ export class SongQueue {
         // The idle player says "ready" every few seconds: only news reaches the panel and the player.
         if (!c) this.advance();
         if (!wasConnected || this.current()?.id !== c?.id) this.changed();
+        // The player has nothing loaded while a song should play (its "ended" got lost, say).
+        if (c && this.standsStill(c, -1, sinceLastReport)) this.giveUp(c);
         return;
       }
       case "progress":
         if (mine && typeof e.at === "number") this.positionSec = e.at;
-        if (mine) this.accept(c);
+        // Still at 0:00 it is only loading, and YouTube may refuse it yet.
+        if (mine && this.positionSec > 0) this.accept(c);
         if (!wasConnected) {
           if (!c) this.advance();
           this.changed();
         }
+        if (mine && this.standsStill(c, this.positionSec, sinceLastReport)) this.giveUp(c);
         return;
       case "ended":
         if (!mine) return;
@@ -507,7 +556,7 @@ export class SongQueue {
         this.finish(c.id, "failed");
         if (c.source === "playlist") this.background?.failedVideo(c.videoId);
         this.d.activity.add("error", `Song could not play (YouTube error ${e.code ?? "?"}): ${c.title}${c.source === "playlist" ? " (playlist, skipped from now on)" : ""}`);
-        if (c.redemptionId) this.d.refund?.(c.redemptionId);
+        this.giveBack(c);
         this.positionSec = 0;
         this.advance();
         this.changed();

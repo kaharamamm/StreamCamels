@@ -13,13 +13,20 @@ export interface CompiledTerm {
 
 const LEET: Record<string, string> = { "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", $: "s", "!": "i" };
 
-/** Lower-case, Turkish-folded, leetspeak undone, only [a-z0-9] words separated by single spaces. */
+/** Lower-case, Turkish-folded, accents off, leetspeak undone, only letters and digits (of any script) in words separated by single spaces. */
 export function normalizeForMatch(text: string): string {
   return foldTr(text)
-    .replace(/[013457@$!]/g, (c) => LEET[c] ?? c)
-    .replace(/[^a-z0-9]+/g, " ")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]+/g, "")
+    .normalize("NFC")
+    // "!" is an i inside a word ("n!ce"), and a mark at its end ("kys!").
+    .replace(/[013457@$]|!(?=[\p{L}\p{N}])/gu, (c) => LEET[c] ?? c)
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
     .trim();
 }
+
+/** Scripts written without spaces between words: a term is found anywhere in the text, not only as a whole word. */
+const NO_SPACES = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
 
 function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -36,8 +43,8 @@ export function compileTerm(term: string, kind: TermKind): CompiledTerm | undefi
   return {
     term: words.join(" "),
     kind,
-    re: new RegExp(`(?:^| )${body}(?= |$)`),
-    squashed: single ? new RegExp(body) : undefined,
+    re: new RegExp(NO_SPACES.test(body) ? body : `(?:^| )${body}(?= |$)`, "u"),
+    squashed: single ? new RegExp(body, "u") : undefined,
   };
 }
 
@@ -59,6 +66,11 @@ export function isSongRequestLink(text: string): boolean {
   if (!/^\s*!(sr|şarkı|sarki|song|songrequest|istek)(?=\s|$)/i.test(text)) return false;
   const rest = text.replace(/(?:https?:\/\/)?(?:www\.|m\.|music\.)?(?:youtube\.com|youtu\.be)\/\S*/gi, " ");
   return !containsLink(rest);
+}
+
+/** The text with its links taken out. */
+export function withoutLinks(text: string): string {
+  return text.replace(new RegExp(LINK_RE.source, "giu"), " ").replace(/\s{2,}/g, " ").trim();
 }
 
 export function containsLink(text: string): boolean {

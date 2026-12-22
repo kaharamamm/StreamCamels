@@ -52,7 +52,7 @@ export interface DotaSettingsView {
   saved: (SettingsAccount & { at: number; files: number }) | null;
   /** The current account already has the saved settings. */
   applied: boolean;
-  /** When the current account has its settings from before the last Apply kept (Undo). */
+  /** When the current account's own settings were kept, before the first Apply since the last Undo (Undo). */
   undoAt: number | null;
   dotaRunning: boolean;
 }
@@ -64,7 +64,7 @@ interface Saved extends SettingsAccount {
 
 interface Backup {
   at: number;
-  /** Files that were there before Apply (kept in the backup folder). */
+  /** The account's own files, there before Apply (kept in the backup folder). */
   existed: string[];
   /** Files Apply created; Undo removes them. */
   created: string[];
@@ -268,11 +268,17 @@ export class DotaSettingsCopy {
       if (!existsSync(join(base, SYNCED))) throw new Error(`Open Dota once on ${acc.name} and close it, then press Apply.`);
       if (this.same(saved, base)) return `${acc.name} already has these settings.`;
 
-      // Keep what the account has now: a later Undo puts it back and removes the files Apply added.
+      // Keep the account's own files: a later Undo puts them back and removes the files Apply added. After an earlier
+      // Apply they are kept already, and what the account has now is not its own.
       const bak = this.backupDir(acc.accountId);
-      rmSync(bak, { recursive: true, force: true });
-      const backup: Backup = { at: this.now(), existed: [], created: [] };
-      for (const t of this.targets(saved)) {
+      const kept = this.backup(acc.accountId);
+      if (!kept) rmSync(bak, { recursive: true, force: true });
+      const backup: Backup = kept ?? { at: this.now(), existed: [], created: [] };
+      const known = new Set([...backup.existed, ...backup.created]);
+      const targets = this.targets(saved);
+      // What is there right now, for an Apply that fails half way.
+      const before = targets.map((t) => [t, existsSync(join(base, t)) ? readFileSync(join(base, t)) : null] as const);
+      for (const t of targets.filter((x) => !known.has(x))) {
         if (existsSync(join(base, t))) {
           mkdirSync(dirname(join(bak, t)), { recursive: true });
           copyFileSync(join(base, t), join(bak, t));
@@ -293,7 +299,11 @@ export class DotaSettingsCopy {
         }
       } catch (err) {
         try {
-          this.restore(base, acc.accountId, backup);
+          for (const [t, data] of before) {
+            if (data) writeFileSync(join(base, t), data);
+            else rmSync(join(base, t), { force: true });
+          }
+          if (!kept) this.forget(acc.accountId);
         } catch (undoErr) {
           this.d.log.warn({ err: undoErr }, "could not put the Dota files back after a failed Apply");
           throw new Error(`Could not write ${acc.name}'s Dota files (${(err as Error).message}). Press Undo to put back what was there.`);
@@ -305,7 +315,7 @@ export class DotaSettingsCopy {
     });
   }
 
-  /** Puts back what the signed-in account had before the last Apply. */
+  /** Puts back the signed-in account's own settings, from before the first Apply. */
   undo(): Promise<string> {
     return this.guard((root, acc) => {
       const backup = this.backup(acc.accountId);
@@ -318,8 +328,17 @@ export class DotaSettingsCopy {
 
   private restore(base: string, accountId: string, backup: Backup): void {
     const bak = this.backupDir(accountId);
-    for (const t of backup.existed) copyFileSync(join(bak, t), join(base, t));
+    for (const t of backup.existed) {
+      mkdirSync(dirname(join(base, t)), { recursive: true });
+      copyFileSync(join(bak, t), join(base, t));
+    }
     for (const t of backup.created) rmSync(join(base, t), { force: true });
+    this.forget(accountId);
+  }
+
+  /** The kept files are not needed any more. */
+  private forget(accountId: string): void {
+    const bak = this.backupDir(accountId);
     rmSync(bak, { recursive: true, force: true });
     rmSync(`${bak}.json`, { force: true });
   }

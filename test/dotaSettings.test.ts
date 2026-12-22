@@ -132,6 +132,45 @@ describe("Dota settings copy", () => {
     expect(activity.list({ limit: 10 }).map((e) => e.text)).toContain("Applied the Dota settings of MAIN to SMURF");
   });
 
+  it("Undo puts back the account's own files after several Applies, with a new saved set in between", async () => {
+    const all = ["local/cfg/user_convars_0_slot0.vcfg", "local/cfg/user_convars_0_slot0.vcfg_lastclouded", "remote/user_convars.vcfg", "remote/cfg/dotakeys_personal.lst", "remote/cfg/herobuilds.cfg", "local/cfg/user_keys_0_slot2.vcfg"];
+    put(SMURF, "local/cfg/user_keys_0_slot2.vcfg", "smurf slot 2");
+    const own = all.map((f) => read(SMURF, f).toString("latin1"));
+    await copy.save();
+    active = SMURF;
+    await copy.apply();
+    // Dota wrote a file when it closed, so the settings are no longer the same and Apply runs again.
+    put(SMURF, "remote/cfg/dotakeys_personal.lst", "changed by Dota");
+    await copy.apply();
+    // A new set from MAIN, with a file the first one did not have.
+    active = MAIN;
+    put(MAIN, "local/cfg/user_keys_0_slot2.vcfg", "main slot 2");
+    put(MAIN, "local/cfg/user_convars_0_slot0.vcfg", convars("main new"));
+    await copy.save();
+    active = SMURF;
+    await copy.apply();
+    expect(read(SMURF, "local/cfg/user_keys_0_slot2.vcfg").toString()).toBe("main slot 2");
+
+    await copy.undo();
+    expect(all.map((f) => read(SMURF, f).toString("latin1"))).toEqual(own);
+    expect(has(SMURF, "remote/cfg/hero_grid_config.json")).toBe(false);
+    expect(has(SMURF, "remote/guides/axe_1565533766.build")).toBe(false);
+    expect((await copy.view()).undoAt).toBeNull();
+  });
+
+  it("a second Apply that fails changes nothing and keeps Undo", async () => {
+    await copy.save();
+    active = SMURF;
+    await copy.apply();
+    put(SMURF, "remote/cfg/dotakeys_personal.lst", "changed by Dota");
+    // One saved file is gone, so the writing stops half way.
+    rmSync(join(dir, "saved", "remote/guides/axe_1565533766.build"));
+    await expect(copy.apply()).rejects.toThrow("Nothing was changed");
+    expect(read(SMURF, "remote/cfg/dotakeys_personal.lst").toString()).toBe("changed by Dota");
+    await copy.undo();
+    expect(read(SMURF, "remote/cfg/dotakeys_personal.lst").toString()).toContain('"smurf"');
+  });
+
   it("Undo puts back the account's own files and removes the ones Apply added", async () => {
     await copy.save();
     active = SMURF;

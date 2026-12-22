@@ -122,20 +122,27 @@ export class LaunchOption {
         if (!closed) throw new Error("Steam did not close. Close it yourself (Steam → Exit), then press again.");
       }
       const changed: string[] = [];
-      for (const a of this.accounts(root)) {
-        if (a.set === true || (a.set === null && !a.mostRecent)) continue;
-        const file = localConfig(root, a.accountId);
-        const text = readFileSync(file, "utf8");
-        const next = withLaunchOption(text, DOTA_APP, GSI_OPTION);
-        if (next === null) continue;
-        copyFileSync(file, `${file}.camelbot.bak`);
-        writeFileSync(file, next, "utf8");
-        changed.push(a.name);
+      let failed: Error | undefined;
+      try {
+        for (const a of this.accounts(root)) {
+          if (a.set === true || (a.set === null && !a.mostRecent)) continue;
+          const file = localConfig(root, a.accountId);
+          const text = readFileSync(file, "utf8");
+          const next = withLaunchOption(text, DOTA_APP, GSI_OPTION);
+          if (next === null) continue;
+          copyFileSync(file, `${file}.camelbot.bak`);
+          writeFileSync(file, next, "utf8");
+          changed.push(a.name);
+        }
+      } catch (err) {
+        // Steam was closed for this, so it opens again either way.
+        failed = err as Error;
       }
       if (wasRunning) {
         const err = await (this.d.start ?? startProgram)(steam.file, steam.args, root);
         if (err) this.d.log.warn({ err }, "could not reopen Steam");
       }
+      if (failed) throw new Error(`Could not change Steam's settings file (${failed.message}).`);
       if (!changed.length) return "Every Steam account here already starts Dota with -gamestateintegration.";
       this.d.activity.add("order", `Added ${GSI_OPTION} to Dota's launch options (${changed.join(", ")})`);
       return `Added for ${changed.join(", ")}.${wasRunning ? " Steam is opening again." : ""}`;

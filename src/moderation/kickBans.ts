@@ -18,12 +18,29 @@ export interface KickBanEntry {
 
 const SAME_ACTION_WINDOW_MS = 60_000;
 
-/** A ban or timeout CamelBot made itself shows up again as Kick's event a moment later: that one is not logged twice. */
-function justLogged(db: Database, userId: number, now: number): boolean {
-  return (
-    db.prepare("SELECT 1 AS x FROM mod_log WHERE user_id = ? AND (action = 'ban' OR action LIKE 'timeout %') AND at >= ?").get(userId, now - SAME_ACTION_WINDOW_MS) !==
-    undefined
-  );
+/**
+ * A ban or timeout CamelBot made itself shows up again as Kick's event a moment later: that one is not logged twice. A
+ * moderator turning CamelBot's timeout into a ban (or changing its length) within that minute is a new action.
+ */
+function justLogged(db: Database, userId: number, action: string, now: number): boolean {
+  const last = db
+    .prepare("SELECT action FROM mod_log WHERE user_id = ? AND (action IN ('ban', 'unban') OR action LIKE 'timeout %') AND at >= ? ORDER BY at DESC, id DESC LIMIT 1")
+    .get(userId, now - SAME_ACTION_WINDOW_MS) as { action: string } | undefined;
+  if (!last || last.action === "unban") return false;
+  if (last.action === action) return true;
+  // Kick's times are rounded: a timeout a minute longer or shorter is the same one.
+  const [a, b] = [last.action, action].map((x) => Number(/^timeout (\d+)m$/.exec(x)?.[1] ?? NaN));
+  return Math.abs((a ?? NaN) - (b ?? NaN)) <= 1;
+}
+
+/** Whether someone is banned or in a timeout right now, by the mod log. */
+export function isPunished(db: Database, userId: number, now: number): boolean {
+  const last = db
+    .prepare("SELECT at, action FROM mod_log WHERE user_id = ? AND (action IN ('ban', 'unban') OR action LIKE 'timeout %') ORDER BY at DESC, id DESC LIMIT 1")
+    .get(userId) as { at: number; action: string } | undefined;
+  if (!last || last.action === "unban") return false;
+  const minutes = Number(/^timeout (\d+)m$/.exec(last.action)?.[1] ?? NaN);
+  return last.action === "ban" || last.at + minutes * 60_000 > now;
 }
 
 /** "you" when the King did it, otherwise the moderator's name. */
@@ -47,10 +64,10 @@ export function recordKickBan(
   const username = p.banned_user?.username ?? "?";
   if (typeof userId !== "number") return null;
   const now = d.now();
-  if (justLogged(d.db, userId, now)) return null;
   const start = Date.parse(p.metadata?.created_at ?? "") || now;
   const end = p.metadata?.expires_at ? Date.parse(p.metadata.expires_at) : NaN;
   const action = Number.isFinite(end) ? `timeout ${Math.max(1, Math.round((end - start) / 60_000))}m` : "ban";
+  if (justLogged(d.db, userId, action, now)) return null;
   const by = whoDid(p.moderator, d.homeId());
   d.db
     .prepare("INSERT INTO mod_log (at, user_id, username, action, reason, detail, by) VALUES (?, ?, ?, ?, 'kick.com', ?, ?)")

@@ -47,6 +47,24 @@ export interface AiResult<T> extends ProviderResult<T> {
   usd: number;
 }
 
+/** What a failed answer used anyway: a refused, cut-off or unreadable answer is still billed. */
+export interface Spent {
+  model: string;
+  usage: AiUsage;
+}
+
+const spentBy = new WeakMap<Error, Spent>();
+
+/** Notes on an error what its call cost, so the router can count it. */
+export function withSpent(err: Error, spent: Spent): Error {
+  spentBy.set(err, spent);
+  return err;
+}
+
+export function spentOf(err: unknown): Spent | undefined {
+  return err instanceof Error ? spentBy.get(err) : undefined;
+}
+
 /** The model declined (safety classifier). The router tries the next provider. */
 export class AiRefusalError extends Error {}
 

@@ -1,6 +1,6 @@
 import type { Logger } from "../logger.js";
 import { type BudgetGuard, costUsd } from "./budget.js";
-import { NoAiAvailableError, type AiProvider, type AiRequest, type AiResult } from "./types.js";
+import { NoAiAvailableError, spentOf, type AiProvider, type AiRequest, type AiResult } from "./types.js";
 export type { AiResult };
 
 /**
@@ -34,8 +34,8 @@ export class AiRouter {
   async generate<T>(req: AiRequest<T>): Promise<AiResult<T>> {
     const attempts: string[] = [];
     for (const provider of this.plan()) {
+      const started = Date.now();
       try {
-        const started = Date.now();
         const res = await provider.generate(req);
         const ms = Date.now() - started;
         const usd = costUsd(res.model, res.usage, provider.paid);
@@ -45,6 +45,9 @@ export class AiRouter {
       } catch (err) {
         const reason = (err as Error).message;
         attempts.push(`${provider.name}: ${reason}`);
+        // An answer that could not be used still costs money: it counts for the daily limit and the usage screen.
+        const spent = spentOf(err);
+        if (spent) this.budget.record({ provider: provider.name, model: spent.model, purpose: req.purpose, usage: spent.usage, usd: costUsd(spent.model, spent.usage, provider.paid), who: req.who, ms: Date.now() - started });
         this.log.warn({ provider: provider.name, purpose: req.purpose, reason }, "AI provider failed, trying the next one");
       }
     }

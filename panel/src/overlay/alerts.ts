@@ -571,10 +571,13 @@ function playLink(s: Extract<SoundCue, { kind: "link" }>): void {
         playerVars: { autoplay: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, modestbranding: 1, playsinline: 1, rel: 0, start: Math.floor(s.start), end: Math.ceil(s.end) },
         events: {
           onReady: () => {
+            // Stopped while it loaded: it must not start now.
+            if (over) return;
             player?.setVolume(Math.round(Math.min(1, Math.max(0, s.volume)) * 100));
             player?.playVideo();
           },
           onStateChange: (e) => {
+            if (over) return;
             if (e.data === YT_PLAYING && !started) {
               started = true;
               try {

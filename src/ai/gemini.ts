@@ -8,6 +8,9 @@ interface GeminiResponse {
   modelVersion?: string;
 }
 
+/** Gemini counts its thinking in the answer's limit: this much more, so that a long thought does not cut the answer off. */
+const THINKING_ROOM = 4000;
+
 /** Free-tier Google Gemini, used when Claude is unavailable, out of budget, or declines. */
 export class GeminiProvider implements AiProvider {
   readonly name = "gemini" as const;
@@ -49,7 +52,7 @@ export class GeminiProvider implements AiProvider {
           parts: [{ text: `${req.input}\n\nReturn only one JSON object that matches this JSON schema exactly:\n${schema}` }],
         },
       ],
-      generationConfig: { responseMimeType: "application/json", maxOutputTokens: req.maxTokens ?? 2000 },
+      generationConfig: { responseMimeType: "application/json", maxOutputTokens: (req.maxTokens ?? 2000) + THINKING_ROOM },
     };
     const res = await this.fetchImpl(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.model)}:generateContent`,

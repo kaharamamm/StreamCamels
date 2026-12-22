@@ -87,6 +87,8 @@ export type DispatchOutcome = "not-command" | "unknown" | "forbidden" | "cooldow
 export interface ChatIO {
   reply(text: string): Promise<void>;
   say(text: string): Promise<void>;
+  /** A command stopped with an error: whoever used it and the streamer should hear, instead of silence. */
+  failed?(command: string, err: Error): Promise<void>;
 }
 
 /** What the patron changed about a built-in command in the panel. */
@@ -180,6 +182,7 @@ export class CommandRegistry {
         return handled ? "ran" : "unknown";
       } catch (err) {
         this.log.error({ err, command: parsed.key }, "custom command failed");
+        await io.failed?.(parsed.key, err as Error);
         return "failed";
       }
     }
@@ -201,6 +204,7 @@ export class CommandRegistry {
       return "ran";
     } catch (err) {
       this.log.error({ err, command: cmd.name }, "command failed");
+      await io.failed?.(displayName(cmd), err as Error);
       return "failed";
     }
   }

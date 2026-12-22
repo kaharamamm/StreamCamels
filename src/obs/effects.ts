@@ -47,10 +47,14 @@ export class StreamEffects {
   private stopping = false;
   private readonly wakers = new Set<() => void>();
   /** Undos that failed because OBS was away for a moment: put back as soon as it is connected again. */
-  private leftover: Array<{ undo: () => Promise<void>; tries: number }> = [];
+  private leftover: Array<{ undo: () => Promise<void>; tries: number; home: string | null }> = [];
   private unwatch: (() => void) | undefined;
   private retrying = false;
   private wasConnected = true;
+  /** The scene collection OBS was in at the last look. */
+  private wasIn: string | null = null;
+  /** A viewer's scene on air for a moment; `kept` once the streamer ordered that scene himself, so it stays. */
+  private visit: { scene: string; before: string | null; kept: boolean } | undefined;
   /** An undo waits for OBS to report its scene after connecting. */
   private retryWhenScene = false;
 
@@ -108,7 +112,15 @@ export class StreamEffects {
       return;
     }
     const current = this.d.obs.snapshot().scene;
-    if (current === scene) return;
+    if (current === scene) {
+      // On air for a viewer's reward only: his order keeps it there.
+      if (this.visit?.scene === scene && !this.visit.kept) {
+        this.visit.kept = true;
+        this.previous = this.visit.before;
+        this.d.note(`"${scene}" stays on air on your order`);
+      }
+      return;
+    }
     await this.d.obs.setScene(scene, true);
     this.previous = current;
     this.d.note(`Switched to scene "${scene}" on your order`);
@@ -168,21 +180,46 @@ export class StreamEffects {
     return this.queue;
   }
 
-  /** Puts back what an effect changed; when OBS cannot be reached, keeps the undo for when it is connected again. */
-  private async putBack(undo: () => Promise<void>): Promise<void> {
+  /** A viewer's scene is over. */
+  private leave(visit: object): void {
+    if (this.visit === visit) this.visit = undefined;
+  }
+
+  /** The scene collection OBS is in, when known. */
+  private collection(): string | null {
+    return this.d.obs.snapshot().collections?.current ?? null;
+  }
+
+  /** OBS is in another scene collection than the effect ran in (or has not said which yet, just connected). */
+  private away(home: string | null): boolean {
+    return home !== null && this.collection() !== home;
+  }
+
+  /**
+   * Puts back what an effect changed. When OBS cannot be reached, or is in another scene collection than `home`,
+   * keeps the undo for when it is connected or in that collection again.
+   */
+  private async putBack(home: string | null, undo: () => Promise<void>): Promise<void> {
     try {
       if (!this.d.obs.snapshot().connected) throw new Error("OBS is not connected");
+      if (this.away(home)) throw new Error("OBS is in another scene collection");
       await undo();
     } catch (err) {
       this.d.log.warn({ err: (err as Error).message }, "an effect could not be undone yet; trying again when OBS is back");
-      this.leftover.push({ undo, tries: 0 });
+      this.leftover.push({ undo, tries: 0, home });
       if (!this.unwatch) {
         this.wasConnected = this.d.obs.snapshot().connected;
-        // Tried again only when OBS connects again (not on every update while connected).
+        this.wasIn = this.collection();
+        // Tried again only when OBS connects again or changes its scene collection (not on every update).
         this.unwatch = this.d.obs.subscribe?.((s) => {
           const back = s.connected && !this.wasConnected;
           this.wasConnected = s.connected;
-          if (back || (s.connected && s.scene && this.retryWhenScene)) void this.retryLeftover();
+          const now = s.collections?.current ?? null;
+          const switched = s.connected && now !== null && now !== this.wasIn;
+          this.wasIn = now;
+          // After a switch the scenes are read a moment later than the collection's name.
+          if (switched && !back) void this.sleep(1500).then(() => this.retryLeftover());
+          else if (back || (s.connected && s.scene && this.retryWhenScene)) void this.retryLeftover();
         });
       }
     }
@@ -196,6 +233,11 @@ export class StreamEffects {
       this.leftover = [];
       this.retryWhenScene = false;
       for (const u of todo) {
+        // Its scenes are not there now, so this is no try: it waits for its own collection.
+        if (this.away(u.home)) {
+          this.leftover.push(u);
+          continue;
+        }
         await u.undo().catch((err: Error) => {
           // Waiting for OBS to say its scene: tried again when it does. Else a few tries (the source may be gone).
           if (/scene yet/.test(err.message)) this.retryWhenScene = true;
@@ -218,22 +260,28 @@ export class StreamEffects {
     if (!this.d.obs.snapshot().connected) throw new Error("OBS is not connected");
     const ms = Math.min(60, Math.max(1, Number.isFinite(e.seconds) ? e.seconds : 5)) * 1000;
     const obs = this.d.obs;
+    const home = this.collection();
     switch (e.kind) {
       case "scene": {
         const before = obs.snapshot().scene;
         if (before === e.target) throw new Error(`"${e.target}" is already on air`);
         await obs.setScene(e.target, true);
+        // Until OBS went back, an order for this scene keeps it.
+        const visit = { scene: e.target, before, kept: false };
+        this.visit = visit;
         this.d.note(`${describeEffect(e)} for ${who}`);
         started();
         await this.sleep(ms);
         // Back only if nobody switched elsewhere meanwhile (also after OBS was away: its scene is known again then).
         if (before) {
-          await this.putBack(async () => {
+          await this.putBack(home, async () => {
+            if (visit.kept) return this.leave(visit);
             const now = obs.snapshot().scene;
             if (now === null) throw new Error("OBS has not said its scene yet");
             if (now === e.target) await obs.setScene(before, true);
+            this.leave(visit);
           });
-        }
+        } else this.leave(visit);
         return;
       }
       case "source": {
@@ -250,7 +298,7 @@ export class StreamEffects {
           started();
           await this.sleep(ms);
         } finally {
-          for (const p of hidden) await this.putBack(() => obs.setItemEnabled(p.scene, p.id, false));
+          for (const p of hidden) await this.putBack(home, () => obs.setItemEnabled(p.scene, p.id, false));
         }
         return;
       }
@@ -262,7 +310,7 @@ export class StreamEffects {
           started();
           await this.sleep(ms);
         } finally {
-          await this.putBack(() => obs.setFilterEnabled(e.target, e.filter, false, true));
+          await this.putBack(home, () => obs.setFilterEnabled(e.target, e.filter, false, true));
         }
         return;
       }
@@ -296,7 +344,7 @@ export class StreamEffects {
             }
           }
         } finally {
-          await this.putBack(() => obs.setItemTransform(item.scene, item.id, base));
+          await this.putBack(home, () => obs.setItemTransform(item.scene, item.id, base));
         }
         return;
       }

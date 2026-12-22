@@ -31,6 +31,9 @@ export interface Prediction {
 export class SiteError extends Error {}
 
 const IDLE_MS = 10 * 60_000;
+/** How long kick.com may take to answer one request. */
+const CALL_MS = 20_000;
+const NO_ANSWER = "kick.com did not answer";
 
 export class KickSite {
   private browser: Browser | undefined;
@@ -51,6 +54,8 @@ export class KickSite {
       slug: () => string;
       log: Logger;
       now: () => number;
+      /** Starts the invisible browser (tests pass their own). */
+      launch?: () => Promise<Browser>;
     },
   ) {}
 
@@ -68,15 +73,19 @@ export class KickSite {
     this.opening = (async () => {
       const state = this.d.session.get();
       if (!state) throw new SiteError("CamelBot is not logged in to kick.com yet (Settings → System → Mod tools).");
-      process.env.PLAYWRIGHT_BROWSERS_PATH = this.d.browsersPath;
-      const { chromium } = await import("playwright");
-      this.browser = await chromium.launch({ headless: true, env: outsideEnv() });
+      this.browser = await (this.d.launch ?? (() => this.launch()))();
       this.context = await this.browser.newContext({ storageState: JSON.parse(state) as never, locale: "tr-TR" });
       const page = await this.context.newPage();
-      for (let attempt = 0; attempt < 3; attempt++) {
+      let there = false;
+      for (let attempt = 0; attempt < 3 && !there; attempt++) {
         const res = await page.goto(`https://kick.com/${this.d.slug()}`, { waitUntil: "domcontentloaded", timeout: 45_000 }).catch(() => null);
-        if (res && res.status() < 500) break;
-        await page.waitForTimeout(2000);
+        there = Boolean(res && res.status() < 500);
+        if (!there) await page.waitForTimeout(2000);
+      }
+      // A page that never reached kick.com cannot send anything: it is not kept, so the next order opens a new one.
+      if (!there) {
+        this.lastError = NO_ANSWER;
+        throw new SiteError("kick.com did not answer; try again in a moment.");
       }
       this.page = page;
       return page;
@@ -84,6 +93,7 @@ export class KickSite {
     try {
       return await this.opening;
     } catch (err) {
+      if (!(err instanceof SiteError)) this.lastError = "the hidden kick.com page could not open";
       await this.close();
       throw err;
     } finally {
@@ -91,22 +101,41 @@ export class KickSite {
     }
   }
 
+  private async launch(): Promise<Browser> {
+    process.env.PLAYWRIGHT_BROWSERS_PATH = this.d.browsersPath;
+    const { chromium } = await import("playwright");
+    return chromium.launch({ headless: true, env: outsideEnv() });
+  }
+
   /** One request from inside the logged-in kick.com page (same cookies and headers Kick's own site uses). */
   private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
     const page = await this.open();
-    const cookies = await this.context!.cookies("https://kick.com");
+    // The connection, the page or the browser went: a new page next time, since this one may never work again.
+    const gone = async (err: Error): Promise<never> => {
+      this.d.log.warn({ err: err.message, path }, "kick.com request failed");
+      this.lastError = NO_ANSWER;
+      if (this.page === page) await this.close();
+      // Whether Kick did it is not known, so it is not sent again by itself.
+      throw new SiteError(method === "GET" ? "kick.com did not answer; try again in a moment." : "kick.com did not answer; check whether it worked before trying again.");
+    };
+    const cookies = await this.context!.cookies("https://kick.com").catch(gone);
     const token = cookies.find((c) => c.name === "session_token")?.value;
     const xsrf = cookies.find((c) => c.name === "XSRF-TOKEN")?.value;
-    if (!token) throw new SiteError("CamelBot's kick.com login is missing; log it in again (Settings → System → Mod tools).");
-    const res = await page.evaluate(
-      async ({ method, path, body, token, xsrf }) => {
+    if (!token) {
+      this.lastError = "kick.com login missing";
+      throw new SiteError("CamelBot's kick.com login is missing; log it in again (Settings → System → Mod tools).");
+    }
+    this.touch();
+    const asked = page.evaluate(
+      async ({ method, path, body, token, xsrf, ms }) => {
         const headers: Record<string, string> = { Accept: "application/json", "Content-Type": "application/json", Authorization: `Bearer ${decodeURIComponent(token)}` };
         if (xsrf) headers["X-XSRF-TOKEN"] = decodeURIComponent(xsrf);
-        const r = await fetch(path, { method, headers, credentials: "include", ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+        const r = await fetch(path, { method, headers, credentials: "include", signal: AbortSignal.timeout(ms), ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
         return { status: r.status, text: await r.text() };
       },
-      { method, path, body, token, xsrf },
+      { method, path, body, token, xsrf, ms: CALL_MS },
     );
+    const res = await asked.catch(gone);
     this.touch();
     if (res.status === 401 || res.status === 419) {
       this.lastError = "kick.com login expired";
@@ -184,6 +213,7 @@ export class KickSite {
   async useSession(state: string, username: string): Promise<void> {
     this.d.session.set(state);
     this.user = username;
+    this.lastError = null;
     await this.close();
   }
 
@@ -191,6 +221,7 @@ export class KickSite {
   async logout(): Promise<void> {
     this.d.session.set(null);
     this.user = null;
+    this.lastError = null;
     await this.close();
   }
 

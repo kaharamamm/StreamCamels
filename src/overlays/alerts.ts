@@ -1,3 +1,5 @@
+import type { Database } from "../db/database.js";
+import { kvGet, kvSet } from "../db/kv.js";
 import type { SettingsStore } from "../settings/settings.js";
 import { t } from "../i18n/i18n.js";
 import { money } from "../util/money.js";
@@ -25,21 +27,62 @@ export interface Alert {
 }
 
 const KEEP = 50;
+/** The pause and its waiting alerts, kept across a restart. */
+const HELD_KEY = "alerts.held";
+/**
+ * How old an alert from a pause may be after a restart: a long stream. Yesterday's follows would be noise on today's
+ * stream; they stay in Events, where each can be replayed.
+ */
+export const HELD_MAX_MS = 12 * 3_600_000;
 
 /** On-stream alerts: built from Kick events (and the panel's raid / test buttons), played by the overlay page. */
 export class AlertCenter {
   private readonly recent: Alert[] = [];
   private readonly listeners = new Set<(a: Alert) => void>();
-  private readonly seenRedemptions = new Set<string>();
   private seq = 0;
   /** Alerts held while paused (a shortcut or the panel): they play in order once alerts go on again. */
   private held: Alert[] | null = null;
+  private pausedAt = 0;
   private readonly holdListeners = new Set<(waiting: number | null) => void>();
 
   constructor(
     private readonly settings: SettingsStore,
     private readonly now: () => number = Date.now,
-  ) {}
+    /** Keeps the pause and its waiting alerts over a restart. */
+    private readonly db?: Database,
+  ) {
+    this.restore();
+  }
+
+  /** A pause from before the restart goes on with its alerts, but for the old ones; a pause that is only old is over. */
+  private restore(): void {
+    if (!this.db) return;
+    try {
+      const saved = JSON.parse(kvGet(this.db, HELD_KEY) ?? "null") as { since: number; alerts: Alert[] } | null;
+      if (!saved || !Array.isArray(saved.alerts)) return;
+      const oldest = this.now() - HELD_MAX_MS;
+      const alerts = saved.alerts.filter((a) => a.at > oldest);
+      if (!alerts.length && !(saved.since > oldest)) return this.save();
+      this.held = alerts;
+      this.pausedAt = saved.since;
+      // New alerts count on from these, so replaying one by its id finds the right one.
+      this.seq = alerts.reduce((max, a) => Math.max(max, a.id), 0);
+      this.recent.push(...alerts.slice(-KEEP).reverse());
+      this.save();
+    } catch {
+      // what was kept cannot be read: alerts simply play
+    }
+  }
+
+  /** Writes the pause down as it is now. Alerts go on when it cannot be written; only the next restart would lose it. */
+  private save(): void {
+    if (!this.db) return;
+    try {
+      kvSet(this.db, HELD_KEY, this.held ? JSON.stringify({ since: this.pausedAt, alerts: this.held }) : null, this.now());
+    } catch {
+      // the database is busy or full; the pause is still in memory
+    }
+  }
 
   /** Plays an alert unless that type is switched off. Returns it (or undefined when off). */
   push(a: Omit<Alert, "id" | "at" | "test"> & { test?: boolean }): Alert | undefined {
@@ -49,6 +92,7 @@ export class AlertCenter {
     this.recent.length = Math.min(this.recent.length, KEEP);
     if (this.held && !alert.test) {
       this.held.push(alert);
+      this.save();
       this.heldChanged();
     } else for (const l of this.listeners) l(alert);
     return alert;
@@ -64,6 +108,8 @@ export class AlertCenter {
     if (paused) {
       if (this.held) return;
       this.held = [];
+      this.pausedAt = this.now();
+      this.save();
       this.heldChanged();
       return;
     }
@@ -72,6 +118,8 @@ export class AlertCenter {
     this.held = null;
     this.heldChanged();
     for (const a of waiting) for (const l of this.listeners) l(a);
+    // Written down as over only once they went out.
+    this.save();
   }
 
   /** Hears when alerts are paused or go on again, and how many wait. */
@@ -88,14 +136,6 @@ export class AlertCenter {
   replayLast(): Alert | undefined {
     const last = this.recent.find((a) => !a.test);
     return last ? this.replay(last.id) : undefined;
-  }
-
-  /** Kick sends a redemption event more than once (pending, then accepted); play it once. */
-  firstRedemption(id: string): boolean {
-    if (this.seenRedemptions.has(id)) return false;
-    this.seenRedemptions.add(id);
-    if (this.seenRedemptions.size > 500) this.seenRedemptions.delete(this.seenRedemptions.values().next().value as string);
-    return true;
   }
 
   /** Plays an alert whatever the switches say: a replay the King asked for from Events. */

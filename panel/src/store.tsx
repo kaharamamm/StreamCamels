@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, type ActivityEntry, type ChatEntry, type HealthSummary, type LinkView, type LiveView, type ObsSnapshot, type Settings } from "./api";
 import type { AppInfo } from "../../src/core/appLink";
+import { isZone, pcZone } from "./zones";
 
 /** The desktop app's state (updates, channels); inApp false in a browser or without the app. */
 export type AppState = ({ inApp: true } & AppInfo) | { inApp: false };
@@ -42,6 +43,9 @@ interface LiveData {
 
 export type ChangeTopic = "commands" | "people" | "moderation" | "songs" | "rewards" | "voice" | "donations" | "sounds" | "lines" | "discord" | "events" | "stats" | "giveaway";
 const NO_CHANGES: Record<ChangeTopic, number> = { commands: 0, people: 0, moderation: 0, songs: 0, rewards: 0, voice: 0, donations: 0, sounds: 0, lines: 0, discord: 0, events: 0, stats: 0, giveaway: 0 };
+
+/** Dates are written with this zone on every screen, and one the browser does not know would break each of them. */
+const readable = (s: Settings): Settings => (isZone(s.bot.timezone) ? s : { ...s, bot: { ...s.bot, timezone: pcZone() } });
 
 const Ctx = createContext<LiveData | null>(null);
 
@@ -91,7 +95,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       setLink(h.link ?? null);
       setHealth(h.health ?? null);
       setObs(h.obs);
-      setSettings(h.settings);
+      setSettings(readable(h.settings));
       setSystem(h.system === "linux" ? "linux" : "windows");
       // A hello after the first one is a reconnect (CamelBot restarted): every open screen reloads its lists.
       if (greeted) setChanged((c) => Object.fromEntries(Object.keys(NO_CHANGES).map((k) => [k, (c[k as ChangeTopic] ?? 0) + 1])) as Record<ChangeTopic, number>);
@@ -102,7 +106,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     on<LinkView>("link", setLink);
     on<HealthSummary>("health", setHealth);
     on<ObsSnapshot>("obs", setObs);
-    on<Settings>("settings", setSettings);
+    on<Settings>("settings", (s) => setSettings(readable(s)));
     on<{ change: "add" | "update"; entry: ChatEntry }>("chat", ({ change, entry }) =>
       setChat((prev) => (change === "add" ? [...prev, entry].slice(-MAX_LINES) : prev.map((c) => (c.id === entry.id ? entry : c)))),
     );

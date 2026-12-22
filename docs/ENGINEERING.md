@@ -19,7 +19,7 @@ React panel it serves.
 | Panel | React 19, Vite 8 | Served by the bot; also the OBS overlays |
 | Live updates | Server-sent events (panel), ws 8 WebSockets (overlays) | OBS's browser allows 6 connections per address; WebSockets don't count, so any number of overlays connect |
 | Kick | Official API: OAuth 2.1 (PKCE) and RSA-signed webhooks | Webhooks reach the PC through Tailscale Funnel |
-| AI | Anthropic SDK (Claude Opus 5.5 by default), Gemini as a free backup | Prompt caching; per-day budget |
+| AI | Anthropic SDK (Claude Opus 5.5 by default; Opus 5.6 and Sonnet 5.6 selectable), Gemini as a free backup | Prompt caching; per-day budget |
 | Voice | ElevenLabs (Flash v2.5 by default) for read-aloud on stream; Piper 2023.11.14-2 (MIT, downloaded on request, pinned SHA-256) for Discord talk; Groq Whisper for Discord listening | ElevenLabs only for what viewers pay for, under a monthly character limit; Piper runs on the PC for free (DECISIONS 20 Dec 2026) |
 | Discord | discord.js 14, @discordjs/voice | |
 | OBS | obs-websocket-js 5 (OBS's built-in WebSocket) | |
@@ -76,6 +76,16 @@ to a tag (`v0.3.3`) to add them to that release, after `npm run app:release` mad
 until that run is done: a new push cancels it (one Linux run per branch at a time). The app keeps its data in
 `~/.config/StreamCamels`. What differs per system (processes, Steam, OBS, Tailscale, start at login) is in
 `src/util/platform.ts` and the modules that use it; the reasons are in DECISIONS.md (7 Dec 2026, Linux).
+
+**Data copies.** At the first start of every new version, and before the tables change, the database is copied to
+`backups/camelbot-v<schema>-<date>-<time>.db` beside it (`src/db/backup.ts`): the newest three stay, and the last one
+from before the tables changed. A copy that cannot be made is logged and never stops the start. To go back: quit
+StreamCamels, move `camelbot.db`, `camelbot.db-wal` and `camelbot.db-shm` away, put the copy in as `camelbot.db` and
+install the version that made it.
+
+**When something breaks.** An error nothing caught is logged as fatal, everything is closed (4 seconds at most) and the
+bot's process ends with code 1 (`src/util/crash.ts`); the window then shows the reason. A window position on a screen
+that is gone is ignored (`desktop/windowPlace.ts`).
 
 **Channels.** Each Kick channel on the PC has its own sign-in, settings, viewers and points: the first channel keeps
 the data folder itself, added ones live in `channels\<id>` inside it (listed in `channels.json`). One runs at a time;
@@ -188,5 +198,13 @@ test/                 vitest suites
 - `.env` and `data/` are gitignored. Kick tokens are encrypted in SQLite with a key derived from `APP_SECRET`.
 - Two servers, both bound to 127.0.0.1: **public** (port 3001: `/webhooks/kick`, `/health`) is the only one Funnel
   exposes; **private** (port 3000: login, status) must never be exposed, or anyone could connect their own Kick account.
+- Every request to the private server must name this PC (localhost, 127.0.0.1 or [::1]), and every one that is not a GET
+  needs the header `x-camelbot: panel`; both are decided on the matched route, however the address is written.
+  Exceptions: `/dota/gsi` (checks its own token), `/admin/restart` (its own header value) and `/callback`, which also
+  accepts the host of `KICK_REDIRECT_URI`.
+- The installed app's key for the sign-ins is `app-secret.bin`, encrypted by the system. When the system can no longer
+  read it, the start screen offers a new key: the old file stays as `app-secret-old-<time>.bin` and what it encrypted is
+  kept in the `kv` table under `secrets.old.<time>`.
+- Settings that cannot be read are copied to `kv` (`settings.unreadable.<group>.<time>`) before they are written over.
 - Every webhook is checked against Kick's RSA signature (key fetched from Kick and re-fetched when it rotates)
   and de-duplicated by `Kick-Event-Message-Id`.

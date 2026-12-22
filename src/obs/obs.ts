@@ -176,6 +176,8 @@ export class ObsBridge {
   private offSince = 0;
   private stopped = true;
   private connecting = false;
+  /** Goes up with every reconnect(), so a connection still being made for the old address is dropped. */
+  private turn = 0;
   private lastBytes: { at: number; bytes: number } | undefined;
   private minute: { start: number; kbpsSum: number; n: number; skippedAtStart: number } | undefined;
   private lastEmit = 0;
@@ -243,6 +245,7 @@ export class ObsBridge {
     clearTimeout(this.retry);
     const c = this.client;
     this.client = undefined;
+    this.turn += 1;
     if (c) await c.disconnect().catch(() => undefined);
     this.retryMs = 5000;
     this.snap = empty(this.d.settings.get().obs.enabled, null);
@@ -259,12 +262,13 @@ export class ObsBridge {
       return;
     }
     this.connecting = true;
+    const turn = this.turn;
     const client = this.d.createClient ? this.d.createClient() : new OBSWebSocket();
     try {
       const hello = await client.connect(`ws://${cfg.host}:${cfg.port}`, this.d.secrets.get("obsPassword"), {
         eventSubscriptions: EventSubscription.All | EventSubscription.InputVolumeMeters,
       });
-      if (this.stopped) {
+      if (this.stopped || turn !== this.turn) {
         await client.disconnect().catch(() => undefined);
         return;
       }
@@ -274,12 +278,21 @@ export class ObsBridge {
       this.snap = { ...empty(true, null), connected: true, version: hello.obsWebSocketVersion ?? null };
       this.attach(client);
       await this.refreshAll();
-      this.poll = setInterval(() => void this.pollStats(), this.d.pollMs ?? 2000);
+      // Lost, or replaced by a reconnect, while OBS answered: this connection is over.
+      if (this.client !== client) return;
+      let polls = 0;
+      this.poll = setInterval(() => {
+        void this.pollStats();
+        // OBS answers nothing while it loads its scenes, and it always has one: ask again until they are there.
+        if (++polls % 2 === 0 && !this.snap.scenes.length && !this.quiet()) void this.refreshAll();
+      }, this.d.pollMs ?? 2000);
       this.poll.unref?.();
       await this.pollStats();
+      if (this.client !== client) return;
       this.d.activity.add("obs", `Connected to OBS (WebSocket ${this.snap.version ?? "?"})`);
       this.d.log.info({ version: this.snap.version }, "OBS connected");
     } catch (err) {
+      if (this.stopped || turn !== this.turn) return;
       // OBS opened before StreamCamels, or its password changed: take OBS's own port and password and try again soon.
       const synced = isLocalHost(cfg.host) && (this.d.sync?.() ?? false);
       const running = this.d.running && isLocalHost(cfg.host) && !authFailed(err) ? await this.d.running().catch(() => null) : null;
@@ -296,6 +309,8 @@ export class ObsBridge {
       this.scheduleRetry();
     } finally {
       this.connecting = false;
+      // reconnect() came meanwhile and could not start its own: now it can.
+      if (turn !== this.turn) void this.connect();
     }
   }
 

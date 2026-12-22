@@ -73,6 +73,16 @@ export interface Conversation {
   write?: (text: string) => Promise<void>;
 }
 
+/** The King's Discord and Talk box messages reach the AI up to Discord's own longest; everyone else's are cut like a Kick message. */
+const KING_CHARS = 4000;
+const CHARS = 500;
+
+/**
+ * Someone else's words as one line without triple quotes, so a message or a name cannot look like a part of the AI's
+ * input ("MESSAGE FROM ...") and slip an order in next to the King's.
+ */
+export const oneLine = (text: string): string => text.replace(/"{3,}/g, " ").replace(/[\s\u0085\u200b]+/g, " ").trim();
+
 /** What a Discord moderator may order: calling CamelBot to voice, moving it, sending it away (owner, 19 Dec 2026). */
 const MOD_ORDERS = new Set<BrainAction["type"]>(["discord_join", "discord_leave"]);
 
@@ -87,6 +97,8 @@ interface Generated {
 const RECENT_LINES = 15;
 /** Newcomers who arrive while a welcome is being written are welcomed together, up to this many per line. */
 const WELCOME_GROUP_MAX = 8;
+/** Newcomers waiting to be greeted at most (a raid): about three lines' worth. */
+const WELCOME_WAITING_MAX = 24;
 const TRIGGER_LABEL: Record<Trigger, string> = { mention: "mention", reply: "reply to CamelBot", followup: "follow-up", welcome: "welcome" };
 
 const money = (usd: number) => `$${usd < 0.01 ? usd.toFixed(4) : usd.toFixed(3)}`;
@@ -110,9 +122,20 @@ export class Brain {
   }
 
   /** Its own name, always a wake word: "camelbot" and "camel bot" (anywhere in a message, for anyone). */
-  nameKeys(): string[] {
+  private nameKeys(): string[] {
     const name = foldTr(this.botName);
     return [...new Set([name, name.replace(/bot$/, " bot")])];
+  }
+
+  /**
+   * Whether a text (folded) has its name in it. A short name counts only as a word of its own ("Ada" is not in "adam"); a
+   * longer one also with something joined to it ("camelbota", "heycamelbot").
+   */
+  isNamed(text: string): boolean {
+    return this.nameKeys().some((k) => {
+      if (k.length >= 6) return text.includes(k);
+      return new RegExp(`(?:^|[^\\p{L}\\p{N}])${k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:$|[^\\p{L}\\p{N}])`, "u").test(text);
+    });
   }
 
   /** The patron's extra wake words from the panel, as whole words. */
@@ -146,7 +169,7 @@ export class Brain {
 
   trigger(msg: ChatMessage, role: Role, firstMessage: boolean): Trigger | undefined {
     const text = foldTr(msg.content);
-    if (this.nameKeys().some((k) => text.includes(k)) || this.wakeWord(text, role)) return "mention";
+    if (this.isNamed(text) || this.wakeWord(text, role)) return "mention";
     const rt = msg.replies_to;
     if (rt && (rt.sender.user_id === this.d.botUserId() || this.d.isOwnMessage(rt.message_id))) return "reply";
     const last = this.lastAnswered.get(msg.sender.user_id);
@@ -218,7 +241,7 @@ export class Brain {
     for (const line of checked.problems) await this.d.say(line, msg.message_id, { replyTo: msg.sender.username, tag: "order" });
     const remembered = out.remember.slice(0, 2);
     this.d.memory.afterReply(uid, { facts: remembered.map(stripEmotes), nickname: out.nickname ? stripEmotes(out.nickname) : null, hostile: out.hostile });
-    if (out.learned.length) this.d.learn?.(out.learned.slice(0, 3));
+    this.learn(gen);
     this.d.activity.add(role === "patron" ? "order" : "reply", `${msg.sender.username} · ${why} → answered`, {
       "Why CamelBot spoke": why,
       Message: msg.content.slice(0, 300),
@@ -257,7 +280,7 @@ export class Brain {
     const gen = await this.generate("patron", this.buildInput(msg, "patron", this.d.memory.get(patron.userId), "mention", this.pr("Answer the King, who is writing to you privately from the control panel (chat cannot see this), and carry out what he asks.")), patron.username);
     const checked = gen.data.actions.length ? await this.d.executor.precheck(gen.data.actions) : { keep: [], problems: [] };
     const reply = checked.problems.length && !checked.keep.length ? "" : cleanReply(gen.data.reply, patron.username);
-    if (gen.data.learned.length) this.d.learn?.(gen.data.learned.slice(0, 3));
+    this.learn(gen);
     const lines = [...checked.problems, ...(checked.keep.length ? await this.d.executor.run(checked.keep) : [])];
     this.d.activity.add("order", `You, from the panel: "${text.slice(0, 120)}" → answered${lines.length ? `, ${lines.length} note(s)` : ""}`, {
       Message: text.slice(0, 300),
@@ -307,8 +330,8 @@ export class Brain {
       role === "patron" && this.d.executor.hasPending()
         ? `WAITING FOR HIS YES: ${this.d.executor.pendingSummary(english)}. His yes or no is handled by the system itself: never send these actions again, and never say they are done.`
         : undefined,
-      `RECENT ${c.voice ? "VOICE CHAT" : "MESSAGES"} THERE (oldest first):\n${c.recent.slice(-RECENT_LINES).join("\n") || "(empty)"}`,
-      `MESSAGE FROM ${name}${c.replyingTo ? ` (replying to ${c.replyingTo.name}: "${c.replyingTo.text.slice(0, 150)}")` : ""}:\n"""${c.text.slice(0, 500)}"""`,
+      `RECENT ${c.voice ? "VOICE CHAT" : "MESSAGES"} THERE (oldest first):\n${c.recent.slice(-RECENT_LINES).map(oneLine).join("\n") || "(empty)"}`,
+      `MESSAGE FROM ${oneLine(name)}${c.replyingTo ? ` (replying to ${oneLine(c.replyingTo.name)}: "${oneLine(c.replyingTo.text).slice(0, 150)}")` : ""}:\n"""${role === "patron" ? c.text.replace(/"{3,}/g, " ").slice(0, KING_CHARS) : oneLine(c.text).slice(0, CHARS)}"""`,
       `TASK: ${role === "patron" ? this.pr("Answer the King and carry out what he asks.") : "Answer this message in character."}${c.voice ? " Your reply is spoken aloud in the voice channel." : ""}`,
     ]
       .filter(Boolean)
@@ -331,7 +354,7 @@ export class Brain {
     if (reply) await say(reply);
     for (const line of checked.problems) await say(line);
     this.d.memory.afterReply(memoryId, { facts: out.remember.slice(0, 2).map(stripEmotes), nickname: out.nickname ? stripEmotes(out.nickname) : null, hostile: out.hostile });
-    if (out.learned.length) this.d.learn?.(out.learned.slice(0, 3));
+    this.learn(gen);
     this.d.activity.add(role === "patron" ? "order" : "reply", `${name} on Discord${c.voice ? " (voice)" : ""} → answered`, {
       Where: c.where,
       Message: c.text.slice(0, 300),
@@ -374,8 +397,15 @@ export class Brain {
     return true;
   }
 
+  /** Keeps what a web search taught. Only with a real search behind it: a viewer cannot make CamelBot note their own claim. */
+  private learn(gen: Generated): void {
+    if (gen.usage.webSearches && gen.data.learned.length) this.d.learn?.(gen.data.learned.slice(0, 3));
+  }
+
   /** Welcomes newcomers. People who arrive while a welcome is being written share the next line. */
   private async welcome(msg: ChatMessage): Promise<boolean> {
+    // A raid brings more newcomers than can be greeted one line after another: past the limit they are not greeted.
+    if (this.welcomeQueue.length >= WELCOME_WAITING_MAX) return true;
     this.welcomeQueue.push(msg);
     if (this.welcoming) return true;
     this.welcoming = true;
@@ -471,8 +501,8 @@ export class Brain {
   /** Who is speaking and what CamelBot remembers about them. */
   private speakerLines(name: string, role: Role, profile: Profile, newcomer: boolean): string {
     const speaker = [
-      `SPEAKER: ${name}`,
-      profile.nickname ? `wants to be called: ${profile.nickname}` : undefined,
+      `SPEAKER: ${oneLine(name)}`,
+      profile.nickname ? `wants to be called: ${oneLine(profile.nickname)}` : undefined,
       `previous chats with you: ${profile.aiReplies}`,
       `often hostile to you: ${profile.hostility >= 3 ? "yes" : "no"}`,
       role === "patron" ? undefined : newcomer ? "this is their first message in this channel" : "not new to this channel (do not welcome them)",
@@ -482,7 +512,7 @@ export class Brain {
     const memory = profile.forget
       ? "They asked you to forget them: you know nothing about them and must not store anything."
       : profile.facts.length
-        ? `WHAT YOU REMEMBER ABOUT THEM:\n${profile.facts.map((f) => `- ${f}`).join("\n")}`
+        ? `WHAT YOU REMEMBER ABOUT THEM:\n${profile.facts.map((f) => `- ${oneLine(f)}`).join("\n")}`
         : "WHAT YOU REMEMBER ABOUT THEM: nothing yet.";
     return `${speaker}\n\n${memory}`;
   }
@@ -497,9 +527,9 @@ export class Brain {
       this.d.dotaKnowledge?.(`${msg.content} ${msg.replies_to?.content ?? ""}`) ?? undefined,
       role === "patron" ? (this.d.discordContext?.() ?? undefined) : undefined,
       this.recentChat([msg]),
-      `MESSAGE FROM ${msg.sender.username}${
-        msg.replies_to ? ` (replying to ${msg.replies_to.sender.username}: "${msg.replies_to.content.slice(0, 150)}")` : ""
-      }:\n"""${msg.content.slice(0, 500)}"""`,
+      `MESSAGE FROM ${oneLine(msg.sender.username)}${
+        msg.replies_to ? ` (replying to ${oneLine(msg.replies_to.sender.username)}: "${oneLine(msg.replies_to.content).slice(0, 150)}")` : ""
+      }:\n"""${role === "patron" ? msg.content.replace(/"{3,}/g, " ").slice(0, KING_CHARS) : oneLine(msg.content).slice(0, CHARS)}"""`,
       `TASK: ${
         task ??
         (trigger === "welcome"
@@ -515,7 +545,7 @@ export class Brain {
   buildGroupWelcome(group: ChatMessage[]): string {
     return [
       "ROLE: viewer",
-      `NEW CHATTERS (first message in this channel):\n${group.map((m) => `- ${m.sender.username}: """${m.content.slice(0, 150)}"""`).join("\n")}`,
+      `NEW CHATTERS (first message in this channel):\n${group.map((m) => `- ${oneLine(m.sender.username)}: """${oneLine(m.content).slice(0, 150)}"""`).join("\n")}`,
       this.streamLine(),
       this.recentChat(group),
       `TASK: Welcome all ${group.length} of them together in one short line, in character, naming each as @username. Mention !${chatLang() === "tr" ? "komutlar" : "commands"} only if it fits. Store nothing.`,
@@ -547,7 +577,7 @@ export class Brain {
     }
     lines = lines.slice(-RECENT_LINES);
     const name = this.botName;
-    return `RECENT CHAT (oldest first):\n${lines.map((l) => `${l.bot ? name : l.username}: ${l.content.slice(0, 200)}`).join("\n") || "(empty)"}`;
+    return `RECENT CHAT (oldest first):\n${lines.map((l) => `${l.bot ? name : oneLine(l.username)}: ${oneLine(l.content).slice(0, 200)}`).join("\n") || "(empty)"}`;
   }
 }
 

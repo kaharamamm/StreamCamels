@@ -2,7 +2,7 @@ import { ChannelType, PermissionFlagsBits } from "discord.js";
 import { describe, expect, it } from "vitest";
 import { ActivityLog } from "../src/core/activity.js";
 import { openDatabase } from "../src/db/database.js";
-import { Feeds, shortNotes, unseen } from "../src/discord/feeds.js";
+import { Feeds, shortNotes, takeNews } from "../src/discord/feeds.js";
 import { mayAnswer, Testers } from "../src/discord/testers.js";
 import { builtinLines, t, tIn, useLines } from "../src/i18n/i18n.js";
 import { silentLogger } from "../src/logger.js";
@@ -42,11 +42,12 @@ describe("Release notes and what is new", () => {
     expect(shortNotes("<!-- hidden -->\r\nshown", 100).text).toBe("shown");
   });
 
-  it("reports nothing on the first look, then only new items, oldest first", () => {
-    const list = [{ id: 3 }, { id: 2 }, { id: 1 }];
-    expect(unseen(list, null, (x) => x.id)).toEqual([]);
-    expect(unseen(list, [1], (x) => x.id)).toEqual([{ id: 2 }, { id: 3 }]);
-    expect(unseen(list, [1, 2, 3], (x) => x.id)).toEqual([]);
+  it("reports nothing on the first look, then only new items", () => {
+    const list = [{ id: 3, at: null }, { id: 2, at: null }, { id: 1, at: null }];
+    const known = (seen: number[]) => takeNews(list, { seen, waiting: [], pre: [] }).waiting;
+    expect(takeNews(list, null).waiting).toEqual([]);
+    expect(known([1])).toEqual([2, 3]);
+    expect(known([1, 2, 3])).toEqual([]);
   });
 });
 

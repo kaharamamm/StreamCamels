@@ -4,6 +4,7 @@ import { api, type ObsAudio, type ObsSnapshot } from "../api";
 import { Confirm, Header, Tile, Toggle, type TileProps, Help, useSentSlider } from "../components";
 import { clock, thousands, timeOf } from "../format";
 import { useLive, useNow } from "../store";
+import { leave } from "../unsaved";
 import { AddSourceDialog, GoLiveDialog } from "./stream/dialogs";
 import { Dialog, P, Path, useObsAction, usePreviewMs, useSceneImage } from "./stream/parts";
 import { LayoutEditor } from "./stream/LayoutEditor";
@@ -143,7 +144,7 @@ export function Stream() {
     );
   const tz = settings?.bot.timezone;
   // "#/stream?tab=overlays" (links from other screens) opens the Overlays tab.
-  const [tab, setTab] = useState<"control" | "overlays" | "setup">(() => (new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("tab") === "overlays" ? "overlays" : "control"));
+  const [tab, openTab] = useState<"control" | "overlays" | "setup">(() => (new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("tab") === "overlays" ? "overlays" : "control"));
   const [goLive, setGoLive] = useState(false);
   const [ending, setEnding] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -153,6 +154,8 @@ export function Stream() {
   const [deleting, setDeleting] = useState<{ kind: "scene" | "source"; name: string; id?: number } | null>(null);
 
   const ok = Boolean(obs?.connected);
+  // OBS settings or a design changed here and not saved: asked first.
+  const setTab = (t: typeof tab) => (t === tab ? undefined : leave(() => openTab(t)));
   // Only on the Control tab, where the pictures show.
   const every = usePreviewMs();
   const program = useSceneImage(ok ? (obs?.scene ?? null) : null, { width: 960, quality: 60, everyMs: every, enabled: tab === "control" });

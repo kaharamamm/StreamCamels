@@ -327,7 +327,7 @@ export class Sounds {
       return this.pump();
     }
     this.d.db.prepare("UPDATE sound_plays SET status = 'playing' WHERE id = ?").run(play.id);
-    const timer = setTimeout(() => this.end(play.id, "failed", "the alerts page in OBS did not play it"), START_TIMEOUT_MS);
+    const timer = setTimeout(() => this.notStarted(play.id), START_TIMEOUT_MS);
     timer.unref?.();
     this.playing = { play: { ...play, status: "playing" }, seconds: sound.seconds, started: false, startedAt: null, timer };
     const st = this.d.settings.get();
@@ -344,7 +344,7 @@ export class Sounds {
       return this.pump();
     }
     this.d.db.prepare("UPDATE sound_plays SET status = 'playing' WHERE id = ?").run(play.id);
-    const timer = setTimeout(() => this.end(play.id, "failed", "the alerts page in OBS did not play it"), LINK_START_TIMEOUT_MS);
+    const timer = setTimeout(() => this.notStarted(play.id), LINK_START_TIMEOUT_MS);
     timer.unref?.();
     this.playing = { play: { ...play, status: "playing" }, seconds: play.length, started: false, startedAt: null, timer };
     this.d.duck?.(true);
@@ -372,7 +372,12 @@ export class Sounds {
     this.playerSeenAt = this.d.now();
     if (!wasConnected) this.d.onChange?.();
     const p = this.playing;
-    if (e.event === "ready" || !p || p.play.id !== e.playId) return;
+    if (e.event === "ready") return;
+    if (!p || p.play.id !== e.playId) {
+      // It started after it was given up (and given back): it stops again, so it never plays for free over the next one.
+      if (e.event === "started" && typeof e.playId === "number") this.d.send("sound-stop", { playId: e.playId });
+      return;
+    }
     if (e.event === "started") {
       if (p.started) return;
       p.started = true;
@@ -386,6 +391,12 @@ export class Sounds {
       this.d.onChange?.();
     } else if (e.event === "ended") this.end(p.play.id, p.started ? "played" : "failed", p.started ? "" : "it did not start");
     else this.end(p.play.id, p.started ? "played" : "failed", p.started ? "" : "the file could not play");
+  }
+
+  /** The page did not start it in time: it is given up, and the page told so, or it could still start later. */
+  private notStarted(playId: number): void {
+    this.d.send("sound-stop", { playId });
+    this.end(playId, "failed", "the alerts page in OBS did not play it");
   }
 
   private end(playId: number, status: PlayStatus, detail: string): void {

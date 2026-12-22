@@ -13,7 +13,7 @@
  * itself, an added one gets channels\<id> in it. One channel runs at a time. The installed app also updates itself from
  * the releases on GitHub (electron-updater), in the background, and installs when told to or when it quits.
  */
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, safeStorage, session, shell, Tray, utilityProcess, type UtilityProcess } from "electron";
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, safeStorage, screen, session, shell, Tray, utilityProcess, type UtilityProcess } from "electron";
 import { autoUpdater } from "electron-updater";
 import { randomBytes } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -21,7 +21,9 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { AppInfo, ChannelProfile, DesktopChange, DesktopPrefs, ToApp, ToBot, UpdateState } from "../src/core/appLink.js";
 import { AppLog } from "./appLog.js";
+import { KeyUnreadable, loadSecret, replaceSecret } from "./appSecret.js";
 import { LoadProgress, usableTimes } from "./loadProgress.js";
+import { placeOnScreen } from "./windowPlace.js";
 
 const APP_ID = "com.mcvcgames.streamcamels";
 const root = app.getAppPath();
@@ -70,6 +72,11 @@ interface AppState {
   showAtLogin?: boolean;
   /** New versions download by themselves. Default on. */
   autoUpdate?: boolean;
+  /**
+   * When StreamCamels last started with a new key (its old one could not be read, or was gone). Each channel's database
+   * then puts what the old key encrypted aside, once (src/settings/newKey.ts).
+   */
+  newKeyAt?: string;
   /** How long each start step took the last time (ms), for the loading bar (desktop/loadProgress.ts). */
   loadTimes?: number[];
 }
@@ -91,33 +98,60 @@ const saveState = (patch: Partial<AppState>) => {
   writeWhole(stateFile, JSON.stringify(state, null, 2));
 };
 
-/** The secret that encrypts CamelBot's stored keys and tokens: made once, kept encrypted by Windows (DPAPI) or the Linux keyring. */
-async function loadAppSecret(): Promise<string> {
-  const file = join(dataDir, "app-secret.bin");
-  const encrypted = await safeStorage.isAsyncEncryptionAvailable();
-  if (existsSync(file)) {
-    const raw = readFileSync(file);
-    if (!encrypted) return raw.toString("utf8");
-    const { result, shouldReEncrypt } = await safeStorage.decryptStringAsync(raw);
-    if (shouldReEncrypt) writeFileSync(file, await safeStorage.encryptStringAsync(result));
-    return result;
-  }
-  const secret = randomBytes(32).toString("base64");
-  writeFileSync(file, encrypted ? await safeStorage.encryptStringAsync(secret) : Buffer.from(secret, "utf8"));
-  return secret;
-}
+/** The secret that encrypts CamelBot's stored keys and tokens (desktop/appSecret.ts). */
+const secretFile = join(dataDir, "app-secret.bin");
 /** Read once at start (only when StreamCamels keeps its own data folder). */
 let appSecret = "";
+/** The key file is there but the system cannot read it: only then the window offers a new key. */
+let keyUnreadable = false;
 
 /** Reads the secret; when the system cannot decrypt it (Linux: a locked or missing keyring), says so on the window. */
 async function readSecret(): Promise<boolean> {
   try {
-    appSecret = await loadAppSecret();
+    const { secret, made } = await loadSecret(secretFile, safeStorage);
+    // Its file was gone though there is data: what the lost key encrypted cannot be read any more.
+    if (made && existsSync(join(dataDir, "camelbot.db"))) saveState({ newKeyAt: new Date().toISOString() });
+    appSecret = secret;
+    keyUnreadable = false;
     return true;
   } catch (err) {
-    showProblem(`StreamCamels could not read its encrypted key (${(err as Error).message}).${linux ? " Unlock your keyring (log out and in again), then press Try again." : ""}`);
+    keyUnreadable = err instanceof KeyUnreadable;
+    const why = `StreamCamels could not read its encrypted key (${(err as Error).message}).`;
+    if (!keyUnreadable) showProblem(why);
+    else if (linux) showProblem(`${why} Unlock your keyring (log out and in again), then press Try again. If it never opens again, start with a new key.`, true);
+    else showProblem(`${why} This happens after a Windows password reset, or when the data folder came from another PC. Try again first; if it stays, start with a new key.`, true);
     return false;
   }
+}
+
+/** "Start with a new key" on the problem screen: says what is lost and what stays, and asks, before anything changes. */
+async function startWithNewKey(): Promise<void> {
+  if (!keyUnreadable || appSecret || server) return;
+  const options = {
+    type: "warning" as const,
+    buttons: ["Start with a new key", "Cancel"],
+    defaultId: 1,
+    cancelId: 1,
+    title: "StreamCamels",
+    message: "Start with a new key?",
+    detail:
+      "Your sign-ins and keys were encrypted with the old key, so you sign in to Kick again and enter your Kick app, AI, voice, Discord, OBS and donation keys again" +
+      `${channels.list.length > 1 ? ", on every channel" : ""}.\n\nEverything else stays: settings, viewers, points, memories, sounds and designs.\n\nThe old key file is kept under another name in the data folder.`,
+  };
+  const { response } = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);
+  if (response !== 0) return;
+  try {
+    // Written down first: if the new file then fails, the old key still opens everything and nothing goes aside.
+    saveState({ newKeyAt: new Date().toISOString() });
+    const kept = await replaceSecret(secretFile, safeStorage);
+    log.write(`[app] started with a new key; the old one is kept as ${kept}\n`);
+  } catch (err) {
+    showProblem(`The new key could not be saved (${(err as Error).message}). Nothing was changed.`, true);
+    return;
+  }
+  for (const c of channels.list) c.signedIn = false;
+  saveChannels();
+  await begin(true);
 }
 
 // ---------------------------------------------------------------- channels
@@ -294,8 +328,10 @@ function startProblem(): string {
     const m = /EADDRINUSE[^\n]*?:(\d{2,5})/.exec(text);
     return `Port ${m?.[1] ?? port} is used by another program. Is StreamCamels already open, or CamelBot running from npm start?`;
   }
+  // The error that ended it (src/util/crash.ts logs it as fatal, level 60), before anything said while stopping.
+  const fatal = recent.filter((l) => l.startsWith('{"level":60,')).at(-1);
   const lines = recent.filter((l) => /error|invalid|missing|cannot|failed/i.test(l));
-  const last = (lines.at(-1) ?? recent.at(-1) ?? "It stopped without saying why.").trim();
+  const last = (fatal ?? lines.at(-1) ?? recent.at(-1) ?? "It stopped without saying why.").trim();
   try {
     const j = JSON.parse(last) as { msg?: string; err?: { message?: string } };
     return j.err?.message || j.msg || last;
@@ -334,6 +370,7 @@ function startServer(): void {
   if (ownFolder || channel.id !== FIRST) env.DATA_DIR = dir;
   env.SHARED_DIR = dataDir;
   if (ownFolder) env.APP_SECRET = appSecret;
+  if (ownFolder && state.newKeyAt) env.CAMELBOT_NEW_KEY = state.newKeyAt;
   if (channel.copyKeysFrom) {
     env.CAMELBOT_COPY_KEYS_FROM = channel.copyKeysFrom;
     delete channel.copyKeysFrom;
@@ -525,9 +562,10 @@ function removeChannel(id: string): void {
   sendAppInfo();
 }
 
+/** Asks CamelBot whether it is up for as long as it runs: a first start on a busy PC can take minutes. */
 async function waitUntilUp(): Promise<void> {
   const mine = server;
-  for (let i = 0; i < 120 && mine && server === mine; i++) {
+  for (let i = 0; mine && server === mine; i++) {
     try {
       const res = await fetch(`http://127.0.0.1:${port}/health`);
       // Only our own CamelBot counts: another one (npm start) may already hold the port.
@@ -541,7 +579,8 @@ async function waitUntilUp(): Promise<void> {
     } catch {
       // not listening yet
     }
-    await new Promise((r) => setTimeout(r, 250));
+    // Four times a second for the first half minute, then once a second.
+    await new Promise((r) => setTimeout(r, i < 120 ? 250 : 1000));
   }
 }
 
@@ -575,6 +614,15 @@ function restartServer(): void {
 // ---------------------------------------------------------------- the window
 
 let win: BrowserWindow | null = null;
+/** The window was maximized last time. Maximizing also shows it, so it waits for the first time the window opens. */
+let maximizeOnShow = false;
+function showWindow(w: BrowserWindow): void {
+  if (maximizeOnShow) {
+    maximizeOnShow = false;
+    w.maximize();
+  }
+  w.show();
+}
 const panelUrl = `http://127.0.0.1:${port}/`;
 const iconPath = join(root, "build", "icon.png");
 
@@ -587,7 +635,8 @@ function createWindow(): BrowserWindow {
   const w = new BrowserWindow({
     width: saved?.width ?? 1440,
     height: saved?.height ?? 900,
-    ...(saved?.x !== undefined && saved.y !== undefined ? { x: saved.x, y: saved.y } : {}),
+    // Its old place, unless that is on a screen that is gone.
+    ...placeOnScreen(saved, screen.getAllDisplays().map((d) => d.workArea)),
     minWidth: 760,
     minHeight: 560,
     show: false,
@@ -602,15 +651,15 @@ function createWindow(): BrowserWindow {
     webPreferences: { preload: join(root, "dist", "desktop", "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   w.setMenu(null);
-  if (saved?.maximized) w.maximize();
+  maximizeOnShow = saved?.maximized === true;
   w.once("ready-to-show", () => {
-    if (!startHidden || state.showAtLogin) w.show();
+    if (!startHidden || state.showAtLogin) showWindow(w);
   });
 
   const remember = () => {
     if (w.isMinimized()) return;
     const b = w.getNormalBounds();
-    saveState({ window: { x: b.x, y: b.y, width: b.width, height: b.height, maximized: w.isMaximized() } });
+    saveState({ window: { x: b.x, y: b.y, width: b.width, height: b.height, maximized: maximizeOnShow || w.isMaximized() } });
   };
   // Closing keeps StreamCamels running in the tray; Quit there ends it. Minimizing does the same unless switched off.
   const toTray = () => {
@@ -659,11 +708,12 @@ function showLoading(): void {
   void win?.loadFile(join(root, "desktop", "loading.html"));
 }
 
-function showProblem(reason: string): void {
+/** `newKey`: the page also offers to start with a new key (startWithNewKey). */
+function showProblem(reason: string, newKey = false): void {
   // Also in the log, so Open the log has something to show when StreamCamels stopped before CamelBot ever started.
   log.write(`----- ${new Date().toISOString()} could not start: ${reason} -----\n`);
-  void win?.loadFile(join(root, "desktop", "loading.html"), { query: { problem: reason } });
-  if (win && !win.isVisible()) win.show();
+  void win?.loadFile(join(root, "desktop", "loading.html"), { query: { problem: reason, ...(newKey ? { newkey: "1" } : {}) } });
+  if (win && !win.isVisible()) showWindow(win);
 }
 
 async function showPanel(): Promise<void> {
@@ -689,7 +739,7 @@ async function closeQuits(): Promise<void> {
 function openWindow(): void {
   if (!win) return;
   if (win.isMinimized()) win.restore();
-  win.show();
+  showWindow(win);
   win.focus();
 }
 
@@ -803,6 +853,24 @@ async function quit(): Promise<void> {
 
 // ---------------------------------------------------------------- start
 
+let began = false;
+/** The start once the secret can be read: at once, or after Try again or a new key on the problem screen. */
+async function begin(again = false): Promise<void> {
+  if (ownFolder && !appSecret && !(await readSecret())) return;
+  if (!began) {
+    began = true;
+    setUpUpdater();
+    refreshLinuxAutostart();
+    updateTray();
+  }
+  if (!server) {
+    if (again) loading.begin();
+    startServer();
+  }
+  // The first start shows the loading screen already.
+  if (again) showLoading();
+}
+
 // `StreamCamels --quit` (or electron . --quit) closes the running app the normal way: the bot stops first. Asking for
 // the lock is what tells the running app (second-instance); with nothing running, --quit just ends.
 if (!app.requestSingleInstanceLock() || process.argv.includes("--quit")) {
@@ -814,13 +882,9 @@ if (!app.requestSingleInstanceLock() || process.argv.includes("--quit")) {
 
   ipcMain.handle("app:retry", async () => {
     quickExits = 0;
-    if (ownFolder && !appSecret && !(await readSecret())) return;
-    if (!server) {
-      loading.begin();
-      startServer();
-    }
-    showLoading();
+    await begin(true);
   });
+  ipcMain.handle("app:new-key", () => startWithNewKey());
   ipcMain.handle("app:open-log", async () => {
     // No log yet (it failed before anything was written): make the file, so the button never does nothing.
     try {
@@ -846,11 +910,7 @@ if (!app.requestSingleInstanceLock() || process.argv.includes("--quit")) {
 
     win = createWindow();
     showLoading();
-    if (ownFolder && !(await readSecret())) return;
-    setUpUpdater();
-    refreshLinuxAutostart();
-    updateTray();
-    startServer();
+    await begin();
   });
 
   // Every window closed still leaves StreamCamels running in the tray.

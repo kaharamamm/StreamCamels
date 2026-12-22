@@ -139,9 +139,19 @@ export class LiveBitrate {
     this.timer.unref?.();
   }
 
-  stop(): void {
+  /** StreamCamels closes: a lowered stream gets its own bitrate back, since nobody would raise it again later. */
+  async stop(): Promise<void> {
     clearInterval(this.timer);
     this.unsubscribe?.();
+    this.readStatus();
+    if (!this.wasStreaming || !this.alive() || this.target === null || this.current === null || this.current >= this.target) return;
+    this.change(this.target, "StreamCamels is closing", false);
+    // The script looks once a second. Once it has the request, it is taken back, so it never reaches a later stream.
+    for (let i = 0; i < 25 && (this.status?.seq ?? 0) < this.seq; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      this.readStatus();
+    }
+    this.write(null);
   }
 
   private readStatus(): void {
