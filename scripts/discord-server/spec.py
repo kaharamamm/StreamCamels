@@ -108,10 +108,10 @@ CATEGORIES = [
              {"title": "StreamCamels", "tags": "Windows, Linux, Free", "text": "**StreamCamels**: an app for Kick streamers, with CamelBot, an AI chat bot that talks, moderates and runs your stream.\n⬇️ <https://github.com/kaharamamm/StreamCamels/releases>"},
              {"title": "Lore-Forge", "tags": "Free", "text": "**Lore-Forge**: write your game worlds and catch the contradictions. A free, offline desktop app for the worlds, lore and stories of your games.\n🌐 <https://mcvcgames.com>"},
              {"title": "SpectraStage", "tags": "", "text": "**SpectraStage**: run, automate and watch interactive livestream experiences across streaming platforms, from one local app.\n🌐 <https://mcvcgames.com>"},
-             {"title": "Hermesona", "tags": "", "text": "**Hermesona**: a local-first desktop AI workspace: projects, conversations, files and AI connections in one place.\n🌐 <https://mcvcgames.com>"},
+             {"title": "Conclavier", "tags": "Windows, Free", "text": "**Conclavier**: Claude, ChatGPT and Gemini in one room: brainstorm with all of them, then let one lead the others while they build it. On your own plans.\n⬇️ <https://github.com/kaharamamm/Conclavier/releases>"},
          ]},
         {"kind": "forum", "name": "💡・suggestions", "tags": ["Game", "App", "Server", "Planned", "Done"], "topic": "One idea per post. Search first, then upvote with a reaction."},
-        {"kind": "forum", "name": "🐞・bug-reports", "tags": ["Arcanomaly", "StreamCamels", "Lore-Forge", "SpectraStage", "Hermesona", "Other", "Fixed"], "topic": "One bug per post: what you did, what happened, what you expected, your version and device."},
+        {"kind": "forum", "name": "🐞・bug-reports", "tags": ["Arcanomaly", "StreamCamels", "Lore-Forge", "SpectraStage", "Conclavier", "Other", "Fixed"], "topic": "One bug per post: what you did, what happened, what you expected, your version and device."},
         {"kind": "forum", "name": "❓・help", "tags": ["Install", "Setup", "Account", "Other", "Solved"], "topic": "Stuck? Ask here, one question per post."},
     ]},
     {"name": "🧑‍💻 CREATORS", "access": None, "channels": [
@@ -123,9 +123,9 @@ CATEGORIES = [
     ]},
     {"name": "🧪 TESTING", "access": [TESTER, TEAM, MODS], "channels": [
         {"kind": "text", "name": "📋・tester-info", "private": [f"{TESTER}: read", TEAM, MODS], "topic": "How testing works.", "posts": [{"text": TESTING, "pin": True}]},
-        {"kind": "forum", "name": "📥・test-builds", "private": [f"{TESTER}: read", TEAM, MODS], "tags": ["Arcanomaly", "StreamCamels", "Lore-Forge", "SpectraStage", "Hermesona"], "topic": "One post per build: what to test and how to get it. Reply with what you found."},
+        {"kind": "forum", "name": "📥・test-builds", "private": [f"{TESTER}: read", TEAM, MODS], "tags": ["Arcanomaly", "StreamCamels", "Lore-Forge", "SpectraStage", "Conclavier"], "topic": "One post per build: what to test and how to get it. Reply with what you found."},
         {"kind": "text", "name": "🧪・tester-chat", "topic": "Talk with other testers and the team."},
-        {"kind": "forum", "name": "🐞・tester-bugs", "tags": ["Arcanomaly", "StreamCamels", "Lore-Forge", "SpectraStage", "Hermesona", "Fixed"], "topic": "Bugs in test builds, one per post."},
+        {"kind": "forum", "name": "🐞・tester-bugs", "tags": ["Arcanomaly", "StreamCamels", "Lore-Forge", "SpectraStage", "Conclavier", "Fixed"], "topic": "Bugs in test builds, one per post."},
         {"kind": "voice", "name": "🧪・Tester Voice"},
     ]},
     {"name": "🔊 VOICE", "access": None, "channels": [
